@@ -1,0 +1,288 @@
+{
+ "tz_name": "GST",
+ "tz_offset_h": 4,
+ "workdays": [
+  1,
+  2,
+  3,
+  4,
+  5
+ ],
+ "business_hours": [
+  "08:00",
+  "17:00"
+ ],
+ "handovers": [
+  7,
+  15,
+  23
+ ],
+ "schedules": [
+  {
+   "id": "actors",
+   "playbook": "Protect against a threat",
+   "agent": "Threat Intel \u2192 Recon \u2192 Detection \u2192 Posture",
+   "why": "6 tracked actors and tools; your team can review about 6 detection packages a week, so 5 runs a week, each actor every 2 weeks.",
+   "days": [
+    1,
+    2,
+    3,
+    4,
+    5
+   ],
+   "time": "09:00",
+   "resolver": {
+    "kind": "rotation",
+    "items": [
+     {
+      "kind": "actor",
+      "name": "Mint Sandstorm"
+     },
+     {
+      "kind": "actor",
+      "name": "Cotton Sandstorm"
+     },
+     {
+      "kind": "actor",
+      "name": "Peach Sandstorm"
+     },
+     {
+      "kind": "actor",
+      "name": "Midnight Blizzard"
+     },
+     {
+      "kind": "actor",
+      "name": "Volt Typhoon"
+     },
+     {
+      "kind": "tool",
+      "name": "Cobalt Strike"
+     }
+    ]
+   },
+   "owner": "Detection engineers",
+   "runs_per_week": 5,
+   "priority": 2
+  },
+  {
+   "id": "new_intel",
+   "playbook": "Detect emerging threats",
+   "agent": "Threat Intel (+ Detection)",
+   "why": "Twice a week analysis of new intelligence from Defender Threat Intelligence articles and Microsoft Security blog.",
+   "days": [
+    1,
+    3
+   ],
+   "time": "08:00",
+   "resolver": {
+    "kind": "feed",
+    "sources": [
+     "Defender Threat Intelligence articles",
+     "Microsoft Security blog"
+    ],
+    "urls": []
+   },
+   "owner": "Threat intelligence analysts",
+   "runs_per_week": 2,
+   "priority": 3
+  },
+  {
+   "id": "cves",
+   "playbook": "Protect against a threat",
+   "agent": "Threat Intel \u2192 Recon \u2192 Detection \u2192 Posture",
+   "why": "Weekly check of actively exploited critical CVEs: is the newest one reachable in your estate and covered by detections?",
+   "days": [
+    2
+   ],
+   "time": "10:00",
+   "resolver": {
+    "kind": "feed",
+    "sources": [
+     "exploited_cves"
+    ],
+    "policy": "Actively exploited critical CVEs"
+   },
+   "owner": "Exposure and detection",
+   "runs_per_week": 1,
+   "priority": 3
+  },
+  {
+   "id": "recon_0",
+   "playbook": "Identify attack paths",
+   "agent": "Recon",
+   "why": "Critical subscription Production: attack paths weekly.",
+   "days": [
+    1
+   ],
+   "time": "09:30",
+   "resolver": {
+    "kind": "static",
+    "subscription": "00000000-0000-0000-0000-000000000001"
+   },
+   "owner": "Cloud exposure analysts",
+   "runs_per_week": 1,
+   "priority": 2
+  },
+  {
+   "id": "recon_other",
+   "playbook": "Identify attack paths",
+   "agent": "Recon",
+   "why": "1 other subscriptions: one each in rotation, monthly coverage.",
+   "days": [
+    1
+   ],
+   "time": "11:00",
+   "resolver": {
+    "kind": "rotation",
+    "items": [
+     {
+      "kind": "subscription",
+      "subscription": "00000000-0000-0000-0000-000000000002",
+      "name": "Security"
+     }
+    ]
+   },
+   "owner": "Cloud exposure analysts",
+   "runs_per_week": 0.25,
+   "priority": 4
+  },
+  {
+   "id": "posture",
+   "playbook": "Plan for posture remediation",
+   "agent": "Posture Prioritization",
+   "why": "Daily re-prioritisation of posture issues for the exposure lead.",
+   "days": [
+    1,
+    2,
+    3,
+    4,
+    5
+   ],
+   "time": "07:30",
+   "resolver": {
+    "kind": "none"
+   },
+   "owner": "Exposure management lead",
+   "runs_per_week": 5,
+   "priority": 2
+  },
+  {
+   "id": "reduce_risk",
+   "playbook": "Reduce exposures risk",
+   "agent": "Risk Reduction",
+   "why": "Weekly remediation plan, ready the working day before your change window (Thu 22:00).",
+   "days": [
+    3
+   ],
+   "time": "10:00",
+   "resolver": {
+    "kind": "exposure_recommendations"
+   },
+   "owner": "Remediation engineers",
+   "runs_per_week": 1,
+   "priority": 3
+  },
+  {
+   "id": "identity",
+   "playbook": "Assess identity risks",
+   "agent": "Recon",
+   "why": "1 managed identities; your identity team can act on about 5 findings a week, so 1 assessed per week in rotation.",
+   "days": [
+    1
+   ],
+   "time": "10:00",
+   "resolver": {
+    "kind": "rotation",
+    "items": [
+     {
+      "kind": "identity",
+      "subscription_id": "00000000-0000-0000-0000-000000000001",
+      "identity_resource_id": "/subscriptions/00000000-0000-0000-0000-000000000001/resourceGroups/prod/providers/Microsoft.ManagedIdentity/userAssignedIdentities/app-prod-mi",
+      "label": "app-prod-mi"
+     }
+    ]
+   },
+   "owner": "Identity security engineers",
+   "runs_per_week": 1,
+   "priority": 3
+  },
+  {
+   "id": "web_0",
+   "playbook": "Protect web app",
+   "agent": "Web App Pen Test + Web App Risk Reduction",
+   "why": "portal.example.gov.ae (prod, high): weekly, only inside the Tue test window, each action approved.",
+   "days": [
+    2
+   ],
+   "time": "20:00",
+   "resolver": {
+    "kind": "static",
+    "target": "portal.example.gov.ae",
+    "exclusions": [],
+    "action_approval": "required",
+    "header": "X-Perception-Test: approved",
+    "authenticated": false,
+    "code_findings_source": "mdash://example-gov/portal"
+   },
+   "owner": "Web application security testers",
+   "runs_per_week": 1,
+   "priority": 3
+  },
+  {
+   "id": "web_1",
+   "playbook": "Protect web app",
+   "agent": "Web App Pen Test + Web App Risk Reduction",
+   "why": "www.example.gov.ae (prod, normal): every 4 weeks, only inside the Thu test window, each action approved.",
+   "days": [
+    4
+   ],
+   "time": "20:00",
+   "resolver": {
+    "kind": "static",
+    "target": "www.example.gov.ae",
+    "exclusions": [],
+    "action_approval": "required",
+    "header": "X-Perception-Test: approved",
+    "authenticated": false,
+    "code_findings_source": "mdash://example-gov/portal"
+   },
+   "owner": "Web application security testers",
+   "runs_per_week": 0.25,
+   "priority": 3
+  }
+ ],
+ "notes": [
+  "Per-alert triage is suitable at your alert volume; it is switched on per account once the Triage Agent is verified in the tenant."
+ ],
+ "skipped": [
+  "staging.example.gov.ae: not verified, so it cannot be tested yet."
+ ],
+ "watchdog": {
+  "enabled": true,
+  "playbook": "Investigate attack",
+  "severities": [
+   "high",
+   "medium"
+  ],
+  "after_hours_severities": [
+   "high",
+   "medium"
+  ],
+  "after_min": 15,
+  "crown_jewels": [
+   "tag:Tier0",
+   "group:VIP-Executives"
+  ],
+  "exclusions": [],
+  "include_backlog": false,
+  "why": "5-20 incidents a day and a 30-minute first-look target: an agent investigates high, medium incidents no one has picked up after 15 minutes.",
+  "est_per_day": 7.2
+ },
+ "daily_cap": 16,
+ "estimate": {
+  "sessions_per_week": 67.9,
+  "cost_per_month_usd": 1752,
+  "budget_usd": 3000,
+  "assumption": "$6 per session on average"
+ }
+}

@@ -1,0 +1,13 @@
+# secrets and live data: never committed
+.env
+var/
+*.db
+*.db-*
+.perception_token.json
+cockpit/profile.json
+# research notes and captures from real tenants
+spike/
+SPIKE_FINDINGS.md
+TRIAGE_ISSUE.md
+__pycache__/
+.DS_Store

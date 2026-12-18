@@ -1,0 +1,151 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Perception Cockpit · Setup</title>
+<style>
+:root{--bg:#05070E;--panel:#0C1020;--panel2:#111729;--ink:#F2F3FA;--ink2:#A8AEC8;--ink3:#737B98;--accent:#B794FF;--accent2:#7B5CFF;--green:#34D399;--red:#FF6B7A;--amber:#FFC46B;--line:rgba(150,170,255,.14);
+ --font:"Segoe UI Variable Display","Segoe UI",-apple-system,"SF Pro Display",system-ui,sans-serif;--mono:"SF Mono",Menlo,Consolas,monospace}
+*{box-sizing:border-box}html,body{margin:0;height:100%;background:var(--bg);color:var(--ink);font:14px/1.5 var(--font)}
+button,input,select,textarea{font:inherit;color:inherit}
+.app{display:grid;grid-template-columns:280px 1fr;height:100vh}
+nav{border-right:1px solid var(--line);padding:24px 16px;overflow:auto;background:linear-gradient(180deg,#0A0E1C,#05070E)}
+.brand{display:flex;gap:10px;align-items:center;margin:0 8px 24px}.brand b{letter-spacing:.18em;font-size:13px}.brand span{display:block;font-size:12px;color:var(--ink2)}
+.step{display:flex;gap:10px;align-items:center;width:100%;text-align:left;background:none;border:0;padding:9px 10px;border-radius:9px;cursor:pointer;color:var(--ink2)}
+.step:hover{background:rgba(255,255,255,.03)}.step.on{background:rgba(183,148,255,.12);color:var(--ink)}
+.step i{width:22px;height:22px;border-radius:50%;border:1px solid var(--line);display:inline-flex;align-items:center;justify-content:center;font:600 11px var(--font);font-style:normal;flex:none}
+.step.done i{background:var(--accent);border-color:var(--accent);color:#120E22}
+main{overflow:auto;padding:36px 48px 120px}
+.wrap{max-width:920px}
+h1{font-size:26px;margin:0 0 6px}.why{color:var(--ink2);margin:0 0 26px}
+.q{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:16px 18px;margin-bottom:12px}
+.q .t{font-weight:600}.q .h{font-size:12.5px;color:var(--ink3);margin-top:3px}.q .d{font-size:11.5px;color:var(--ink3);margin-top:8px}.q .d b{color:var(--ink2);font-weight:600}
+.ctl{margin-top:10px}
+input[type=text],input[type=number],textarea,select{width:100%;background:var(--panel2);border:1px solid var(--line);border-radius:9px;padding:9px 11px;outline:none}
+input:focus,textarea:focus,select:focus{border-color:rgba(183,148,255,.6)}
+textarea{min-height:84px;resize:vertical;font-family:var(--mono);font-size:12.5px}
+.seg{display:flex;flex-wrap:wrap;gap:6px}.seg button{padding:7px 12px;border-radius:999px;border:1px solid var(--line);background:var(--panel2);cursor:pointer;color:var(--ink2)}
+.seg button.on{background:rgba(183,148,255,.18);border-color:rgba(183,148,255,.6);color:var(--ink)}
+.sw{position:relative;width:44px;height:24px;border-radius:999px;background:#273049;border:0;cursor:pointer}.sw::after{content:"";position:absolute;top:3px;left:3px;width:18px;height:18px;border-radius:50%;background:#fff;transition:.2s}
+.sw.on{background:var(--accent)}.sw.on::after{left:23px}
+.grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}.grid label{font-size:12.5px;color:var(--ink2)}.grid input{margin-top:4px}
+table{width:100%;border-collapse:collapse}th{font-size:11px;letter-spacing:.08em;text-transform:uppercase;color:var(--ink3);text-align:left;padding:6px 6px;font-weight:600}
+td{padding:4px 6px;vertical-align:middle}td input[type=text]{padding:7px 9px}
+.btn{color:var(--ink);padding:10px 16px;border-radius:10px;border:1px solid var(--line);background:var(--panel2);cursor:pointer;font-weight:600;text-decoration:none;display:inline-flex;gap:8px;align-items:center}
+.btn.primary{background:var(--accent);border-color:var(--accent);color:#120E22}.btn.sm{padding:6px 10px;font-size:12px}.btn[disabled]{opacity:.5;cursor:not-allowed}
+.bar{position:fixed;left:280px;right:0;bottom:0;padding:14px 48px;border-top:1px solid var(--line);background:rgba(5,7,14,.92);backdrop-filter:blur(10px);display:flex;gap:10px;align-items:center}
+.bar .sp{flex:1;color:var(--ink3);font-size:12.5px}
+.check{display:flex;gap:12px;align-items:flex-start;padding:12px 0;border-top:1px solid var(--line)}.check:first-child{border-top:0}
+.dot{width:10px;height:10px;border-radius:50%;margin-top:6px;flex:none}.ok{background:var(--green)}.bad{background:var(--red)}.wait{background:var(--ink3)}
+.plan td{border-top:1px solid var(--line);padding:10px 6px}.plan .why{font-size:12.5px;color:var(--ink2)}
+.pill{font-size:11px;font-weight:700;padding:2px 8px;border-radius:999px;background:rgba(183,148,255,.15);color:#D9CCFF;white-space:nowrap}
+.note{font-size:13px;color:var(--ink2);padding:6px 0}.note b{color:var(--amber)}
+.kpis{display:flex;gap:14px;flex-wrap:wrap;margin:6px 0 18px}.kpi{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:12px 16px}.kpi b{display:block;font-size:22px}.kpi span{font-size:12px;color:var(--ink2)}
+.radio{display:flex;gap:12px;flex-wrap:wrap}.radio label{flex:1;min-width:260px;background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:14px;cursor:pointer}
+.radio input{accent-color:var(--accent);margin-right:8px}.radio label.on{border-color:rgba(183,148,255,.7)}
+</style>
+</head>
+<body>
+<div class="app">
+ <nav><div class="brand"><svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="#B794FF" stroke-width="1.5" aria-hidden="true"><circle cx="12" cy="12" r="3.4"/><circle cx="12" cy="12" r="7" stroke-opacity=".6"/><circle cx="12" cy="12" r="10.4" stroke-dasharray="2.5 2.5" stroke-opacity=".5"/></svg>
+  <div><b>PERCEPTION COCKPIT</b><span>Setup</span></div></div><div id="steps"></div></nav>
+ <main><div class="wrap" id="page">Loading…</div></main>
+</div>
+<div class="bar"><span class="sp" id="hint"></span><button class="btn" id="back">Back</button><button class="btn primary" id="next">Next</button></div>
+<script>
+'use strict';
+const $ = s => document.querySelector(s), esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+const DAYN = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+let S = null, A = {}, step = 0, STEPS = [], PLAN = null, OFF = new Set(), MODE = 'dry_run';
+const post = (u, b) => fetch(u, { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Cockpit': '1' }, body: JSON.stringify(b) }).then(r => r.json());
+
+async function load() { S = await fetch('/api/setup').then(r => r.json()); A = { ...S.defaults, ...(S.answers || {}) };
+  STEPS = [{ id: 'connect', title: 'Connect' }, ...S.questionnaire.sections.map(s => ({ id: s.id, title: s.title, sec: s })), { id: 'review', title: 'Review the plan' }, { id: 'apply', title: 'Apply' }];
+  if (location.hash === '#checks') step = 0; render(); }
+
+function visible(q) { if (!q.show_if) return true; return Object.entries(q.show_if).every(([k, vals]) => vals.includes(A[k])); }
+
+function ctl(q) { const v = A[q.id], id = q.id;
+  if (q.type === 'text') return `<input type="text" data-k="${id}" value="${esc(v)}">`;
+  if (q.type === 'number') return `<input type="number" data-k="${id}" data-num value="${esc(v)}" style="max-width:220px"> <span class="h">${esc(q.unit || '')}</span>`;
+  if (q.type === 'choice' || q.type === 'band') return `<div class="seg">${q.options.map(o => `<button data-k="${id}" data-v='${esc(JSON.stringify(o))}' class="${JSON.stringify(v) === JSON.stringify(o) ? 'on' : ''}">${esc(o)}</button>`).join('')}${v == null && q.help ? '<span class="h" style="align-self:center">derived</span>' : ''}</div>`;
+  if (q.type === 'multi') return `<div class="seg">${q.options.map(o => `<button data-multi="${id}" data-v='${esc(JSON.stringify(o))}' class="${(v || []).includes(o) ? 'on' : ''}">${esc(o)}</button>`).join('')}</div>`;
+  if (q.type === 'bool') return `<button class="sw ${v ? 'on' : ''}" data-bool="${id}" aria-label="${esc(q.text)}" aria-pressed="${!!v}"></button>`;
+  if (q.type === 'list') return `<textarea data-list="${id}" placeholder="One per line">${esc((v || []).join('\n'))}</textarea>`;
+  if (q.type === 'times') return `<input type="text" data-times="${id}" value="${esc((v || []).join(', '))}" placeholder="08:00, 17:00" style="max-width:320px">`;
+  if (q.type === 'table' && q.rows) return `<div class="grid">${q.rows.map(r => `<label>${esc(r.label)}<input type="number" min="0" data-cell="${id}" data-row="${r.id}" value="${esc((v || {})[r.id] ?? r.default)}"></label>`).join('')}</div>`;
+  if (q.type === 'table') { const rows = v || []; const bools = ['critical', 'verified'];
+    return `<table><tr>${q.columns.map(c => `<th>${esc(c.replace(/_/g, ' '))}</th>`).join('')}<th></th></tr>${rows.map((r, i) => `<tr>${q.columns.map(c => `<td>${bools.includes(c) ? `<input type="checkbox" data-tcell="${id}" data-i="${i}" data-c="${c}" ${r[c] ? 'checked' : ''}>` : `<input type="text" data-tcell="${id}" data-i="${i}" data-c="${c}" value="${esc(r[c])}">`}</td>`).join('')}<td><button class="btn sm" data-del="${id}" data-i="${i}" aria-label="Remove row">✕</button></td></tr>`).join('')}</table>
+      <div style="display:flex;gap:8px;margin-top:8px"><button class="btn sm" data-add="${id}">Add row</button>${id === 'exposure.subscriptions' ? '<button class="btn sm" data-discover>List my subscriptions</button>' : ''}</div>`; }
+  return ''; }
+
+function renderSection(sec) { return `<h1>${esc(sec.title)}</h1><p class="why">${esc(sec.why)}</p>` + sec.questions.filter(visible).map(q => `<div class="q"><div class="t">${esc(q.text)}</div>${q.help ? `<div class="h">${esc(q.help)}</div>` : ''}
+  <div class="ctl">${ctl(q)}</div><div class="d"><b>Drives:</b> ${esc(q.drives.join('; '))}</div></div>`).join(''); }
+
+function renderConnect() { const c = S.checks || []; const ag = S.agents;
+  return `<h1>Connect</h1><p class="why">The cockpit reads Perception and Defender through the app registration for this deployment. Everything below must be green before schedules can run.</p>
+  <div class="q">${c.map(x => `<div class="check"><span class="dot ${x.ok ? 'ok' : 'bad'}"></span><div><div class="t">${esc(x.name)}</div><div class="h">${esc(x.detail)}</div></div></div>`).join('')}</div>
+  <div class="q"><div class="t">1. Grant admin consent</div><div class="h">A Global Administrator approves the app's permissions once.</div><div class="ctl">${S.consent_url ? `<a class="btn" href="${esc(S.consent_url)}" target="_blank" rel="noopener">Open admin consent</a>` : 'App registration not configured.'}</div></div>
+  <div class="q"><div class="t">2. Connect Perception</div><div class="h">A Security Administrator who can run Perception signs in once. The cockpit keeps that sign-in renewed by itself (stored in Key Vault in Azure), so schedules run with no one at the screen. Sessions it starts show under that person's name in Perception.</div>
+   <div class="ctl"><a class="btn" href="/setup/login?for=perception">Sign in to Perception</a></div></div>
+  <div class="q"><div class="t">3. Fix agent permissions</div><div class="h">Completes each Perception agent's Defender role (missing permission dependencies) and device-group access. A Security Administrator signs in once; nothing is removed.</div>
+   ${ag && ag.agents ? `<div class="ctl">${ag.agents.filter(r => r.status !== 'not_set_up').map(r => `<div class="note">${r.status === 'ok' ? '✓' : '<b>!</b>'} ${esc(r.agent)} ${r.problems.length ? '· ' + esc(r.problems.join(' ')) : ''}</div>`).join('')}</div>` : ''}
+   <div class="ctl"><a class="btn" href="/setup/login">Sign in and fix</a></div>
+   ${S.last_fix ? `<div class="ctl note">${S.last_fix.ok ? '✓ ' + esc((S.last_fix.fixed || []).join(' · ')) : '<b>Sign-in failed:</b> ' + esc(S.last_fix.detail)}</div>` : ''}</div>
+  <div class="q"><div class="t">4. Re-check</div><div class="ctl"><button class="btn" id="recheck">Run checks again</button></div></div>`; }
+
+function renderReview() { if (!PLAN) return '<h1>Review the plan</h1><p class="why">Building your plan…</p>';
+  const p = PLAN.plan, w = p.watchdog, e = p.estimate;
+  return `<h1>Review the plan</h1><p class="why">Built from your answers, using only Perception's built-in playbooks. Untick anything you don't want; nothing runs until you apply.</p>
+  <div class="kpis"><div class="kpi"><b>${p.schedules.length - OFF.size}</b><span>scheduled playbooks</span></div><div class="kpi"><b>~${e.sessions_per_week}</b><span>sessions a week</span></div>
+   <div class="kpi"><b>~$${Number(e.cost_per_month_usd).toLocaleString()}</b><span>a month of $${Number(e.budget_usd).toLocaleString()} (${esc(e.assumption)})</span></div><div class="kpi"><b>${p.daily_cap}</b><span>daily cap</span></div></div>
+  <div class="q"><div class="t">Reactive · watchdog → ${esc(w.playbook)}</div><div class="h" style="font-size:13px;color:var(--ink2)">${esc(w.why)} About ${w.est_per_day} a day.</div></div>
+  <div class="q"><table class="plan"><tr><th></th><th>Playbook</th><th>When</th><th>Per week</th><th>For</th></tr>${p.schedules.map(s => `<tr>
+   <td><input type="checkbox" data-off="${s.id}" ${OFF.has(s.id) ? '' : 'checked'} aria-label="Include ${esc(s.playbook)}"></td>
+   <td><b>${esc(s.playbook)}</b><div class="why">${esc(s.why)}</div></td><td style="white-space:nowrap">${s.days.map(d => DAYN[d]).join(', ')}<br><span class="h">${s.time} ${esc(p.tz_name)}</span></td>
+   <td>${s.runs_per_week}</td><td class="why">${esc(s.owner)}</td></tr>`).join('')}</table></div>
+  ${(p.notes || []).map(n => `<div class="note">• ${esc(n)}</div>`).join('')}${(p.skipped || []).map(n => `<div class="note"><b>Skipped:</b> ${esc(n)}</div>`).join('')}`; }
+
+function renderApply() { return `<h1>Apply</h1><p class="why">Choose how the cockpit starts. You can switch from dry run to live at any time in the cockpit's settings.</p>
+  <div class="radio"><label class="${MODE === 'dry_run' ? 'on' : ''}"><input type="radio" name="m" value="dry_run" ${MODE === 'dry_run' ? 'checked' : ''}><b>Dry run (recommended first)</b><div class="h">The watchdog and scheduler make every decision and log it, but start nothing. Check a few days, then go live.</div></label>
+  <label class="${MODE === 'live' ? 'on' : ''}"><input type="radio" name="m" value="live"><b>Live</b><div class="h">Sessions start on schedule and on uncovered incidents, within the daily cap. Uses Security Compute Units.</div></label></div>
+  <div style="margin-top:20px"><button class="btn primary" id="applyBtn">Apply and open the cockpit</button> <span class="h" id="applyMsg"></span></div>`; }
+
+function render() { const st = STEPS[step];
+  $('#steps').innerHTML = STEPS.map((s, i) => `<button class="step ${i === step ? 'on' : ''} ${i < step ? 'done' : ''}" data-step="${i}"><i>${i < step ? '✓' : i + 1}</i>${esc(s.title)}</button>`).join('');
+  $('#page').innerHTML = st.id === 'connect' ? renderConnect() : st.id === 'review' ? renderReview() : st.id === 'apply' ? renderApply() : renderSection(st.sec);
+  $('#back').disabled = step === 0; $('#next').style.display = st.id === 'apply' ? 'none' : '';
+  $('#next').textContent = STEPS[step + 1] && STEPS[step + 1].id === 'review' ? 'Build my plan' : 'Next';
+  $('#hint').textContent = st.id === 'connect' ? (S.checks || []).every(c => c.ok) ? 'All checks passed.' : 'You can answer the questions now and fix the checks before applying.' : `Step ${step + 1} of ${STEPS.length}`;
+  main.scrollTop = 0; }
+const main = document.querySelector('main');
+
+async function go(n) { if (n < 0 || n >= STEPS.length) return; post('/api/setup/answers', { answers: A }); step = n;
+  if (STEPS[n].id === 'review') { PLAN = null; render(); PLAN = await post('/api/setup/plan', { answers: A }); } render(); }
+$('#next').onclick = () => go(step + 1); $('#back').onclick = () => go(step - 1);
+
+document.addEventListener('click', async e => { const t = e.target.closest('button,[data-off],input[type=radio]'); if (!t) return;
+  const d = t.dataset;
+  if (d.step) return go(+d.step);
+  if (d.k && d.v !== undefined) { A[d.k] = JSON.parse(d.v); return render(); }
+  if (d.multi) { const o = JSON.parse(d.v); const cur = new Set(A[d.multi] || []); cur.has(o) ? cur.delete(o) : cur.add(o); A[d.multi] = [...cur]; return render(); }
+  if (d.bool) { A[d.bool] = !A[d.bool]; return render(); }
+  if (d.add) { const q = S.questionnaire.sections.flatMap(s => s.questions).find(x => x.id === d.add); A[d.add] = [...(A[d.add] || []), Object.fromEntries(q.columns.map(c => [c, ['critical', 'verified'].includes(c) ? false : '']))]; return render(); }
+  if (d.del) { A[d.del] = (A[d.del] || []).filter((_, i) => i !== +d.i); return render(); }
+  if ('discover' in d) { t.textContent = 'Listing…'; const r = await fetch('/api/setup/subscriptions').then(r => r.json()); if (r.subscriptions.length) A['exposure.subscriptions'] = r.subscriptions; else alert(r.error || 'No subscriptions found.'); return render(); }
+  if (t.id === 'recheck') { t.textContent = 'Checking…'; await load(); return; }
+  if (d.off !== undefined && t.type === 'checkbox') { t.checked ? OFF.delete(d.off) : OFF.add(d.off); return; }
+  if (t.name === 'm') { MODE = t.value; return render(); }
+  if (t.id === 'applyBtn') { t.disabled = true; $('#applyMsg').textContent = 'Applying…'; const r = await post('/api/setup/apply', { answers: A, plan: PLAN.plan, mode: MODE, disabled: [...OFF] });
+    if (r.applied) { $('#applyMsg').textContent = `Applied ${r.schedules} schedules in ${r.mode === 'live' ? 'live' : 'dry-run'} mode. Opening the cockpit…`; setTimeout(() => location.href = '/', 1500); } else { t.disabled = false; $('#applyMsg').textContent = r.error || 'Failed'; } } });
+document.addEventListener('input', e => { const t = e.target, d = t.dataset;
+  if (d.k) A[d.k] = d.num !== undefined ? (t.value === '' ? null : Number(t.value)) : t.value;
+  if (d.list) A[d.list] = t.value.split('\n').map(x => x.trim()).filter(Boolean);
+  if (d.times) A[d.times] = t.value.split(',').map(x => x.trim()).filter(Boolean);
+  if (d.cell) A[d.cell] = { ...(A[d.cell] || {}), [d.row]: Number(t.value || 0) };
+  if (d.tcell) { const rows = [...(A[d.tcell] || [])]; rows[+d.i] = { ...rows[+d.i], [d.c]: t.type === 'checkbox' ? t.checked : t.value }; A[d.tcell] = rows; } });
+load();
+</script>
+</body>
+</html>

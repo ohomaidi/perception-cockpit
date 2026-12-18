@@ -1,0 +1,89 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Perception Cockpit · data feed (Phase 1)</title>
+<style>
+  :root { --bg:#070b14; --panel:#0e1524; --line:#1d2840; --text:#d8e2f5; --dim:#7d8aa6;
+          --blue:#3d8bff; --red:#ff5a6a; --green:#2fd28a; --core:#b48cff; --amber:#ffb547; }
+  * { box-sizing:border-box; }
+  body { margin:0; background:var(--bg); color:var(--text); font:14px/1.45 -apple-system, "Segoe UI", sans-serif; }
+  header { padding:16px 24px; border-bottom:1px solid var(--line); display:flex; gap:24px; align-items:baseline; }
+  header h1 { font-size:18px; margin:0; } header span { color:var(--dim); }
+  main { display:grid; grid-template-columns: 380px 1fr; gap:16px; padding:16px 24px; }
+  section { background:var(--panel); border:1px solid var(--line); border-radius:10px; padding:14px; }
+  h2 { font-size:12px; letter-spacing:.08em; text-transform:uppercase; color:var(--dim); margin:0 0 10px; }
+  .agent { display:flex; gap:10px; padding:7px 0; border-bottom:1px solid var(--line); }
+  .dot { width:10px; height:10px; border-radius:50%; margin-top:5px; flex:none; background:var(--dim); }
+  .working .dot { animation:pulse 1s infinite; } .blocked .dot { background:var(--amber)!important; }
+  @keyframes pulse { 50% { opacity:.3; } }
+  .t-blue .dot{background:var(--blue)} .t-red .dot{background:var(--red)} .t-green .dot{background:var(--green)} .t-core .dot{background:var(--core)}
+  .name { font-weight:600; } .sub { color:var(--dim); font-size:12px; }
+  .counters { display:flex; gap:18px; } .counters b { font-size:20px; display:block; }
+  #feed { height:62vh; overflow:auto; font:12px/1.5 ui-monospace, Menlo, monospace; }
+  .ev { padding:2px 0; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .k-step{color:#fff} .k-handoff{color:var(--core)} .k-blocked{color:var(--amber)} .k-uncovered{color:var(--red)}
+  .k-activity{color:var(--dim)} .k-session_done,.k-session_start{color:var(--green)}
+  button { background:#18233a; color:var(--text); border:1px solid var(--line); border-radius:6px; padding:5px 10px; cursor:pointer; }
+  .tag { font-size:11px; padding:1px 6px; border-radius:4px; background:#18233a; margin-left:6px; }
+  .h-failed_inside,.h-failed { color:var(--red); } .h-issues { color:var(--amber); } .h-clean { color:var(--green); }
+</style>
+</head>
+<body>
+<header><h1>Perception Cockpit</h1><span>Phase 1 data feed. The animated cockpit replaces this page in Phase 2.</span><span id="mode">live</span></header>
+<main>
+  <div>
+    <section><h2>Now</h2><div class="counters" id="counters"></div></section><br>
+    <section><h2>Agents</h2><div id="agents"></div></section><br>
+    <section><h2>Sessions</h2><div id="sessions"></div></section>
+  </div>
+  <section><h2>Event feed</h2><div id="feed"></div></section>
+</main>
+<script>
+const $ = s => document.querySelector(s);
+const esc = s => String(s ?? "").replace(/[&<>"]/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+let src;
+
+async function refresh() {
+  const s = await (await fetch("/api/state")).json();
+  const c = s.counters;
+  $("#counters").innerHTML = [["Sessions", c.sessions], ["Running", c.running], ["Need you", c.needs_input],
+    ["Not clean", c.not_clean], ["Active incidents", c.incidents_active], ["No agent", c.incidents_uncovered]]
+    .map(([k, v]) => `<div><b>${v}</b><span class="sub">${k}</span></div>`).join("");
+  $("#agents").innerHTML = s.agents.map(a => `<div class="agent t-${a.team} ${a.state}"><span class="dot"></span>
+    <div><div class="name">${esc(a.name)} <span class="tag">${a.state}</span></div>
+    <div class="sub">${esc(a.step || a.schedule || "")}</div></div></div>`).join("");
+  $("#sessions").innerHTML = s.sessions.map(x => `<div class="agent"><div>
+    <div class="name">${esc(x.playbook)} <span class="tag h-${x.health}">${x.health || x.status}</span></div>
+    <div class="sub">${esc(x.created_at?.slice(0,16).replace("T"," "))} · ${x.agents.length} agent runs
+    · <button onclick="replay('${x.id}')">Replay</button></div></div></div>`).join("");
+}
+
+function line(e) {
+  const who = e.agent || (e.incident ? "incident " + e.incident : "");
+  const what = e.text || e.title || (e.to ? "hands off to " + e.to : "") || e.status || e.health || "";
+  const d = document.createElement("div");
+  d.className = "ev k-" + e.kind;
+  d.textContent = `${(e.t || "").slice(11, 19)}  ${e.kind.padEnd(13)} ${who.padEnd(14)} ${what}`;
+  $("#feed").prepend(d);
+  while ($("#feed").children.length > 600) $("#feed").lastChild.remove();
+}
+
+function connect(url, label) {
+  if (src) src.close();
+  $("#mode").textContent = label;
+  src = new EventSource(url);
+  src.addEventListener("ev", m => line(JSON.parse(m.data)));
+  src.addEventListener("end", () => { $("#mode").textContent = "replay finished"; live(); });
+}
+function live() { connect("/stream", "live"); }
+function replay(id) { $("#feed").innerHTML = ""; connect(`/replay/${id}?speed=60`, "REPLAY (recorded session, 60x)"); }
+
+(async () => {
+  const past = await (await fetch("/api/events?since=0&limit=5000")).json();
+  past.sort((a, b) => (a.t || "").localeCompare(b.t || "")).slice(-300).forEach(line);
+  live(); refresh(); setInterval(refresh, 5000);
+})();
+</script>
+</body>
+</html>

@@ -1,0 +1,984 @@
+{
+ "_note": "Onboarding questionnaire. Drives the setup wizard and cockpit/presets.py. Each question says what it drives. Types: choice, multi, number, band, bool, list, time, times, text, table.",
+ "version": "1.0",
+ "sections": [
+  {
+   "id": "account",
+   "title": "Account",
+   "why": "How this deployment is named on the cockpit and in reports.",
+   "questions": [
+    {
+     "id": "account.name",
+     "type": "text",
+     "text": "Organisation name shown on the cockpit.",
+     "default": "",
+     "drives": [
+      "cockpit title",
+      "reports"
+     ]
+    },
+    {
+     "id": "account.subtitle",
+     "type": "text",
+     "text": "Subtitle (for example the SOC or unit name).",
+     "default": "",
+     "drives": [
+      "cockpit subtitle"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "org",
+   "title": "Your SOC and how it works",
+   "why": "Sets the clock everything else runs on: time zone, working days, shifts and who is available to act on agent output.",
+   "questions": [
+    {
+     "id": "org.timezone",
+     "type": "choice",
+     "text": "Which time zone does your SOC work in?",
+     "options": [
+      "Asia/Dubai (GST, UTC+4)",
+      "Asia/Riyadh (UTC+3)",
+      "Europe/London",
+      "UTC",
+      "Other"
+     ],
+     "default": "Asia/Dubai (GST, UTC+4)",
+     "drives": [
+      "all schedules",
+      "handover times",
+      "cockpit clock"
+     ]
+    },
+    {
+     "id": "org.workweek",
+     "type": "choice",
+     "text": "What is your working week?",
+     "options": [
+      "Mon-Fri",
+      "Sun-Thu",
+      "Mon-Sat",
+      "7 days"
+     ],
+     "default": "Mon-Fri",
+     "drives": [
+      "which days proactive playbooks run"
+     ]
+    },
+    {
+     "id": "org.coverage",
+     "type": "choice",
+     "text": "How is the SOC staffed?",
+     "options": [
+      "24x7 in-house",
+      "24x7 with an MSSP",
+      "Business hours only",
+      "Follow the sun"
+     ],
+     "default": "24x7 in-house",
+     "drives": [
+      "after-hours automation",
+      "handovers"
+     ]
+    },
+    {
+     "id": "org.business_hours",
+     "type": "times",
+     "text": "Business hours (start and end).",
+     "default": [
+      "08:00",
+      "17:00"
+     ],
+     "drives": [
+      "when proactive work lands",
+      "when approvals can be answered"
+     ]
+    },
+    {
+     "id": "org.handovers",
+     "type": "times",
+     "text": "Shift handover times (24x7 SOCs).",
+     "default": [
+      "07:00",
+      "15:00",
+      "23:00"
+     ],
+     "drives": [
+      "handover briefs",
+      "cockpit dial"
+     ],
+     "show_if": {
+      "org.coverage": [
+       "24x7 in-house",
+       "24x7 with an MSSP",
+       "Follow the sun"
+      ]
+     }
+    },
+    {
+     "id": "org.team",
+     "type": "table",
+     "text": "How many people do you have in each role?",
+     "rows": [
+      {
+       "id": "l1_analysts",
+       "label": "L1 SOC analysts",
+       "default": 4
+      },
+      {
+       "id": "l2_responders",
+       "label": "L2 incident responders",
+       "default": 2
+      },
+      {
+       "id": "ti_analysts",
+       "label": "Threat intelligence analysts",
+       "default": 1
+      },
+      {
+       "id": "detection_engineers",
+       "label": "Detection / security content engineers",
+       "default": 1
+      },
+      {
+       "id": "exposure_analysts",
+       "label": "Cloud exposure analysts",
+       "default": 1
+      },
+      {
+       "id": "exposure_lead",
+       "label": "Exposure management lead",
+       "default": 1
+      },
+      {
+       "id": "identity_engineers",
+       "label": "Identity security engineers",
+       "default": 1
+      },
+      {
+       "id": "appsec_testers",
+       "label": "Web application security testers",
+       "default": 1
+      },
+      {
+       "id": "remediation_engineers",
+       "label": "Remediation engineers / service owners on call",
+       "default": 1
+      }
+     ],
+     "drives": [
+      "capacity of every schedule: output is sized to what people can review"
+     ]
+    },
+    {
+     "id": "org.sector",
+     "type": "choice",
+     "text": "Which sector are you in?",
+     "options": [
+      "Government",
+      "Financial services",
+      "Energy and utilities",
+      "Aviation and transport",
+      "Healthcare",
+      "Telecom",
+      "Education",
+      "Other"
+     ],
+     "default": "Government",
+     "drives": [
+      "suggested threat actors",
+      "report wording"
+     ]
+    },
+    {
+     "id": "org.frameworks",
+     "type": "multi",
+     "text": "Which frameworks do you report against?",
+     "options": [
+      "UAE IAS",
+      "DESC ISR",
+      "ISO 27001",
+      "NIST CSF",
+      "PCI DSS",
+      "None"
+     ],
+     "default": [
+      "UAE IAS"
+     ],
+     "drives": [
+      "weekly and monthly summaries"
+     ]
+    },
+    {
+     "id": "org.languages",
+     "type": "multi",
+     "text": "Languages for briefings and reports.",
+     "options": [
+      "English",
+      "Arabic"
+     ],
+     "default": [
+      "English"
+     ],
+     "drives": [
+      "spoken briefings",
+      "summaries"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "platform",
+   "title": "Platform, data and budget",
+   "why": "Agents can only work on data they can reach, and every session spends Security Compute Units (SCU).",
+   "questions": [
+    {
+     "id": "platform.workloads",
+     "type": "multi",
+     "text": "Which Defender workloads and data sources do you have?",
+     "options": [
+      "Defender for Endpoint",
+      "Defender for Identity",
+      "Defender for Office 365",
+      "Defender for Cloud Apps",
+      "Defender for Cloud",
+      "Microsoft Sentinel",
+      "Purview DLP",
+      "Entra ID P2",
+      "Exposure Management"
+     ],
+     "default": [
+      "Defender for Endpoint",
+      "Defender for Identity",
+      "Defender for Office 365",
+      "Defender for Cloud Apps",
+      "Defender for Cloud",
+      "Entra ID P2"
+     ],
+     "drives": [
+      "which alert types are investigated",
+      "which playbooks are offered",
+      "permission checks"
+     ]
+    },
+    {
+     "id": "platform.device_groups",
+     "type": "choice",
+     "text": "Do you use Defender for Endpoint device groups?",
+     "options": [
+      "No",
+      "Yes, agents may see all device groups",
+      "Yes, agents limited to some device groups"
+     ],
+     "default": "Yes, agents may see all device groups",
+     "drives": [
+      "device-access check in onboarding"
+     ]
+    },
+    {
+     "id": "platform.sentinel_access",
+     "type": "bool",
+     "text": "May agents read your primary Sentinel workspace?",
+     "default": true,
+     "drives": [
+      "investigation depth",
+      "hunting queries"
+     ]
+    },
+    {
+     "id": "platform.scu_budget",
+     "type": "number",
+     "unit": "USD per month",
+     "text": "Monthly budget for Perception (pay-as-you-go SCU).",
+     "default": 3000,
+     "drives": [
+      "daily session cap",
+      "plan trimming"
+     ]
+    },
+    {
+     "id": "platform.keep_native_auto",
+     "type": "bool",
+     "text": "Keep Perception's own automatic triggers on as well?",
+     "default": false,
+     "help": "If on, the cockpit watchdog only covers what Perception's triggers miss.",
+     "drives": [
+      "watchdog de-duplication"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "reactive",
+   "title": "Alerts and incidents (reactive)",
+   "why": "Sizes the watchdog that starts an agent on anything no agent has picked up.",
+   "questions": [
+    {
+     "id": "reactive.incidents_per_day",
+     "type": "band",
+     "text": "How many incidents per day?",
+     "options": [
+      "<5",
+      "5-20",
+      "20-100",
+      "100+"
+     ],
+     "default": "5-20",
+     "drives": [
+      "which severities are investigated automatically",
+      "daily cap"
+     ]
+    },
+    {
+     "id": "reactive.alerts_per_day",
+     "type": "band",
+     "text": "How many alerts per day?",
+     "options": [
+      "<50",
+      "50-500",
+      "500-2000",
+      "2000+"
+     ],
+     "default": "50-500",
+     "drives": [
+      "per-alert triage on or off",
+      "cap"
+     ]
+    },
+    {
+     "id": "reactive.top_sources",
+     "type": "multi",
+     "text": "Where does most of your alert load come from?",
+     "options": [
+      "Endpoint",
+      "Identity",
+      "Email and phishing",
+      "Cloud workloads",
+      "SaaS and OAuth apps",
+      "AI workloads",
+      "Network / OT"
+     ],
+     "default": [
+      "Endpoint",
+      "Email and phishing",
+      "Identity"
+     ],
+     "drives": [
+      "investigation priority order"
+     ]
+    },
+    {
+     "id": "reactive.reported_phish_per_day",
+     "type": "number",
+     "text": "User-reported phishing emails per day.",
+     "default": 10,
+     "drives": [
+      "phishing triage volume"
+     ]
+    },
+    {
+     "id": "reactive.auto_severities",
+     "type": "multi",
+     "text": "Which incident severities should an agent pick up automatically?",
+     "options": [
+      "High",
+      "Medium",
+      "Low",
+      "Informational"
+     ],
+     "default": null,
+     "help": "Leave empty to derive it from your volumes.",
+     "drives": [
+      "watchdog severities"
+     ]
+    },
+    {
+     "id": "reactive.first_look_sla_min",
+     "type": "choice",
+     "text": "Within how many minutes should every new incident get a first look?",
+     "options": [
+      15,
+      30,
+      60,
+      240
+     ],
+     "default": 30,
+     "drives": [
+      "watchdog delay"
+     ]
+    },
+    {
+     "id": "reactive.after_hours",
+     "type": "choice",
+     "text": "Outside business hours, should agents do more?",
+     "options": [
+      "Same as daytime",
+      "Investigate everything medium and above after hours",
+      "Agents only recommend, people act in the morning"
+     ],
+     "default": "Investigate everything medium and above after hours",
+     "drives": [
+      "after-hours watchdog policy"
+     ]
+    },
+    {
+     "id": "reactive.crown_jewels",
+     "type": "list",
+     "text": "Crown jewels: devices, users, apps or tags that always get an investigation, whatever the severity.",
+     "default": [],
+     "drives": [
+      "watchdog override"
+     ]
+    },
+    {
+     "id": "reactive.exclusions",
+     "type": "list",
+     "text": "Labs or test assets agents should ignore.",
+     "default": [],
+     "drives": [
+      "watchdog skip list"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "threat",
+   "title": "Threat intelligence and detection engineering (proactive)",
+   "why": "Decides which threats the agents chase, and how many new detections your engineers can absorb.",
+   "questions": [
+    {
+     "id": "threat.actors",
+     "type": "list",
+     "text": "Which threat actors do you monitor or track?",
+     "default": [],
+     "help": "Names as in Defender Threat Intelligence (for example Mint Sandstorm). Leave empty to use the sector suggestions.",
+     "drives": [
+      "Protect against a threat, one run per actor in rotation"
+     ]
+    },
+    {
+     "id": "threat.use_sector_suggestions",
+     "type": "bool",
+     "text": "Add actors commonly targeting your sector?",
+     "default": true,
+     "drives": [
+      "actor list"
+     ]
+    },
+    {
+     "id": "threat.tools",
+     "type": "list",
+     "text": "Malware or tools you specifically track.",
+     "default": [],
+     "drives": [
+      "Protect against a threat on tool profiles"
+     ]
+    },
+    {
+     "id": "threat.cve_policy",
+     "type": "choice",
+     "text": "Which vulnerabilities should agents assess proactively?",
+     "options": [
+      "Actively exploited critical CVEs",
+      "Only CVEs present in our estate",
+      "None"
+     ],
+     "default": "Actively exploited critical CVEs",
+     "drives": [
+      "Protect against a threat on vulnerability profiles"
+     ]
+    },
+    {
+     "id": "threat.sources",
+     "type": "multi",
+     "text": "Where should new threat intelligence come from?",
+     "options": [
+      "Defender Threat Intelligence articles",
+      "Microsoft Security blog",
+      "National CERT advisories",
+      "Vendor feeds (URLs below)"
+     ],
+     "default": [
+      "Defender Threat Intelligence articles",
+      "Microsoft Security blog"
+     ],
+     "drives": [
+      "Extract threat intelligence / Detect emerging threats inputs"
+     ]
+    },
+    {
+     "id": "threat.feed_urls",
+     "type": "list",
+     "text": "Extra intelligence feed URLs (RSS).",
+     "default": [],
+     "drives": [
+      "intelligence input"
+     ]
+    },
+    {
+     "id": "threat.new_intel_cadence",
+     "type": "choice",
+     "text": "How often should new intelligence be analysed?",
+     "options": [
+      "Daily",
+      "Twice a week",
+      "Weekly"
+     ],
+     "default": null,
+     "help": "Leave empty to derive from your number of TI analysts.",
+     "drives": [
+      "Extract threat intelligence / Detect emerging threats cadence"
+     ]
+    },
+    {
+     "id": "threat.detection_platforms",
+     "type": "multi",
+     "text": "Where do your detections live?",
+     "options": [
+      "Defender custom detections",
+      "Sentinel analytics rules"
+     ],
+     "default": [
+      "Defender custom detections"
+     ],
+     "drives": [
+      "Detection Authoring output format"
+     ]
+    },
+    {
+     "id": "threat.reviews_per_engineer_week",
+     "type": "number",
+     "text": "How many detection proposals can one engineer properly review per week?",
+     "default": 3,
+     "drives": [
+      "how many actors run per week"
+     ]
+    },
+    {
+     "id": "threat.rule_maturity",
+     "type": "choice",
+     "text": "How many rules do you already have against those actors?",
+     "options": [
+      "None",
+      "Some",
+      "Mature coverage"
+     ],
+     "default": "Some",
+     "drives": [
+      "actor order: least covered first"
+     ]
+    },
+    {
+     "id": "threat.detection_deploy",
+     "type": "choice",
+     "text": "What happens to new detections?",
+     "options": [
+      "Proposals only, engineers deploy",
+      "Deploy disabled for review",
+      "Deploy enabled after approval"
+     ],
+     "default": "Proposals only, engineers deploy",
+     "drives": [
+      "approval routing",
+      "Needs you"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "exposure",
+   "title": "Exposure and attack surface (proactive)",
+   "why": "Decides where Recon maps attack paths and how often posture is re-prioritised.",
+   "questions": [
+    {
+     "id": "exposure.subscriptions",
+     "type": "table",
+     "text": "Azure subscriptions in scope.",
+     "columns": [
+      "subscription_id",
+      "name",
+      "critical"
+     ],
+     "default": [],
+     "help": "The wizard can list them for you.",
+     "drives": [
+      "Identify attack paths, per subscription"
+     ]
+    },
+    {
+     "id": "exposure.critical_assets",
+     "type": "bool",
+     "text": "Have you classified critical assets in Exposure Management?",
+     "default": false,
+     "drives": [
+      "posture ranking quality",
+      "onboarding recommendation"
+     ]
+    },
+    {
+     "id": "exposure.posture_cadence",
+     "type": "choice",
+     "text": "How often should posture be re-prioritised?",
+     "options": [
+      "Daily",
+      "Weekly",
+      "Every two weeks"
+     ],
+     "default": null,
+     "help": "Leave empty to derive from your exposure team.",
+     "drives": [
+      "Plan for posture remediation cadence"
+     ]
+    },
+    {
+     "id": "exposure.remediation_appetite",
+     "type": "choice",
+     "text": "How far may agents go on fixes?",
+     "options": [
+      "Recommend only",
+      "Plan fixes with service owners",
+      "Apply low-risk protections (e.g. vulnerability shielding) after approval"
+     ],
+     "default": "Plan fixes with service owners",
+     "drives": [
+      "Reduce exposure risk",
+      "Protect web app fix mode"
+     ]
+    },
+    {
+     "id": "exposure.change_windows",
+     "type": "list",
+     "text": "Change windows (day and time) for remediation.",
+     "default": [
+      "Thu 22:00"
+     ],
+     "drives": [
+      "when remediation playbooks run"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "identity",
+   "title": "Identity (proactive)",
+   "why": "Decides which identities Recon assesses and how identity fixes are approved.",
+   "questions": [
+    {
+     "id": "identity.managed_identities",
+     "type": "table",
+     "text": "Managed identities to assess (high privilege first).",
+     "columns": [
+      "subscription_id",
+      "identity_resource_id",
+      "label"
+     ],
+     "default": [],
+     "help": "The wizard can list high-privilege identities for you.",
+     "drives": [
+      "Assess identity risks, per identity in rotation"
+     ]
+    },
+    {
+     "id": "identity.identities_per_engineer_week",
+     "type": "number",
+     "text": "How many identity findings can one engineer act on per week?",
+     "default": 5,
+     "drives": [
+      "identities per week"
+     ]
+    },
+    {
+     "id": "identity.ca_mfa_programme",
+     "type": "bool",
+     "text": "Is a Conditional Access or MFA rollout in progress?",
+     "default": false,
+     "drives": [
+      "Identity Risk Reduction runs"
+     ]
+    },
+    {
+     "id": "identity.approval",
+     "type": "choice",
+     "text": "Who approves identity changes proposed by agents?",
+     "options": [
+      "Security Administrator",
+      "Identity team lead",
+      "Change Advisory Board"
+     ],
+     "default": "Security Administrator",
+     "drives": [
+      "approval routing"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "webapp",
+   "title": "Websites and code (proactive)",
+   "why": "Decides which sites the Web App Pen Test agent attacks, when, and how much it may do on its own.",
+   "questions": [
+    {
+     "id": "webapp.sites",
+     "type": "table",
+     "text": "Which websites do you protect?",
+     "columns": [
+      "domain",
+      "environment",
+      "criticality",
+      "hosting",
+      "verified"
+     ],
+     "default": [],
+     "help": "Only verified domains can be tested.",
+     "drives": [
+      "Run web pen test / Protect web app, per site"
+     ]
+    },
+    {
+     "id": "webapp.test_windows",
+     "type": "list",
+     "text": "Approved test windows (day and time range).",
+     "default": [
+      "Tue 20:00-23:00",
+      "Thu 20:00-23:00"
+     ],
+     "drives": [
+      "when web tests run (never outside these)"
+     ]
+    },
+    {
+     "id": "webapp.exclusions",
+     "type": "list",
+     "text": "Paths or subdomains never to test.",
+     "default": [],
+     "drives": [
+      "target exclusions input"
+     ]
+    },
+    {
+     "id": "webapp.autonomous",
+     "type": "choice",
+     "text": "May the pen test agent act without approving each step?",
+     "options": [
+      "No, approve each action",
+      "Staging only",
+      "Yes"
+     ],
+     "default": "Staging only",
+     "drives": [
+      "action approval input",
+      "Needs you"
+     ]
+    },
+    {
+     "id": "webapp.authenticated",
+     "type": "bool",
+     "text": "Test behind login (test accounts stored in Key Vault)?",
+     "default": false,
+     "drives": [
+      "target authentication input"
+     ]
+    },
+    {
+     "id": "webapp.header",
+     "type": "text",
+     "text": "Identification header your WAF should see on agent traffic.",
+     "default": "X-Perception-Test: approved",
+     "drives": [
+      "header input"
+     ]
+    },
+    {
+     "id": "webapp.mdash",
+     "type": "bool",
+     "text": "Do you use MDASH (agentic code scanning) on these apps?",
+     "default": false,
+     "drives": [
+      "code findings source for Protect web app"
+     ]
+    },
+    {
+     "id": "webapp.code_findings_source",
+     "type": "text",
+     "text": "Code findings source (repository or MDASH project).",
+     "default": "",
+     "show_if": {
+      "webapp.mdash": [
+       true
+      ]
+     },
+     "drives": [
+      "code findings source input"
+     ]
+    },
+    {
+     "id": "webapp.mode",
+     "type": "choice",
+     "text": "Find only, or find and fix?",
+     "options": [
+      "Find only (Run web pen test)",
+      "Find and fix (Protect web app)"
+     ],
+     "default": "Find and fix (Protect web app)",
+     "drives": [
+      "which web playbook runs"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "governance",
+   "title": "Approvals and reporting",
+   "why": "Routes what the agents need from people, so nothing waits unseen.",
+   "questions": [
+    {
+     "id": "governance.approvers",
+     "type": "table",
+     "text": "Who answers agent approvals in each area?",
+     "columns": [
+      "area",
+      "person_or_group"
+     ],
+     "default": [
+      {
+       "area": "Incidents",
+       "person_or_group": "L2 on shift"
+      },
+      {
+       "area": "Detections",
+       "person_or_group": "Detection lead"
+      },
+      {
+       "area": "Identity",
+       "person_or_group": "Security Administrator"
+      },
+      {
+       "area": "Web tests",
+       "person_or_group": "AppSec lead"
+      },
+      {
+       "area": "Remediation",
+       "person_or_group": "Service owner"
+      }
+     ],
+     "drives": [
+      "Needs you routing"
+     ]
+    },
+    {
+     "id": "governance.notify",
+     "type": "multi",
+     "text": "Where should Needs-you items be sent?",
+     "options": [
+      "Cockpit only",
+      "Teams channel",
+      "Email"
+     ],
+     "default": [
+      "Cockpit only"
+     ],
+     "drives": [
+      "notifications"
+     ]
+    },
+    {
+     "id": "governance.exec_summary",
+     "type": "choice",
+     "text": "Executive summary cadence.",
+     "options": [
+      "Weekly",
+      "Monthly",
+      "None"
+     ],
+     "default": "Weekly",
+     "drives": [
+      "summary report"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "cockpit",
+   "title": "Cockpit",
+   "why": "How the cockpit itself is shown.",
+   "questions": [
+    {
+     "id": "cockpit.wall_screen",
+     "type": "bool",
+     "text": "Will it run on a SOC wall screen?",
+     "default": true,
+     "drives": [
+      "wall mode default"
+     ]
+    },
+    {
+     "id": "cockpit.theme",
+     "type": "choice",
+     "text": "Theme.",
+     "options": [
+      "holo",
+      "radar"
+     ],
+     "default": "holo",
+     "drives": [
+      "theme_id"
+     ]
+    },
+    {
+     "id": "cockpit.voice",
+     "type": "bool",
+     "text": "Spoken briefings and alerts?",
+     "default": true,
+     "drives": [
+      "voice"
+     ]
+    }
+   ]
+  }
+ ],
+ "sector_actor_suggestions": {
+  "Government": [
+   "Mint Sandstorm",
+   "Peach Sandstorm",
+   "Cotton Sandstorm",
+   "Midnight Blizzard",
+   "Volt Typhoon"
+  ],
+  "Financial services": [
+   "Octo Tempest",
+   "Sangria Tempest",
+   "Lace Tempest",
+   "Sapphire Sleet"
+  ],
+  "Energy and utilities": [
+   "Volt Typhoon",
+   "Seashell Blizzard",
+   "Peach Sandstorm",
+   "Mint Sandstorm"
+  ],
+  "Aviation and transport": [
+   "Peach Sandstorm",
+   "Volt Typhoon",
+   "Mint Sandstorm"
+  ],
+  "Healthcare": [
+   "Lace Tempest",
+   "Storm-0501",
+   "Octo Tempest"
+  ],
+  "Telecom": [
+   "Salt Typhoon",
+   "Volt Typhoon",
+   "Mint Sandstorm"
+  ],
+  "Education": [
+   "Mint Sandstorm",
+   "Peach Sandstorm"
+  ],
+  "Other": [
+   "Octo Tempest",
+   "Lace Tempest"
+  ]
+ }
+}

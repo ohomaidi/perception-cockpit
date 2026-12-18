@@ -1,0 +1,21 @@
+{
+ "_note": "Sample answers for a mid-size UAE government entity. Illustrative, not a real customer.",
+ "org.workweek": "Mon-Fri",
+ "org.coverage": "24x7 in-house",
+ "org.team": {"l1_analysts": 6, "l2_responders": 3, "ti_analysts": 1, "detection_engineers": 2, "exposure_analysts": 1, "exposure_lead": 1, "identity_engineers": 1, "appsec_testers": 1, "remediation_engineers": 2},
+ "org.sector": "Government",
+ "reactive.incidents_per_day": "5-20",
+ "reactive.alerts_per_day": "50-500",
+ "reactive.first_look_sla_min": 30,
+ "reactive.crown_jewels": ["tag:Tier0", "group:VIP-Executives"],
+ "threat.actors": ["Mint Sandstorm", "Cotton Sandstorm"],
+ "threat.tools": ["Cobalt Strike"],
+ "exposure.subscriptions": [{"subscription_id": "00000000-0000-0000-0000-000000000001", "name": "Production", "critical": true},
+                            {"subscription_id": "00000000-0000-0000-0000-000000000002", "name": "Security", "critical": false}],
+ "identity.managed_identities": [{"subscription_id": "00000000-0000-0000-0000-000000000001", "identity_resource_id": "/subscriptions/00000000-0000-0000-0000-000000000001/resourceGroups/prod/providers/Microsoft.ManagedIdentity/userAssignedIdentities/app-prod-mi", "label": "app-prod-mi"}],
+ "webapp.sites": [{"domain": "portal.example.gov.ae", "environment": "prod", "criticality": "high", "hosting": "cloud", "verified": true},
+                  {"domain": "www.example.gov.ae", "environment": "prod", "criticality": "normal", "hosting": "cloud", "verified": true},
+                  {"domain": "staging.example.gov.ae", "environment": "staging", "criticality": "normal", "hosting": "cloud", "verified": false}],
+ "webapp.mdash": true, "webapp.code_findings_source": "mdash://example-gov/portal",
+ "platform.scu_budget": 3000
+}

@@ -1,0 +1,141 @@
+"""Incident watchdog (read-only in Phase 1).
+
+Reads Defender incidents through Graph (app-only) and checks whether a Perception session covers
+each one (incident id or any of its alert ids appears in a session's inputs). Active incidents with
+no session after UNCOVERED_AFTER_MIN raise an 'uncovered' event. Phase 3 adds starting a session.
+"""
+import json
+import logging
+import time
+import urllib.parse
+import urllib.request
+from datetime import datetime, timedelta, timezone
+
+from . import auth, config
+
+log = logging.getLogger("watchdog")
+GRAPH = "https://graph.microsoft.com/v1.0/security/incidents"
+
+
+def _iso(dt):
+    return dt.strftime("%Y-%m-%dT%H:%M:%SZ")
+
+
+def _parse(ts):
+    """Graph timestamps are UTC with up to 7 fractional digits; Python 3.9 can't parse those directly."""
+    return datetime.strptime(ts[:19], "%Y-%m-%dT%H:%M:%S").replace(tzinfo=timezone.utc)
+
+
+class Watchdog:
+    def __init__(self, store):
+        self.store = store
+        self.status = {"last_poll": None, "last_error": None, "incidents": 0, "uncovered": 0, "auto_started": 0}
+        self.actions = None  # set by run.py; starts agents on uncovered incidents when automation allows
+
+    def _get(self, url):
+        req = urllib.request.Request(url, headers={"Authorization": "Bearer " + auth.graph_token.get()})
+        return json.load(urllib.request.urlopen(req, timeout=60))
+
+    def fetch(self):
+        since = datetime.now(timezone.utc) - timedelta(days=config.INCIDENT_LOOKBACK_DAYS)
+        q = urllib.parse.urlencode({"$filter": f"createdDateTime ge {_iso(since)}", "$expand": "alerts",
+                                    "$top": "50", "$orderby": "createdDateTime desc"})
+        url, out = f"{GRAPH}?{q}", []
+        while url:
+            d = self._get(url)
+            out += d.get("value", [])
+            url = d.get("@odata.nextLink")
+        return out
+
+    def _session_inputs(self):
+        """value -> [session ids] for every input of every known session."""
+        idx = {}
+        for r in self.store.q("SELECT id, raw FROM sessions"):
+            for i in json.loads(r["raw"] or "{}").get("inputs", []):
+                vals = i.get("values") or [i.get("value")]
+                for v in vals:
+                    if v:
+                        idx.setdefault(str(v), []).append(r["id"])
+        return idx
+
+    @staticmethod
+    def in_business_hours():
+        from .actions import profile
+        from .scheduler import local_now
+        plan = profile().get("plan") or {}
+        if not plan.get("business_hours"):
+            return True
+        now = local_now()
+        hm = now.strftime("%H:%M")
+        return (now.isoweekday() % 7) in plan.get("workdays", [1, 2, 3, 4, 5]) and plan["business_hours"][0] <= hm < plan["business_hours"][1]
+
+    def auto_start(self, inc, age):
+        from .actions import automation
+        wd = automation().get("watchdog", {})
+        if not wd.get("enabled"):
+            return
+        after, sev = wd.get("after_min", 15), [x.lower() for x in wd.get("severities", ["high", "medium"])]
+        if wd.get("after_hours_severities") and not self.in_business_hours():
+            sev = [x.lower() for x in wd["after_hours_severities"]]
+        text = " ".join(str(inc.get(k) or "") for k in ("displayName", "tags", "customTags")).lower()
+        if any(x.lower().split(":")[-1] in text for x in wd.get("exclusions", []) if x):
+            return
+        if any(x.lower().split(":")[-1] in text for x in wd.get("crown_jewels", []) if x):
+            sev = ["high", "medium", "low", "informational"]       # crown jewels: always investigate
+        # backlog guard: by default only incidents created after the watchdog was first switched on
+        since = self.store.meta("wd_enabled_at")
+        if not since:
+            since = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+            self.store.meta("wd_enabled_at", since)
+        if not wd.get("include_backlog") and inc["createdDateTime"][:19] < since[:19]:
+            return
+        if age < timedelta(minutes=after) or age > timedelta(hours=wd.get("max_age_hours", 48)) or (inc.get("severity") or "").lower() not in sev:
+            return
+        pb = wd.get("playbook", "Investigate attack")
+        if pb == "Triage alert":
+            for a in inc.get("alerts", []):
+                r = self.actions.start("watchdog", pb, self.actions.inputs_for(pb, a["id"]), f"wd:alert:{a['id']}",
+                                       reason=f"No agent on #{inc['id']} after {int(age.total_seconds() // 60)} min")
+        else:
+            r = self.actions.start("watchdog", pb, self.actions.inputs_for(pb, inc["id"], kind="defenderIncidentId"), f"wd:incident:{inc['id']}",
+                                   reason=f"No agent on #{inc['id']} ({inc.get('severity')}) after {int(age.total_seconds() // 60)} min")
+            if r.get("status") == "started":
+                self.status["auto_started"] += 1
+
+    def poll(self):
+        incidents = self.fetch()
+        idx = self._session_inputs()
+        now = datetime.now(timezone.utc)
+        uncovered = 0
+        for inc in incidents:
+            iid = str(inc["id"])
+            alert_ids = [a["id"] for a in inc.get("alerts", [])]
+            covered = sorted({s for k in [iid] + alert_ids for s in idx.get(k, [])})
+            known = self.store.q("SELECT id FROM incidents WHERE id=?", (iid,))
+            self.store.x("""INSERT OR REPLACE INTO incidents VALUES(?,?,?,?,?,?,?,?,?,?,?)""",
+                         (iid, inc.get("displayName"), inc.get("severity"), inc.get("status"),
+                          inc.get("classification"), inc.get("createdDateTime"), inc.get("lastUpdateDateTime"),
+                          json.dumps(alert_ids), json.dumps(covered), inc.get("incidentWebUrl"),
+                          json.dumps({k: inc.get(k) for k in ("determination", "assignedTo", "tags")})))
+            base = {"session": None, "incident": iid, "title": inc.get("displayName"),
+                    "severity": inc.get("severity"), "url": inc.get("incidentWebUrl")}
+            evs = []
+            if not known:
+                evs.append({**base, "id": f"i:{iid}:new", "t": inc["createdDateTime"], "kind": "incident_new",
+                            "alerts": len(alert_ids)})
+            created = _parse(inc["createdDateTime"])
+            if (not covered and inc.get("status") in ("active", "inProgress")
+                    and now - created > timedelta(minutes=config.UNCOVERED_AFTER_MIN)):
+                uncovered += 1
+                evs.append({**base, "id": f"i:{iid}:uncovered",
+                            "t": _iso(created + timedelta(minutes=config.UNCOVERED_AFTER_MIN)),
+                            "kind": "uncovered",
+                            "text": f"No agent has picked this up after {config.UNCOVERED_AFTER_MIN} minutes"})
+            if (self.actions and not covered and inc.get("status") in ("active", "inProgress")
+                    and now - created > timedelta(minutes=config.UNCOVERED_AFTER_MIN)):
+                self.auto_start(inc, now - created)
+            for s in covered:
+                evs.append({**base, "id": f"i:{iid}:cov:{s}", "t": inc["createdDateTime"], "kind": "covered",
+                            "session_id": s})
+            self.store.add_events(evs)
+        self.status.update(last_poll=time.time(), incidents=len(incidents), uncovered=uncovered)

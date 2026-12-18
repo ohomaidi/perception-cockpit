@@ -1,0 +1,84 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Perception Cockpit</title>
+<link rel="stylesheet" href="core/hud.css">
+</head>
+<body>
+<!-- The active theme draws the world into #stage and #labels; everything else is the shared HUD. -->
+<div id="stage"></div>
+<div id="labels"></div>
+
+<header id="top" class="panel">
+ <div id="brand">
+  <svg width="30" height="30" viewBox="0 0 24 24" fill="none" stroke="var(--accent)" stroke-width="1.5" aria-hidden="true"><circle cx="12" cy="12" r="3.4"/><circle cx="12" cy="12" r="7" stroke-opacity=".6"/><circle cx="12" cy="12" r="10.4" stroke-dasharray="2.5 2.5" stroke-opacity=".5"/></svg>
+  <div><div class="t">PERCEPTION COCKPIT</div><div class="s" id="acct">Connecting…</div></div>
+ </div>
+ <div id="kpis">
+  <button class="kpi" id="kNeedsW" data-tab="needs" title="Things that need a person"><b id="kNeeds">0</b><span>Need you</span></button>
+  <button class="kpi" id="kUncW" data-tab="incidents" title="Active incidents no agent has picked up"><b id="kUnc">0</b><span>Incidents without an agent</span></button>
+  <div class="kpi" id="kWorkW" title="Agents working right now"><b id="kWork">0</b><span id="kWorkL">Agents working</span></div>
+  <div class="kpi next" title="Next scheduled agent run"><b id="kNext">--:--</b><span id="kNextL">Next scheduled run</span></div>
+ </div>
+ <div id="topR">
+  <button id="mode" title="Switch between live and replay"><span class="d"></span><span id="modeTxt">LIVE</span><span class="clk" id="modeClk"></span></button>
+  <div id="clock"><b id="clk">--:--</b><span id="hand"></span></div>
+  <button class="ib" id="brief" title="Brief me (B)" aria-label="Spoken briefing"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3zM19 10v2a7 7 0 0 1-14 0v-2M12 19v3"/></svg></button>
+  <button class="ib" id="wallBtn" title="Wall mode (W)" aria-label="Wall mode"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M3 4h18v13H3zM8 21h8M12 17v4"/></svg></button>
+  <button class="ib" id="menuBtn" title="Settings" aria-label="Settings" aria-expanded="false"><svg width="17" height="17" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="5" cy="12" r="1.8"/><circle cx="12" cy="12" r="1.8"/><circle cx="19" cy="12" r="1.8"/></svg></button>
+  <div id="menu" class="panel" role="menu">
+   <label>Theme <select id="themeSel" aria-label="Theme"></select></label>
+   <label>Sound <input type="checkbox" id="optSound" checked></label>
+   <label>Voice <input type="checkbox" id="optVoice" checked></label>
+   <label>Wall mode <input type="checkbox" id="optWall"></label>
+   <div class="row" style="display:block;font-size:12px;color:var(--ink2);line-height:1.6" id="autoState">Automation status loading…</div>
+   <div class="keys"><kbd>Space</kbd> play or pause replay · <kbd>B</kbd> brief me · <kbd>W</kbd> wall mode · <kbd>T</kbd> next theme · <kbd>M</kbd> sound · <kbd>V</kbd> voice · <kbd>Esc</kbd> back</div>
+  </div>
+ </div>
+</header>
+
+<aside id="drawer" class="panel" aria-label="Inbox">
+ <div id="focus"></div>
+ <nav id="tabs" role="tablist">
+  <button data-tab="needs" class="on" role="tab">Need you<i id="tNeeds">0</i></button>
+  <button data-tab="incidents" role="tab">Incidents<i id="tInc">0</i></button>
+  <button data-tab="findings" role="tab">Findings<i id="tFind">0</i></button>
+  <button data-tab="log" role="tab">Log</button>
+ </nav>
+ <div class="pane on" data-pane="needs" id="needList"></div>
+ <div class="pane" data-pane="incidents" id="incList"></div>
+ <div class="pane" data-pane="findings" id="findList"></div>
+ <div class="pane" data-pane="log" id="log"><div class="empty">Agent steps appear here as they happen.</div></div>
+</aside>
+
+<div id="cap"><div class="k" id="capK"></div><div class="t" id="capT"></div></div>
+
+<div id="tp" class="panel">
+ <button class="pp" id="pp" aria-label="Play or pause"><svg id="ppI" width="15" height="15" viewBox="0 0 24 24" fill="var(--pp-fg)" aria-hidden="true"><path d="M7 4l13 8-13 8z"/></svg></button>
+ <select id="ses" aria-label="Session to replay"></select>
+ <div class="bar" id="bar" title="Seek"><i id="barI" style="width:0"></i></div>
+ <div class="sp" id="sp"><button data-s="10">10x</button><button data-s="60" class="on">60x</button><button data-s="300">300x</button></div>
+ <span id="tpClk" class="muted" style="font:500 11.5px var(--mono);white-space:nowrap"></span>
+ <button class="x" id="goLive" title="Back to live">Exit replay</button>
+</div>
+<button class="btn" id="replayBtn" title="Replay the last mission">
+ <svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M7 4l13 8-13 8z"/></svg>Replay last mission</button>
+
+<div class="panel" id="verdict"></div>
+<div id="scrim"></div>
+<div class="panel" id="reader"></div>
+
+<div id="boot"><div class="box">
+ <h1>PERCEPTION COCKPIT</h1><div class="sub" id="bootSub">Agentic SOC command view</div>
+ <div id="bootLines"></div>
+ <button id="enter">ENTER</button>
+</div></div>
+
+<script src="lib/three.min.js"></script>
+<script src="lib/gsap.min.js"></script>
+<script src="core/engine.js"></script>
+<script src="core/hud.js"></script>
+</body>
+</html>

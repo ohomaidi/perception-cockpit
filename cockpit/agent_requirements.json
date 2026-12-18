@@ -1,0 +1,18 @@
+{
+ "_note": "Defender XDR unified RBAC actions each Perception agent's identity must hold. Only requirements Microsoft documents are enforced ('documented'); 'observed' lists what setup granted in a working tenant, for reference only. Action format: microsoft.xdr/<group>/<area>/<permission>/<verb>.",
+ "agents": {
+  "triage": {
+   "names": ["Triage Agent", "TriageAgent", "Triage Agent (Security Copilot)"],
+   "documented": ["microsoft.xdr/secops/securitydata/copilot/read", "microsoft.xdr/secops/securitydata/basics/read", "microsoft.xdr/secops/securitydata/alerts/manage"],
+   "source": "learn.microsoft.com/security/agentic-security/triage-agent, 'Triage Agent required permissions' (Dec 2026): Security Copilot (read), Security data basics (read), Alerts (manage); email alerts add Email & collaboration content (read)"
+  },
+  "investigation": {"names": ["Attack Investigation Agent"], "documented": [], "observed": ["microsoft.xdr/secops/securitydata/basics/read", "microsoft.xdr/secops/securitydata/copilot/read", "microsoft.xdr/secops/rawdata/emailwithalertcontent/read"]},
+  "threat_intel": {"names": ["Threat Intelligence Agent"], "documented": [], "observed": ["microsoft.xdr/secops/securitydata/basics/read"]},
+  "detection": {"names": ["Detection Authoring Agent"], "documented": [], "observed": ["microsoft.xdr/secops/rawdata/*/read"]},
+  "posture": {"names": ["Posture Prioritization Agent"], "documented": [], "observed": ["microsoft.xdr/secops/securitydata/basics/read", "microsoft.xdr/securityposture/posturemanagement/vulnerabilitymanagement/read", "microsoft.xdr/securityposture/posturemanagement/securescore/read"]},
+  "recon": {"names": ["Recon Agent", "Reconnaissance Agent"], "documented": []},
+  "pentest": {"names": ["Web App Pen Test Agent"], "documented": []},
+  "identity": {"names": ["Identity Risk Reduction Agent"], "documented": []},
+  "remediation": {"names": ["Risk Reduction Agent", "Web App Risk Reduction Agent"], "documented": []}
+ }
+}

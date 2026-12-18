@@ -1,0 +1,45 @@
+# Perception Cockpit
+
+A live, animated command view over Microsoft Perception, the multi-agent SOC in Microsoft Defender. Two jobs:
+
+1. **Make Perception actually used.** A setup questionnaire turns a customer's SOC, alert volumes, threats, estate and budget into schedules for Perception's built-in playbooks. A watchdog starts an investigation on any incident no agent has picked up.
+2. **Show what the agents are doing.** A 3D (or 2D) show of every agent, hand-off and finding, with replay, briefings and a wall mode, so no one has to open the portal to know where things stand.
+
+Standard-library Python, no dependencies. Runs on a laptop or on Azure Container Apps.
+
+**Deploy to a customer tenant:** see [deploy/README.md](deploy/README.md) (Deploy to Azure button).
+
+## Run locally
+```bash
+az login --tenant <tenant-id>          # an account that can run Perception
+cp .env.example .env                    # tenant ID, app client ID and secret (chmod 600)
+python3 run.py                          # http://127.0.0.1:8787, opens the setup wizard on first run
+python3 run.py --once                   # one poll, print agent states, exit
+```
+
+## How it works
+| Part | File | What it does |
+|---|---|---|
+| Setup wizard | web/setup.html, cockpit/setup_api.py | Connection checks, admin consent, Perception sign-in, agent-permission fix, the questionnaire, plan review, apply |
+| Questionnaire | cockpit/onboarding/questionnaire.json, [QUESTIONNAIRE.md](QUESTIONNAIRE.md) | About 60 questions; each records what it drives |
+| Preset engine | cockpit/presets.py | Answers to plan: schedules sized to the people who review the output, kept inside the budget, built-in playbooks only, each with a reason |
+| Scheduler | cockpit/scheduler.py | Runs the plan; resolves inputs (subscription, identity, website, newest intelligence article, actor rotation) |
+| Watchdog | cockpit/watchdog.py | Graph incidents every 60 s; starts Investigate attack on uncovered incidents by severity, business hours, crown jewels and exclusions |
+| Actions gate | cockpit/actions.py | Every start goes through it: per-source switches, de-duplication, daily cap, dry run, audit |
+| Perception poller | cockpit/collector.py | Sessions, agent runs and messages (incremental); summary and outputs when a session ends |
+| Normaliser | cockpit/normalize.py | Messages to events: steps, hand-offs, activity, blocked, needs input; session health |
+| Agent permissions | cockpit/onboard.py | Checks each agent's Defender role against its documented permissions and their dependencies; fixes with an admin sign-in; never removes anything |
+| Store | cockpit/store.py | SQLite; snapshots to a share in Azure |
+| API | cockpit/server.py | /api/state, /api/sessions/<id>, /api/events, /stream (SSE), /replay/<id>, /api/setup, /api/actions |
+| Show | web/show.html, web/core/, web/themes/ | Event engine, shared HUD, themes (`holo` 3D, `radar` 2D). Theme contract in [THEMES.md](THEMES.md) |
+
+## Show controls
+Space play/pause replay · T next theme · M sound · V voice · B brief me · W wall mode · Esc back · drag to orbit · click an agent or incident for details.
+
+## Identity
+- **Perception:** an admin signs in once in the setup wizard; the cockpit keeps that sign-in renewed (Key Vault in Azure). Locally it can also use the Azure CLI sign-in.
+- **Defender incidents and roles (Graph):** the app registration's own identity (client credentials).
+- **Fixes to agent roles and device access:** a one-time admin sign-in in the wizard; nothing is stored.
+
+## Safety
+Automation starts in dry run: every decision is logged, nothing is started. Live runs stay within a daily cap and the plan's budget. Writes to the cockpit API need a signed-in user (Azure) or a local caller.

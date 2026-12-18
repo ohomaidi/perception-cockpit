@@ -1,0 +1,9 @@
+/* Radar theme: green phosphor tactical scope. Reskins the shared HUD through its variables. */
+body[data-theme="radar"]{--bg:#010805;--ink:#C8FFE0;--ink2:#6FD6A0;--ink3:#3E8A63;--accent:#39FF9C;--accent-2:#1FB86B;--line:rgba(57,255,156,.22);--corner:rgba(57,255,156,.7);
+ --panel:rgba(2,16,9,.88);--panel-2:rgba(57,255,156,.05);--glass-blur:4px;--radius:6px;--font:"SF Mono",Menlo,Consolas,monospace;--needs-bg:rgba(30,22,2,.8);--needs-line:rgba(255,196,107,.45);--pp-fg:#011208}
+body[data-theme="radar"] #stage canvas{position:absolute;inset:0;width:100%;height:100%}
+body[data-theme="radar"]::after{content:"";position:fixed;inset:0;pointer-events:none;z-index:1;background:repeating-linear-gradient(0deg,rgba(57,255,156,.05) 0 1px,transparent 1px 3px),radial-gradient(ellipse at 50% 50%,transparent 55%,rgba(0,0,0,.7) 100%)}
+body[data-theme="radar"] .pt,body[data-theme="radar"] #brand .t{letter-spacing:.14em}
+body[data-theme="radar"] #cap .t{font-size:clamp(18px,1.7vw,26px);text-shadow:0 0 12px rgba(57,255,156,.5)}
+body[data-theme="radar"] #mode.replay{background:rgba(2,18,10,.85)}
+body[data-theme="radar"] .kpi b{font-family:var(--mono)}

@@ -1,0 +1,184 @@
+{
+ "_note": "Default agent roster: Perception agents grouped into Blue, Red and Green teams. defs = agentDefinitionName suffixes. slots = default schedule in the account's local time (hours; days 0=Sun..6=Sat, omitted = daily). The setup wizard can override per account.",
+ "teams": {
+  "core": {
+   "name": "Orchestrator",
+   "focus": "Plans the session and hands work to specialist agents"
+  },
+  "blue": {
+   "name": "Blue team",
+   "focus": "Alert handling, investigation and detection"
+  },
+  "red": {
+   "name": "Red team",
+   "focus": "Exposure analysis and authorised security testing"
+  },
+  "green": {
+   "name": "Green team",
+   "focus": "Risk prioritisation and remediation"
+  }
+ },
+ "agents": [
+  {
+   "key": "orchestrator",
+   "team": "core",
+   "name": "Main Agent",
+   "defs": [
+    "MainAgent"
+   ],
+   "human": null,
+   "schedule": null,
+   "slots": []
+  },
+  {
+   "key": "triage",
+   "team": "blue",
+   "name": "Triage Agent",
+   "defs": [
+    "TriageAgent"
+   ],
+   "human": "L1 SOC analyst",
+   "playbook": "Triage alert",
+   "schedule": "24/7 on each eligible alert",
+   "slots": []
+  },
+  {
+   "key": "investigation",
+   "team": "blue",
+   "name": "Attack Investigation Agent",
+   "defs": [
+    "InvestigationAgent",
+    "AttackInvestigationAgent"
+   ],
+   "human": "L2 incident responder",
+   "playbook": "Investigate attack",
+   "schedule": "Immediately on escalation",
+   "slots": []
+  },
+  {
+   "key": "threat_intel",
+   "team": "blue",
+   "name": "Threat Intelligence Agent",
+   "defs": [
+    "ThreatIntelligenceAgent"
+   ],
+   "human": "Threat intelligence analyst",
+   "playbook": "Extract threat intelligence",
+   "schedule": "00:00, 06:00, 12:00, 18:00",
+   "slots": [
+    {
+     "h": 0
+    },
+    {
+     "h": 6
+    },
+    {
+     "h": 12
+    },
+    {
+     "h": 18
+    }
+   ]
+  },
+  {
+   "key": "detection",
+   "team": "blue",
+   "name": "Detection Authoring Agent",
+   "defs": [
+    "DetectionAuthoringAgent"
+   ],
+   "human": "Detection engineer",
+   "playbook": "Protect against a threat",
+   "schedule": "Daily at 09:00 and 15:00",
+   "slots": [
+    {
+     "h": 9
+    },
+    {
+     "h": 15
+    }
+   ]
+  },
+  {
+   "key": "recon",
+   "team": "red",
+   "name": "Recon Agent",
+   "defs": [
+    "ReconAgent"
+   ],
+   "human": "Cloud exposure analyst",
+   "playbook": "Identify attack paths",
+   "schedule": "Mon and Thu at 10:00",
+   "slots": [
+    {
+     "h": 10,
+     "days": [
+      1,
+      4
+     ]
+    }
+   ]
+  },
+  {
+   "key": "pentest",
+   "team": "red",
+   "name": "Web App Pen Test Agent",
+   "defs": [
+    "WebAppPenTestAgent"
+   ],
+   "human": "Web penetration tester",
+   "playbook": "Run web pen test",
+   "schedule": "Only in an approved test window",
+   "slots": []
+  },
+  {
+   "key": "posture",
+   "team": "green",
+   "name": "Posture Prioritization Agent",
+   "defs": [
+    "PosturePrioritizationAgent"
+   ],
+   "human": "Exposure management lead",
+   "playbook": "Plan for posture remediation",
+   "schedule": "Daily at 07:30",
+   "slots": [
+    {
+     "h": 7.5
+    }
+   ]
+  },
+  {
+   "key": "identity",
+   "team": "green",
+   "name": "Identity Risk Reduction Agent",
+   "defs": [
+    "IdentityRiskReductionAgent"
+   ],
+   "human": "Identity security engineer",
+   "playbook": "Assess identity risks",
+   "schedule": "Daily at 08:00",
+   "slots": [
+    {
+     "h": 8
+    }
+   ]
+  },
+  {
+   "key": "remediation",
+   "team": "green",
+   "name": "Risk Reduction Agent",
+   "defs": [
+    "RiskReductionAgent",
+    "WebAppRiskReductionAgent"
+   ],
+   "human": "Remediation engineer",
+   "playbook": "Protect web app",
+   "schedule": "Daily at 11:30 and as needed",
+   "slots": [
+    {
+     "h": 11.5
+    }
+   ]
+  }
+ ]
+}

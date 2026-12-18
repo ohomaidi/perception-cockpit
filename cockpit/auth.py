@@ -1,0 +1,93 @@
+"""Token providers with caching. Secrets and tokens are never logged or written to disk.
+
+- Perception (delegated): Azure CLI sign-in for the local build (`az account get-access-token`).
+  Phase 5 swaps this for the cockpit app's own sign-in or app-only roles.
+- Graph (app-only): client credentials of the "Perception Cockpit" app (SecurityIncident.Read.All).
+"""
+import json
+import subprocess
+import threading
+import time
+import urllib.parse
+import urllib.request
+
+from . import config
+
+
+class _Cached:
+    def __init__(self, fetch):
+        self._fetch, self._tok, self._exp, self._lock = fetch, None, 0, threading.Lock()
+
+    def get(self, force=False):
+        with self._lock:
+            if force or not self._tok or time.time() > self._exp - 300:
+                self._tok, self._exp = self._fetch()
+            return self._tok
+
+
+def _app_token(scope):
+    body = urllib.parse.urlencode({"client_id": config.CLIENT_ID, "client_secret": config.CLIENT_SECRET,
+                                   "scope": scope, "grant_type": "client_credentials"}).encode()
+    d = json.load(urllib.request.urlopen(f"https://login.microsoftonline.com/{config.TENANT_ID}/oauth2/v2.0/token", body, timeout=30))
+    return d["access_token"], time.time() + int(d.get("expires_in", 3600))
+
+
+def _refresh_perception(saved):
+    """Delegated token from the refresh token an admin created in the setup wizard (rotated on every use)."""
+    from . import secret_store
+    body = {"client_id": config.CLIENT_ID, "grant_type": "refresh_token", "refresh_token": saved["refresh_token"],
+            "scope": config.PERCEPTION_SCOPE + " offline_access"}
+    if saved.get("confidential"):
+        body["client_secret"] = config.CLIENT_SECRET
+    d = json.load(urllib.request.urlopen(f"https://login.microsoftonline.com/{config.TENANT_ID}/oauth2/v2.0/token",
+                                         urllib.parse.urlencode(body).encode(), timeout=30))
+    if d.get("refresh_token"):
+        secret_store.put({**saved, "refresh_token": d["refresh_token"], "renewed": int(time.time())})
+    return d["access_token"], time.time() + int(d.get("expires_in", 3600))
+
+
+def perception_identity():
+    """Which identity the cockpit uses for Perception: 'signed-in' (wizard sign-in), 'cli' or 'app'."""
+    from . import secret_store
+    try:
+        if secret_store.get():
+            return "signed-in"
+    except Exception:
+        pass
+    return config.AUTH_MODE
+
+
+def _perception():
+    from . import secret_store
+    saved = None
+    try:
+        saved = secret_store.get()
+    except Exception:
+        pass
+    if saved:                        # an admin connected Perception in the setup wizard
+        return _refresh_perception(saved)
+    if config.AUTH_MODE == "app":    # app-only: needs Perception application roles granted to the app
+        return _app_token("https://api.securitycopilot.microsoft.com/.default")
+    return _az_perception()          # local: the operator's Azure CLI sign-in
+
+
+def _az_perception():
+    out = subprocess.check_output(
+        ["az", "account", "get-access-token", "--scope", config.PERCEPTION_SCOPE,
+         "--tenant", config.TENANT_ID, "--query", "{t:accessToken,e:expires_on}", "-o", "json"],
+        text=True, stderr=subprocess.PIPE)
+    d = json.loads(out)
+    return d["t"], int(d["e"])
+
+
+def _graph_app():
+    body = urllib.parse.urlencode({
+        "client_id": config.CLIENT_ID, "client_secret": config.CLIENT_SECRET,
+        "scope": config.GRAPH_SCOPE, "grant_type": "client_credentials"}).encode()
+    url = f"https://login.microsoftonline.com/{config.TENANT_ID}/oauth2/v2.0/token"
+    d = json.load(urllib.request.urlopen(url, body, timeout=30))
+    return d["access_token"], time.time() + int(d.get("expires_in", 3600))
+
+
+perception_token = _Cached(_perception)
+graph_token = _Cached(_graph_app)

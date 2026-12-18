@@ -1,0 +1,1051 @@
+{
+ "_note": "Defender XDR unified RBAC permission catalogue (action -> dependencies), captured from the Defender portal role editor on 18 Dec 2026. Used to close agent roles over their dependencies; refresh when Microsoft adds permissions.",
+ "captured": "2026-12-18",
+ "permissions": {
+  "microsoft.xdr/secops/*/read": {
+   "id": "SecOpsRead",
+   "dependencies": [],
+   "scopes": [
+    "Mde",
+    "Mdo",
+    "Mdi",
+    "Mda",
+    "Aad",
+    "Mdc",
+    "SecureScoreExternal",
+    "Nsn",
+    "Sentinel",
+    "Sai"
+   ]
+  },
+  "microsoft.xdr/secops/*/manage": {
+   "id": "SecOpsManage",
+   "dependencies": [
+    "microsoft.xdr/secops/*/read"
+   ],
+   "scopes": [
+    "Mde",
+    "Mdo",
+    "Mdi",
+    "Mda",
+    "Aad",
+    "Mdc",
+    "Nsn",
+    "Sentinel",
+    "Sai"
+   ]
+  },
+  "microsoft.xdr/secops/securitydata/*/read": {
+   "id": "SecOpsSecurityDataRead",
+   "dependencies": [],
+   "scopes": [
+    "Mde",
+    "Mdo",
+    "Mdi",
+    "Mda",
+    "Aad",
+    "Mdc",
+    "SecureScoreExternal",
+    "Nsn",
+    "Sentinel",
+    "Sai"
+   ]
+  },
+  "microsoft.xdr/secops/securitydata/read": {
+   "id": "DeprecatedSecOpsSecurityDataRead",
+   "dependencies": [],
+   "scopes": [
+    "Mde",
+    "Mdo",
+    "Mdi",
+    "Mda",
+    "Aad",
+    "Mdc",
+    "Nsn",
+    "Sentinel",
+    "Sai"
+   ]
+  },
+  "microsoft.xdr/secops/securitydata/basics/read": {
+   "id": "SecOpsSecurityDataBasicRead",
+   "dependencies": [],
+   "scopes": [
+    "Mde",
+    "Mdo",
+    "Mdi",
+    "Mda",
+    "Aad",
+    "Mdc",
+    "Nsn",
+    "Sentinel",
+    "Sai"
+   ]
+  },
+  "microsoft.xdr/secops/securitydata/*/manage": {
+   "id": "SecOpsSecurityDataManage",
+   "dependencies": [
+    "microsoft.xdr/secops/rawdata/huntingschema/read",
+    "microsoft.xdr/secops/securitydata/*/read"
+   ],
+   "scopes": [
+    "Mde",
+    "Mdo",
+    "Mdi",
+    "Mda",
+    "Aad",
+    "Mdc",
+    "Nsn",
+    "Sentinel",
+    "Sai"
+   ]
+  },
+  "microsoft.xdr/secops/securitydata/alerts/manage": {
+   "id": "SecOpsSecurityDataAlertsManage",
+   "dependencies": [
+    "microsoft.xdr/secops/securitydata/basics/read"
+   ],
+   "scopes": [
+    "Mde",
+    "Mdo",
+    "Mdi",
+    "Mda",
+    "Aad",
+    "Mdc",
+    "Nsn",
+    "Sentinel",
+    "Sai"
+   ]
+  },
+  "microsoft.xdr/secops/securitydata/response/manage": {
+   "id": "SecOpsSecurityDataResponseManage",
+   "dependencies": [
+    "microsoft.xdr/secops/securitydata/basics/read"
+   ],
+   "scopes": [
+    "Mde",
+    "Mdo",
+    "Mdi",
+    "Mda",
+    "Aad",
+    "Mdc",
+    "Sentinel",
+    "Sai"
+   ]
+  },
+  "microsoft.xdr/secops/securitydata/liveresponse-basic/manage": {
+   "id": "SecOpsSecurityDataLiveResponseBasicManage",
+   "dependencies": [
+    "microsoft.xdr/secops/securitydata/basics/read"
+   ],
+   "scopes": [
+    "Mde"
+   ]
+  },
+  "microsoft.xdr/secops/securitydata/liveresponse-advanced/manage": {
+   "id": "SecOpsSecurityDataLiveResponseAdvancedManage",
+   "dependencies": [
+    "microsoft.xdr/secops/securitydata/basics/read"
+   ],
+   "scopes": [
+    "Mde"
+   ]
+  },
+  "microsoft.xdr/secops/securitydata/filecollection/manage": {
+   "id": "SecOpsSecurityDataFileCollectionManage",
+   "dependencies": [
+    "microsoft.xdr/secops/securitydata/basics/read"
+   ],
+   "scopes": [
+    "Mde"
+   ]
+  },
+  "microsoft.xdr/secops/securitydata/emailquarantine/manage": {
+   "id": "SecOpsSecurityDataEmailQuarantineManage",
+   "dependencies": [
+    "microsoft.xdr/secops/securitydata/basics/read"
+   ],
+   "scopes": [
+    "Mdo"
+   ]
+  },
+  "microsoft.xdr/secops/securitydata/emailadvancedactions/manage": {
+   "id": "SecOpsSecurityDataEmailAdvancedOptionsManage",
+   "dependencies": [
+    "microsoft.xdr/secops/rawdata/huntingschema/read",
+    "microsoft.xdr/secops/securitydata/basics/read"
+   ],
+   "scopes": [
+    "Mdo"
+   ]
+  },
+  "microsoft.xdr/secops/rawdata/*/read": {
+   "id": "SecOpsRawDataRead",
+   "dependencies": [
+    "microsoft.xdr/secops/securitydata/basics/read"
+   ],
+   "scopes": [
+    "Mdo"
+   ]
+  },
+  "microsoft.xdr/secops/rawdata/huntingschema/read": {
+   "id": "SecOpsRawDataHuntingSchemaRead",
+   "dependencies": [
+    "microsoft.xdr/secops/securitydata/basics/read"
+   ],
+   "scopes": [
+    "Mdo"
+   ]
+  },
+  "microsoft.xdr/secops/rawdata/emailcontent/read": {
+   "id": "SecOpsRawDataEmailContentRead",
+   "dependencies": [
+    "microsoft.xdr/secops/rawdata/emailwithalertcontent/read",
+    "microsoft.xdr/secops/rawdata/huntingschema/read",
+    "microsoft.xdr/secops/securitydata/basics/read"
+   ],
+   "scopes": [
+    "Mdo"
+   ]
+  },
+  "microsoft.xdr/secops/rawdata/emailwithalertcontent/read": {
+   "id": "SecOpsRawDataEmailWithAlertContentRead",
+   "dependencies": [
+    "microsoft.xdr/secops/rawdata/huntingschema/read",
+    "microsoft.xdr/secops/securitydata/basics/read"
+   ],
+   "scopes": [
+    "Mdo"
+   ]
+  },
+  "microsoft.xdr/secops/rawdata/quarantineemailcontent/read": {
+   "id": "SecOpsRawDataQuarantineEmailContentRead",
+   "dependencies": [
+    "microsoft.xdr/secops/securitydata/basics/read"
+   ],
+   "scopes": [
+    "Mdo"
+   ]
+  },
+  "microsoft.xdr/securityposture/*/read": {
+   "id": "SecPostureRead",
+   "dependencies": [],
+   "scopes": [
+    "Mde",
+    "SecureScoreExternal"
+   ]
+  },
+  "microsoft.xdr/securityposture/*/manage": {
+   "id": "SecPostureManage",
+   "dependencies": [
+    "microsoft.xdr/securityposture/*/read"
+   ],
+   "scopes": [
+    "Mde",
+    "SecureScoreExternal"
+   ]
+  },
+  "microsoft.xdr/securityposture/tvm/read": {
+   "id": "DeprecatedSecPosturePostureManagementTvmRead",
+   "dependencies": [],
+   "scopes": [
+    "Mde"
+   ]
+  },
+  "microsoft.xdr/securityposture/posturemanagement/*/read": {
+   "id": "SecPostureTvmRead",
+   "dependencies": [],
+   "scopes": [
+    "Mde",
+    "SecureScoreExternal"
+   ]
+  },
+  "microsoft.xdr/securityposture/posturemanagement/vulnerabilitymanagement/read": {
+   "id": "SecPostureTvmBasicRead",
+   "dependencies": [],
+   "scopes": [
+    "Mde"
+   ]
+  },
+  "microsoft.xdr/securityposture/posturemanagement/*/manage": {
+   "id": "SecPostureTvmManage",
+   "dependencies": [
+    "microsoft.xdr/securityposture/posturemanagement/*/read"
+   ],
+   "scopes": [
+    "Mde",
+    "SecureScoreExternal"
+   ]
+  },
+  "microsoft.xdr/securityposture/posturemanagement/exceptionhandling/manage": {
+   "id": "SecPostureTvmExceptionHandlingManage",
+   "dependencies": [
+    "microsoft.xdr/securityposture/posturemanagement/vulnerabilitymanagement/read"
+   ],
+   "scopes": [
+    "Mde"
+   ]
+  },
+  "microsoft.xdr/securityposture/posturemanagement/remediate/manage": {
+   "id": "SecPostureTvmRemediateManage",
+   "dependencies": [
+    "microsoft.xdr/securityposture/posturemanagement/vulnerabilitymanagement/read"
+   ],
+   "scopes": [
+    "Mde"
+   ]
+  },
+  "microsoft.xdr/securityposture/posturemanagement/applicationhandling/manage": {
+   "id": "SecPostureTvmApplicationHandlingManage",
+   "dependencies": [
+    "microsoft.xdr/securityposture/posturemanagement/remediate/manage",
+    "microsoft.xdr/securityposture/posturemanagement/vulnerabilitymanagement/read"
+   ],
+   "scopes": [
+    "Mde"
+   ]
+  },
+  "microsoft.xdr/securityposture/posturemanagement/baselineassessmentprofiles/manage": {
+   "id": "SecPostureTvmSecurityProfileBaselineAssessment",
+   "dependencies": [
+    "microsoft.xdr/securityposture/posturemanagement/vulnerabilitymanagement/read"
+   ],
+   "scopes": [
+    "Mde"
+   ]
+  },
+  "microsoft.xdr/securityposture/posturemanagement/authscan/manage": {
+   "id": "SecPosturePostureMgmtAuthScanManage",
+   "dependencies": [
+    "microsoft.xdr/securityposture/posturemanagement/vulnerabilitymanagement/read"
+   ],
+   "scopes": [
+    "Mde"
+   ]
+  },
+  "microsoft.xdr/aicodesecurity/*/read": {
+   "id": "AiCodeSecurityRead",
+   "dependencies": [],
+   "scopes": [
+    "Mdc",
+    "SecureScoreExternal"
+   ]
+  },
+  "microsoft.xdr/aicodesecurity/*/manage": {
+   "id": "AiCodeSecurityManage",
+   "dependencies": [
+    "microsoft.xdr/aicodesecurity/*/read"
+   ],
+   "scopes": [
+    "Mdc",
+    "SecureScoreExternal"
+   ]
+  },
+  "microsoft.xdr/aicodesecurity/run/manage": {
+   "id": "AiCodeSecurityRunManage",
+   "dependencies": [],
+   "scopes": [
+    "Mdc",
+    "SecureScoreExternal"
+   ]
+  },
+  "microsoft.xdr/aicodesecurity/upload/manage": {
+   "id": "AiCodeSecurityUploadManage",
+   "dependencies": [],
+   "scopes": [
+    "Mdc",
+    "SecureScoreExternal"
+   ]
+  },
+  "microsoft.xdr/aicodesecurity/results/read": {
+   "id": "AiCodeSecurityResultsRead",
+   "dependencies": [],
+   "scopes": [
+    "Mdc",
+    "SecureScoreExternal"
+   ]
+  },
+  "microsoft.xdr/aicodesecurity/results/manage": {
+   "id": "AiCodeSecurityResultsManage",
+   "dependencies": [],
+   "scopes": [
+    "Mdc",
+    "SecureScoreExternal"
+   ]
+  },
+  "microsoft.xdr/securityposture/posturemanagement/securescore/read": {
+   "id": "SecPosturePostureMgmtSecureScoreRead",
+   "dependencies": [],
+   "scopes": [
+    "SecureScoreExternal"
+   ]
+  },
+  "microsoft.xdr/securityposture/posturemanagement/securescore/manage": {
+   "id": "SecPosturePostureMgmtSecureScoreManage",
+   "dependencies": [
+    "microsoft.xdr/securityposture/posturemanagement/securescore/read"
+   ],
+   "scopes": [
+    "SecureScoreExternal"
+   ]
+  },
+  "microsoft.xdr/configuration/*/read": {
+   "id": "ConfigurationRead",
+   "dependencies": [
+    "microsoft.xdr/secops/securitydata/basics/read"
+   ],
+   "scopes": [
+    "Mde",
+    "Mdo",
+    "Mdi",
+    "Mda",
+    "Aad",
+    "Mdc",
+    "SecureScoreExternal",
+    "Nsn",
+    "Sentinel",
+    "Sai"
+   ]
+  },
+  "microsoft.xdr/configuration/*/manage": {
+   "id": "ConfigurationManage",
+   "dependencies": [
+    "microsoft.xdr/configuration/*/read",
+    "microsoft.xdr/secops/securitydata/basics/read"
+   ],
+   "scopes": [
+    "Mde",
+    "Mdo",
+    "Mdi",
+    "Mda",
+    "Aad",
+    "Mdc",
+    "SecureScoreExternal",
+    "Nsn",
+    "Sentinel",
+    "Sai"
+   ]
+  },
+  "microsoft.xdr/configuration/authorization/read": {
+   "id": "ConfigurationAuthorizationRead",
+   "dependencies": [
+    "microsoft.xdr/secops/securitydata/basics/read"
+   ],
+   "scopes": [
+    "Mde",
+    "Mdo",
+    "Mdi",
+    "Mda",
+    "Mdc",
+    "SecureScoreExternal",
+    "Nsn",
+    "Sentinel",
+    "Sai"
+   ]
+  },
+  "microsoft.xdr/configuration/authorization/manage": {
+   "id": "ConfigurationAuthorizationManage",
+   "dependencies": [
+    "microsoft.xdr/configuration/authorization/read",
+    "microsoft.xdr/secops/securitydata/basics/read"
+   ],
+   "scopes": [
+    "Mde",
+    "Mdo",
+    "Mdi",
+    "Mda",
+    "Mdc",
+    "SecureScoreExternal",
+    "Nsn",
+    "Sentinel",
+    "Sai"
+   ]
+  },
+  "microsoft.xdr/configuration/security/read": {
+   "id": "DeprecatedConfigurationSecurityRead",
+   "dependencies": [],
+   "scopes": [
+    "Mde",
+    "Mdo",
+    "Mdi",
+    "Mda",
+    "Aad",
+    "Sai"
+   ]
+  },
+  "microsoft.xdr/configuration/security/core/read": {
+   "id": "ConfigurationSecurityCoreRead",
+   "dependencies": [
+    "microsoft.xdr/secops/securitydata/basics/read"
+   ],
+   "scopes": [
+    "Mde",
+    "Mdo",
+    "Mdi",
+    "Mda",
+    "Aad",
+    "Sai"
+   ]
+  },
+  "microsoft.xdr/configuration/security/*/read": {
+   "id": "ConfigurationSecurityRead",
+   "dependencies": [
+    "microsoft.xdr/secops/securitydata/basics/read"
+   ],
+   "scopes": [
+    "Mde",
+    "Mdo",
+    "Mdi",
+    "Mda",
+    "Aad",
+    "Mdc",
+    "SecureScoreExternal",
+    "Sentinel",
+    "Sai"
+   ]
+  },
+  "microsoft.xdr/configuration/security/manage": {
+   "id": "DeprecatedConfigurationSecurityManage",
+   "dependencies": [],
+   "scopes": [
+    "Mde",
+    "Mdo",
+    "Mdi",
+    "Mda",
+    "Aad",
+    "SecureScoreExternal",
+    "Sai"
+   ]
+  },
+  "microsoft.xdr/configuration/security/*/manage": {
+   "id": "ConfigurationSecurityManage",
+   "dependencies": [
+    "microsoft.xdr/configuration/security/*/read",
+    "microsoft.xdr/secops/securitydata/basics/read"
+   ],
+   "scopes": [
+    "Mde",
+    "Mdo",
+    "Mdi",
+    "Mda",
+    "Aad",
+    "Mdc",
+    "SecureScoreExternal",
+    "Sentinel",
+    "Sai"
+   ]
+  },
+  "microsoft.xdr/configuration/security/detectiontuning/manage": {
+   "id": "ConfigurationSecurityDetectionTuningManage",
+   "dependencies": [
+    "microsoft.xdr/secops/securitydata/basics/read"
+   ],
+   "scopes": [
+    "Mde",
+    "Mdo",
+    "Mdi",
+    "Mda",
+    "Aad",
+    "Mdc",
+    "Sentinel",
+    "Sai"
+   ]
+  },
+  "microsoft.xdr/configuration/security/core/manage": {
+   "id": "ConfigurationSecurityCoreManage",
+   "dependencies": [
+    "microsoft.xdr/configuration/security/core/read",
+    "microsoft.xdr/configuration/security/detectiontuning/manage",
+    "microsoft.xdr/secops/securitydata/basics/read"
+   ],
+   "scopes": [
+    "Mde",
+    "Mdo",
+    "Mdi",
+    "Mda",
+    "Aad",
+    "SecureScoreExternal",
+    "Sai"
+   ]
+  },
+  "microsoft.xdr/configuration/security/repositories/read": {
+   "id": "ConfigurationSecurityRepositoriesRead",
+   "dependencies": [],
+   "scopes": [
+    "Mde",
+    "Mdo",
+    "Mdi",
+    "Mda",
+    "Aad",
+    "Mdc",
+    "Sentinel",
+    "Sai"
+   ]
+  },
+  "microsoft.xdr/configuration/security/repositories/manage": {
+   "id": "ConfigurationSecurityRepositoriesManage",
+   "dependencies": [
+    "microsoft.xdr/configuration/security/repositories/read"
+   ],
+   "scopes": [
+    "Mde",
+    "Mdo",
+    "Mdi",
+    "Mda",
+    "Aad",
+    "Mdc",
+    "Sentinel",
+    "Sai"
+   ]
+  },
+  "microsoft.xdr/configuration/system/read": {
+   "id": "ConfigurationSystemRead",
+   "dependencies": [
+    "microsoft.xdr/secops/securitydata/basics/read"
+   ],
+   "scopes": [
+    "Mdo",
+    "Mdi",
+    "Mda",
+    "Sai"
+   ]
+  },
+  "microsoft.xdr/configuration/system/manage": {
+   "id": "ConfigurationSystemManage",
+   "dependencies": [
+    "microsoft.xdr/configuration/system/read",
+    "microsoft.xdr/secops/securitydata/basics/read"
+   ],
+   "scopes": [
+    "Mde",
+    "Mdo",
+    "Mdi",
+    "Mda",
+    "Sai"
+   ]
+  },
+  "microsoft.xdr/configuration/security/discoverymanagement/read": {
+   "id": "ConfigurationSecurityDiscoveryManagementRead",
+   "dependencies": [
+    "microsoft.xdr/secops/securitydata/basics/read"
+   ],
+   "scopes": [
+    "Mde"
+   ]
+  },
+  "microsoft.xdr/configuration/security/discoverymanagement/manage": {
+   "id": "ConfigurationSecurityDiscoveryManagementManage",
+   "dependencies": [
+    "microsoft.xdr/configuration/security/discoverymanagement/read",
+    "microsoft.xdr/secops/securitydata/basics/read"
+   ],
+   "scopes": [
+    "Mde"
+   ]
+  },
+  "microsoft.xdr/configuration/security/privatesolutions/read": {
+   "id": "ConfigurationSecurityPrivateSolutionsRead",
+   "dependencies": [],
+   "scopes": [
+    "Mde",
+    "Mdo",
+    "Mdi",
+    "Mda",
+    "Aad",
+    "Mdc",
+    "SecureScoreExternal"
+   ]
+  },
+  "microsoft.xdr/configuration/security/privatesolutionssuggestions/manage": {
+   "id": "ConfigurationSecurityPrivateSolutionsSuggestionsManage",
+   "dependencies": [],
+   "scopes": [
+    "Mde",
+    "Mdo",
+    "Mdi",
+    "Mda",
+    "Aad",
+    "Mdc",
+    "SecureScoreExternal"
+   ]
+  },
+  "microsoft.xdr/secops/securitydata/copilot/read": {
+   "id": "SecOpsSecurityDataCopilotAccess",
+   "dependencies": [
+    "microsoft.xdr/secops/securitydata/basics/read"
+   ],
+   "scopes": [
+    "Mde",
+    "Mdo",
+    "Mdi",
+    "Mda",
+    "Aad",
+    "Mdc",
+    "SecureScoreExternal",
+    "Sai"
+   ]
+  },
+  "microsoft.xdr/secops/securitydata/workbooks/read": {
+   "id": "SecOpsSecurityDataWorkbooksRead",
+   "dependencies": [],
+   "scopes": [
+    "Mde",
+    "Mdo",
+    "Mdi",
+    "Mda",
+    "Aad",
+    "Mdc",
+    "Sentinel",
+    "Sai"
+   ]
+  },
+  "microsoft.xdr/secops/securitydata/workbooks/manage": {
+   "id": "SecOpsSecurityDataWorkbooksManage",
+   "dependencies": [
+    "microsoft.xdr/secops/securitydata/workbooks/read"
+   ],
+   "scopes": [
+    "Mde",
+    "Mdo",
+    "Mdi",
+    "Mda",
+    "Aad",
+    "Mdc",
+    "Sentinel",
+    "Sai"
+   ]
+  },
+  "microsoft.xdr/secops/securitydata/contenthub/read": {
+   "id": "SecOpsSecurityDataContentHubRead",
+   "dependencies": [
+    "microsoft.xdr/secops/securitydata/basics/read"
+   ],
+   "scopes": [
+    "Mde",
+    "Mdo",
+    "Mdi",
+    "Mda",
+    "Aad",
+    "Mdc",
+    "Sentinel",
+    "Sai"
+   ]
+  },
+  "microsoft.xdr/secops/securitydata/contenthub/manage": {
+   "id": "SecOpsSecurityDataContentHubManage",
+   "dependencies": [
+    "microsoft.xdr/secops/securitydata/basics/read",
+    "microsoft.xdr/secops/securitydata/contenthub/read"
+   ],
+   "scopes": [
+    "Mde",
+    "Mdo",
+    "Mdi",
+    "Mda",
+    "Aad",
+    "Mdc",
+    "Sentinel",
+    "Sai"
+   ]
+  },
+  "microsoft.xdr/secops/securitydata/automation/*/read": {
+   "id": "SecOpsSecurityDataAutomationRead",
+   "dependencies": [
+    "microsoft.xdr/secops/securitydata/basics/read"
+   ],
+   "scopes": [
+    "Mde",
+    "Mdo",
+    "Mdi",
+    "Mda",
+    "Aad",
+    "Mdc",
+    "Sentinel",
+    "Sai"
+   ]
+  },
+  "microsoft.xdr/secops/securitydata/automation/*/manage": {
+   "id": "SecOpsSecurityDataAutomationManage",
+   "dependencies": [
+    "microsoft.xdr/secops/securitydata/automation/*/read",
+    "microsoft.xdr/secops/securitydata/basics/read"
+   ],
+   "scopes": [
+    "Mde",
+    "Mdo",
+    "Mdi",
+    "Mda",
+    "Aad",
+    "Mdc",
+    "Sentinel",
+    "Sai"
+   ]
+  },
+  "microsoft.xdr/secops/securitydata/automation/rules/read": {
+   "id": "SecOpsSecurityDataAutomationRulesRead",
+   "dependencies": [
+    "microsoft.xdr/secops/securitydata/basics/read"
+   ],
+   "scopes": [
+    "Mde",
+    "Mdo",
+    "Mdi",
+    "Mda",
+    "Aad",
+    "Mdc",
+    "Sentinel",
+    "Sai"
+   ]
+  },
+  "microsoft.xdr/secops/securitydata/automation/rules/manage": {
+   "id": "SecOpsSecurityDataAutomationRulesManage",
+   "dependencies": [
+    "microsoft.xdr/secops/securitydata/automation/rules/read",
+    "microsoft.xdr/secops/securitydata/basics/read"
+   ],
+   "scopes": [
+    "Mde",
+    "Mdo",
+    "Mdi",
+    "Mda",
+    "Aad",
+    "Mdc",
+    "Sentinel",
+    "Sai"
+   ]
+  },
+  "microsoft.xdr/secops/securitydata/automation/playbooks/read": {
+   "id": "SecOpsSecurityDataAutomationPlaybooksRead",
+   "dependencies": [
+    "microsoft.xdr/secops/securitydata/basics/read"
+   ],
+   "scopes": [
+    "Mde",
+    "Mdo",
+    "Mdi",
+    "Mda",
+    "Aad",
+    "Mdc",
+    "Sentinel",
+    "Sai"
+   ]
+  },
+  "microsoft.xdr/secops/securitydata/automation/playbooks/manage": {
+   "id": "SecOpsSecurityDataAutomationPlaybooksManage",
+   "dependencies": [
+    "microsoft.xdr/secops/securitydata/automation/playbooks/read",
+    "microsoft.xdr/secops/securitydata/basics/read"
+   ],
+   "scopes": [
+    "Mde",
+    "Mdo",
+    "Mdi",
+    "Mda",
+    "Aad",
+    "Mdc",
+    "Sentinel",
+    "Sai"
+   ]
+  },
+  "microsoft.xdr/secops/securitydata/automation/integrations/read": {
+   "id": "SecOpsSecurityDataAutomationIntegrationsRead",
+   "dependencies": [
+    "microsoft.xdr/secops/securitydata/basics/read"
+   ],
+   "scopes": [
+    "Mde",
+    "Mdo",
+    "Mdi",
+    "Mda",
+    "Aad",
+    "Mdc",
+    "Sentinel",
+    "Sai"
+   ]
+  },
+  "microsoft.xdr/secops/securitydata/automation/integrations/manage": {
+   "id": "SecOpsSecurityDataAutomationIntegrationsManage",
+   "dependencies": [
+    "microsoft.xdr/secops/securitydata/automation/integrations/read",
+    "microsoft.xdr/secops/securitydata/basics/read"
+   ],
+   "scopes": [
+    "Mde",
+    "Mdo",
+    "Mdi",
+    "Mda",
+    "Aad",
+    "Mdc",
+    "Sentinel",
+    "Sai"
+   ]
+  },
+  "microsoft.xdr/secops/securitydata/automation/actions-query/manage": {
+   "id": "SecOpsSecurityDataAutomationActionsQueryManage",
+   "dependencies": [
+    "microsoft.xdr/secops/securitydata/basics/read"
+   ],
+   "scopes": [
+    "Mde",
+    "Mdo",
+    "Mdi",
+    "Mda",
+    "Aad",
+    "Mdc",
+    "Sentinel",
+    "Sai"
+   ]
+  },
+  "microsoft.xdr/secops/securitydata/automation/actions-soft/manage": {
+   "id": "SecOpsSecurityDataAutomationActionsSoftManage",
+   "dependencies": [
+    "microsoft.xdr/secops/securitydata/automation/actions-query/manage",
+    "microsoft.xdr/secops/securitydata/basics/read"
+   ],
+   "scopes": [
+    "Mde",
+    "Mdo",
+    "Mdi",
+    "Mda",
+    "Aad",
+    "Mdc",
+    "Sentinel",
+    "Sai"
+   ]
+  },
+  "microsoft.xdr/secops/securitydata/automation/actions-hard/manage": {
+   "id": "SecOpsSecurityDataAutomationActionsHardManage",
+   "dependencies": [
+    "microsoft.xdr/secops/securitydata/automation/actions-query/manage",
+    "microsoft.xdr/secops/securitydata/automation/actions-soft/manage",
+    "microsoft.xdr/secops/securitydata/basics/read"
+   ],
+   "scopes": [
+    "Mde",
+    "Mdo",
+    "Mdi",
+    "Mda",
+    "Aad",
+    "Mdc",
+    "Sentinel",
+    "Sai"
+   ]
+  },
+  "microsoft.xdr/secops/securitydata/automation/approve-soft/manage": {
+   "id": "SecOpsSecurityDataAutomationApproveSoftManage",
+   "dependencies": [],
+   "scopes": [
+    "Mde",
+    "Mdo",
+    "Mdi",
+    "Mda",
+    "Aad",
+    "Mdc",
+    "Sentinel",
+    "Sai"
+   ]
+  },
+  "microsoft.xdr/secops/securitydata/automation/approve-hard/manage": {
+   "id": "SecOpsSecurityDataAutomationApproveHardManage",
+   "dependencies": [
+    "microsoft.xdr/secops/securitydata/automation/approve-soft/manage"
+   ],
+   "scopes": [
+    "Mde",
+    "Mdo",
+    "Mdi",
+    "Mda",
+    "Aad",
+    "Mdc",
+    "Sentinel",
+    "Sai"
+   ]
+  },
+  "microsoft.xdr/secops/securitydata/cases/read": {
+   "id": "SecOpsSecurityDataCasesRead",
+   "dependencies": [],
+   "scopes": [
+    "Mde",
+    "Mdo",
+    "Mdi",
+    "Mda",
+    "Aad",
+    "Mdc",
+    "Sentinel",
+    "Sai"
+   ]
+  },
+  "microsoft.xdr/secops/securitydata/cases/manage": {
+   "id": "SecOpsSecurityDataCasesManage",
+   "dependencies": [
+    "microsoft.xdr/secops/securitydata/cases/read"
+   ],
+   "scopes": [
+    "Mde",
+    "Mdo",
+    "Mdi",
+    "Mda",
+    "Aad",
+    "Mdc",
+    "Sentinel",
+    "Sai"
+   ]
+  },
+  "microsoft.xdr/secops/securitydata/cases-settings/manage": {
+   "id": "SecOpsSecurityDataCasesSettingsManage",
+   "dependencies": [],
+   "scopes": [
+    "Mde",
+    "Mdo",
+    "Mdi",
+    "Mda",
+    "Aad",
+    "Mdc",
+    "Sentinel",
+    "Sai"
+   ]
+  },
+  "microsoft.xdr/dataops/*/read": {
+   "id": "DataOpsRead",
+   "dependencies": [],
+   "scopes": [
+    "Sentinel"
+   ]
+  },
+  "microsoft.xdr/dataops/*/manage": {
+   "id": "DataOpsManage",
+   "dependencies": [
+    "microsoft.xdr/dataops/*/read",
+    "microsoft.xdr/secops/securitydata/basics/read"
+   ],
+   "scopes": [
+    "Sentinel"
+   ]
+  },
+  "microsoft.xdr/dataops/datamanagement/*/read": {
+   "id": "DataOpsDataManagementRead",
+   "dependencies": [],
+   "scopes": [
+    "Sentinel"
+   ]
+  },
+  "microsoft.xdr/dataops/datamanagement/*/manage": {
+   "id": "DataOpsDataManagementManage",
+   "dependencies": [
+    "microsoft.xdr/dataops/datamanagement/*/read",
+    "microsoft.xdr/secops/securitydata/basics/read"
+   ],
+   "scopes": [
+    "Sentinel"
+   ]
+  },
+  "microsoft.xdr/dataops/datamanagement/data/manage": {
+   "id": "DataOpsDataManagementDataManage",
+   "dependencies": [
+    "microsoft.xdr/secops/securitydata/basics/read"
+   ],
+   "scopes": [
+    "Sentinel"
+   ]
+  }
+ }
+}

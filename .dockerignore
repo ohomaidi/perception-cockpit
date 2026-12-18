@@ -1,0 +1,8 @@
+.env
+var/
+spike/
+deploy/
+.github/
+**/__pycache__/
+cockpit/profile.json
+*.md

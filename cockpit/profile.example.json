@@ -1,0 +1,20 @@
+{
+ "_note": "Account profile template. The setup wizard fills this in on first run and stores it in the data folder.",
+ "account": "",
+ "subtitle": "",
+ "tenant_id": "",
+ "tz_name": "GST",
+ "tz_offset_h": 4,
+ "handovers": [7, 15, 23],
+ "locale": "en-GB",
+ "theme_id": "holo",
+ "onboarded": false,
+ "automation": {
+  "_note": "Everything here starts Perception sessions (uses SCU). Off until the setup wizard is completed.",
+  "dry_run": true,
+  "daily_cap": 6,
+  "manual_actions": true,
+  "watchdog": {"enabled": false, "playbook": "Investigate attack", "after_min": 15, "severities": ["high", "medium"], "max_age_hours": 48, "include_backlog": false},
+  "scheduler": {"enabled": false, "window_min": 10, "recon_subscriptions": [], "ti_feeds": [], "identity_targets": []}
+ }
+}
