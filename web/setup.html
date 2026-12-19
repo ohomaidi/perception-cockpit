@@ -41,7 +41,11 @@ td{padding:4px 6px;vertical-align:middle}td input[type=text]{padding:7px 9px}
 .dot{width:10px;height:10px;border-radius:50%;margin-top:6px;flex:none}.ok{background:var(--green)}.bad{background:var(--red)}.wait{background:var(--ink3)}
 .plan td{border-top:1px solid var(--line);padding:10px 6px}.plan .why{font-size:12.5px;color:var(--ink2)}
 .pill{font-size:11px;font-weight:700;padding:2px 8px;border-radius:999px;background:rgba(183,148,255,.15);color:#D9CCFF;white-space:nowrap}
-.note{font-size:13px;color:var(--ink2);padding:6px 0}.note b{color:var(--amber)}
+.note{font-size:13px;color:var(--ink2);padding:6px 0}
+.cstep{display:flex;gap:14px;align-items:center;padding:12px 0;border-top:1px solid var(--line)}.cstep:first-child{border-top:0}
+.cnum{width:28px;height:28px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-weight:700;font-size:13px;flex:none;border:1px solid var(--line)}
+.cstep.done .cnum{background:var(--green);border-color:var(--green);color:#04140C}.cstep.todo .cnum{border-color:var(--amber);color:var(--amber)}
+.banner{border-radius:12px;padding:12px 14px;margin:0 0 14px;font-size:14px}.banner.good{background:rgba(52,211,153,.12);border:1px solid rgba(52,211,153,.4);color:#BDF5DC}.banner.bad{background:rgba(255,107,122,.1);border:1px solid rgba(255,107,122,.4);color:#FFD0D6}.note b{color:var(--amber)}
 .kpis{display:flex;gap:14px;flex-wrap:wrap;margin:6px 0 18px}.kpi{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:12px 16px}.kpi b{display:block;font-size:22px}.kpi span{font-size:12px;color:var(--ink2)}
 .radio{display:flex;gap:12px;flex-wrap:wrap}.radio label{flex:1;min-width:260px;background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:14px;cursor:pointer}
 .radio input{accent-color:var(--accent);margin-right:8px}.radio label.on{border-color:rgba(183,148,255,.7)}
@@ -89,20 +93,26 @@ function ctl(q) { const v = A[q.id], id = q.id;
 function renderSection(sec) { return `<h1>${esc(sec.title)}</h1><p class="why">${esc(sec.why)}</p>` + sec.questions.filter(visible).map(q => `<div class="q"><div class="t">${esc(q.text)}</div>${q.help ? `<div class="h">${esc(q.help)}</div>` : ''}
   <div class="ctl">${ctl(q)}</div>${DETAIL ? `<div class="d"><b>Drives:</b> ${esc(q.drives.join('; '))}</div>` : ''}</div>`).join(''); }
 
-function renderConnect() { const c = S.checks || []; const ag = S.agents;
-  return `<h1>Connect</h1><p class="why">The cockpit reads Perception and Defender through the app registration for this deployment. Everything below must be green before schedules can run.</p>
-  <div class="q" style="display:flex;gap:14px;align-items:center"><div style="flex:1"><div class="t">${DETAIL ? 'Detailed setup' : 'Quick setup · about 5 minutes'}</div><div class="h">${DETAIL ? 'All 60 questions across ten areas, for a schedule tuned to every team.' : 'About ten essential questions, then your suggested schedule. Everything else uses sensible defaults you can change later.'}</div></div><button class="btn" id="detailToggle">${DETAIL ? 'Switch to quick setup' : 'Use detailed setup'}</button></div>
-  <div class="q">${c.map(x => `<div class="check"><span class="dot ${x.ok ? 'ok' : 'bad'}"></span><div><div class="t">${esc(x.name)}</div><div class="h">${esc(x.detail)}</div></div></div>`).join('')}</div>
-  <div class="q"><div class="t">1. Grant admin consent</div><div class="h">A Global Administrator approves the app's permissions once.</div><div class="ctl">${(c.find(x => /Defender incidents/.test(x.name)) || {}).ok && (c.find(x => /Agent permissions/.test(x.name)) || {}).ok ? '<span class="note">✓ Already granted: the app\'s permissions work.</span>' : S.consent_url ? `<a class="btn" href="${esc(S.consent_url)}&redirect_uri=${encodeURIComponent(location.origin + '/')}">Open admin consent</a> <span class="h">Opens Microsoft's consent page here and brings you back.</span>` : 'App registration not configured.'}</div></div>
-  <div class="q"><div class="t">2. Connect Perception</div><div class="h">A Security Administrator who can run Perception signs in once. The cockpit keeps that sign-in renewed by itself (stored in Key Vault in Azure), so schedules run with no one at the screen. Sessions it starts show under that person's name in Perception.</div>
-   <div class="ctl"><a class="btn" href="/setup/login?for=perception">Sign in to Perception</a></div></div>
-  <div class="q"><div class="t">3. Fix agent permissions</div><div class="h">Completes each Perception agent's Defender role (missing permission dependencies) and device-group access. A Security Administrator signs in once; nothing is removed.</div>
-   ${ag && ag.agents ? `<div class="ctl">${ag.agents.filter(r => r.status !== 'not_set_up').map(r => `<div class="note">${r.status === 'ok' ? '✓' : '<b>!</b>'} ${esc(r.agent)} ${r.problems.length ? '· ' + esc(r.problems.join(' ')) : ''}</div>`).join('')}</div>` : ''}
-   <div class="ctl"><a class="btn" href="/setup/login">Sign in and fix</a></div>
-   ${S.last_fix ? `<div class="ctl note">${S.last_fix.ok ? '✓ ' + esc((S.last_fix.fixed || []).join(' · ')) : '<b>Sign-in failed:</b> ' + esc(S.last_fix.detail)}</div>` : ''}</div>
-  <div class="q"><div class="t">Moving from another cockpit?</div><div class="h">Bring over the answers, schedule and automation settings from a setup file exported elsewhere. It arrives in dry run; nothing starts until you go live.</div>
-   <div class="ctl" style="display:flex;gap:8px;flex-wrap:wrap"><label class="btn" style="cursor:pointer">Import a setup file<input type="file" accept=".json,application/json" id="importFile" hidden></label>${S.onboarded ? '<a class="btn" href="/api/setup/export">Export this setup</a>' : ''}<span class="h" id="importMsg"></span></div></div>
-  <div class="q"><div class="t">4. Re-check</div><div class="ctl"><button class="btn" id="recheck">Run checks again</button></div></div>`; }
+function renderConnect() { const c = S.checks || [], ag = S.agents, ok = n => (c.find(x => x.name.startsWith(n)) || {}).ok, det = n => (c.find(x => x.name.startsWith(n)) || {}).detail || '';
+  const who = S.perception_user;
+  const steps = [
+    { t: 'Admin consent', done: ok('Defender incidents') && ok('Agent permissions'), doneText: "Granted. The cockpit's permissions work.",
+      todo: 'A Global Administrator approves the cockpit\'s permissions once.', action: S.consent_url ? `<a class="btn primary" href="${esc(S.consent_url)}&redirect_uri=${encodeURIComponent(location.origin + '/')}">Grant admin consent</a>` : '' },
+    { t: 'Perception', done: ok('Perception connection'), doneText: who ? `Connected as ${who}. Scheduled runs start under this account.` : det('Perception connection'),
+      todo: 'A Security Administrator who can run Perception signs in once. The cockpit keeps the sign-in renewed by itself.', action: '<a class="btn primary" href="/setup/login?for=perception">Sign in to Perception</a>' },
+    { t: 'Agent permissions', done: ok('Agent permissions'), doneText: 'Every agent has the Defender roles and device access it needs.',
+      todo: (ag && ag.agents ? ag.agents.filter(r => r.status === 'needs_fix').map(r => r.agent + ': ' + r.problems.join(' ')).join(' · ') : '') || det('Agent permissions'), action: '<a class="btn primary" href="/setup/login">Sign in and fix</a>' },
+    { t: 'Threat intelligence', done: ok('Threat intelligence'), doneText: 'Reachable: actor, tool and CVE runs can pick articles.', todo: det('Threat intelligence'), action: '' },
+  ];
+  const n = steps.filter(s => s.done).length, all = n === steps.length;
+  const fix = S.last_fix;
+  return `<h1>Connect</h1><p class="why">${all ? 'Everything is connected. Continue to set up the schedule, or import one from another cockpit.' : `${n} of ${steps.length} done. Finish the steps marked below, then continue.`}</p>
+  ${fix ? `<div class="banner ${fix.ok ? 'good' : 'bad'}">${fix.ok ? '✓ ' + esc((fix.fixed || []).join(' · ')) : '<b>That sign-in did not complete.</b> ' + esc(fix.detail)}</div>` : ''}
+  <div class="q">${steps.map((s, i) => `<div class="cstep ${s.done ? 'done' : 'todo'}"><div class="cnum">${s.done ? '✓' : i + 1}</div><div style="flex:1"><div class="t">${esc(s.t)}</div><div class="h">${esc(s.done ? s.doneText : s.todo)}</div></div>${s.done ? '' : s.action}</div>`).join('')}
+   <div style="margin-top:10px"><button class="btn" id="recheck">Check again</button></div></div>
+  <div class="q" style="display:flex;gap:14px;align-items:center;flex-wrap:wrap"><div style="flex:1;min-width:260px"><div class="t">Moving from another cockpit?</div><div class="h">Import a setup file to bring over its answers, schedule and automation settings. It arrives in dry run: nothing starts until you go live.</div></div>
+   <label class="btn ${all ? 'primary' : ''}" style="cursor:pointer">Import a setup file<input type="file" accept=".json,application/json" id="importFile" hidden></label>${S.onboarded ? '<a class="btn" href="/api/setup/export">Export this setup</a>' : ''}<div class="h" id="importMsg" style="width:100%"></div></div>
+  <div class="q" style="display:flex;gap:14px;align-items:center"><div style="flex:1"><div class="t">${DETAIL ? 'Detailed setup' : 'Quick setup · about 5 minutes'}</div><div class="h">${DETAIL ? 'All 60 questions across ten areas, for a schedule tuned to every team.' : 'About ten essential questions, then your suggested schedule. Everything else uses sensible defaults you can change later.'}</div></div><button class="btn" id="detailToggle">${DETAIL ? 'Switch to quick setup' : 'Use detailed setup'}</button></div>`; }
 
 function renderReview() { if (!PLAN) return '<h1>Review the schedule</h1><p class="why">Building your schedule…</p>';
   return `<h1>Review the schedule</h1><p class="why">Every Perception playbook, suggested from your answers. Keep each one, change when it runs and what it runs on, or switch it off. Anything marked <b>Needs your input</b> or <b>Needs setup</b> won't run until it's sorted, and you can finish it later on the Schedule page. Nothing runs until you apply.</p>

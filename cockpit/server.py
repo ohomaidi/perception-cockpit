@@ -233,7 +233,7 @@ def make_handler(store, collector, watchdog, actions=None):
                 if p == "/api/setup":
                     from . import setup_api
                     return self._json({**setup_api.status(collector.mcp), "questionnaire": json.loads((config.ROOT / "cockpit" / "onboarding" / "questionnaire.json").read_text()),
-                                       "defaults": __import__("cockpit.presets", fromlist=["defaults"]).defaults(), "last_fix": getattr(self.server, "last_fix", None)})
+                                       "defaults": __import__("cockpit.presets", fromlist=["defaults"]).defaults(), "last_fix": (self.server.__dict__.pop("last_fix", None))})
                 if p.startswith("/api/app/"):
                     from . import app_api
                     if p == "/api/app/today":

@@ -83,6 +83,11 @@ def status(mcp):
         from . import ti_lookup
         return ti_lookup.check() + ": actor, tool and CVE runs use it"
     check("Threat intelligence (actor and CVE runs)", ti)
+    try:
+        from . import secret_store
+        out["perception_user"] = (secret_store.get() or {}).get("user")
+    except Exception:
+        out["perception_user"] = None
     out["consent_url"] = f"https://login.microsoftonline.com/{config.TENANT_ID or 'organizations'}/adminconsent?client_id={config.CLIENT_ID}" if config.CLIENT_ID else None
     return out
 
