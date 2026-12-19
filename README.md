@@ -22,6 +22,7 @@ python3 run.py --once                   # one poll, print agent states, exit
 |---|---|---|
 | Setup wizard | web/setup.html, cockpit/setup_api.py | Connection checks, admin consent, Perception sign-in, agent-permission fix, the questionnaire, plan review, apply |
 | Questionnaire | cockpit/onboarding/questionnaire.json, [QUESTIONNAIRE.md](QUESTIONNAIRE.md) | About 60 questions; each records what it drives |
+| Schedule | web/schedule.html, web/core/schedule-editor.js, cockpit/schedule.py, cockpit/schedule_api.py | One card per Perception playbook: on or off, when it runs, what it runs on (rotated), status (ready, needs input, needs setup). Used in the wizard's review step and at /schedule afterwards. Inputs follow each playbook's Perception contract; guidance comes from the Perception docs |
 | Preset engine | cockpit/presets.py | Answers to plan: schedules sized to the people who review the output, kept inside the budget, built-in playbooks only, each with a reason |
 | Scheduler | cockpit/scheduler.py | Runs the plan; resolves inputs (subscription, identity, website, newest intelligence article, actor rotation) |
 | Watchdog | cockpit/watchdog.py | Graph incidents every 60 s; starts Investigate attack on uncovered incidents by severity, business hours, crown jewels and exclusions |

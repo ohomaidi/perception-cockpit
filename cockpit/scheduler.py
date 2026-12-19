@@ -149,10 +149,34 @@ class Scheduler:
                     mark_seen(self.store, extra[1])
             self.status["fired"] += 1
 
+    def tick_v2(self, p):
+        """Plan v2: one entry per playbook; each due entry takes the next item in its rotation."""
+        from . import schedule
+        p = schedule.finish(p)
+        win = automation().get("scheduler", {}).get("window_min", 10)
+        day = local_now().strftime("%Y-%m-%d")
+        for e in schedule.due(p, local_now(), win):
+            key = f"plan:{e['unique']}:{day}:{e['when']['time']}"
+            if self.actions.started_before(key):
+                continue
+            item, inputs, mark, problem = schedule.runnable(self.store, e)
+            mark = mark if inputs is not None else problem
+            label = (item or {}).get("name") or (item or {}).get("domain") or (item or {}).get("label") or ""
+            if inputs is None:
+                self.actions._record("scheduler", key, e["playbook"], [], "refused", reason=f"{e['playbook']} {label}".strip(), detail=mark or "no input")
+                continue
+            r = self.actions.start("scheduler", e["playbook"], inputs, key, reason=(f"Scheduled: {label}" if label else "Scheduled")[:160])
+            if isinstance(mark, tuple) and r["status"] in ("started", "dry_run"):
+                from . import ti_lookup
+                ti_lookup.mark_seen(self.store, mark[1])
+            self.status["fired"] += 1
+
     def tick(self):
         import time
         self.status["last_tick"] = time.time()
         p = plan()
+        if p and p.get("version") == 2:
+            return self.tick_v2(p)
         if p:
             return self.tick_plan(p)
         sched = automation().get("scheduler", {})

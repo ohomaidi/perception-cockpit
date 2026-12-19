@@ -134,6 +134,21 @@ def apply(answers, plan, mode, disabled):
     return {"applied": True, "mode": "dry_run" if mode != "live" else "live", "schedules": len(plan["schedules"])}
 
 
+def apply_v2(mcp, answers, plan, mode):
+    """Save the customer's reviewed schedule (one entry per playbook) and finish onboarding."""
+    from . import schedule_api
+    plan = schedule_api.save(mcp, plan, mode=mode)
+    p = config.load_profile()
+    a = {**presets.defaults(), **answers}
+    p.update({"answers": answers, "onboarded": True,
+              "account": answers.get("account.name") or p.get("account") or "Perception Cockpit",
+              "subtitle": answers.get("account.subtitle", p.get("subtitle", "")),
+              "tz_name": plan["tz_name"], "tz_offset_h": plan["tz_offset_h"], "handovers": plan["handovers"],
+              "theme_id": a.get("cockpit.theme", "holo")})
+    config.save_profile(p)
+    return {"applied": True, "mode": "dry_run" if mode != "live" else "live", "schedules": plan["counts"]["ready"]}
+
+
 # ---------- admin sign-in for onboarding fixes ----------
 def login_url(handler, purpose="fix"):
     verifier = _b64(os.urandom(40))

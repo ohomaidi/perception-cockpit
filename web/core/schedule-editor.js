@@ -1,0 +1,192 @@
+/* Schedule editor: one card per Perception playbook. Used by the setup wizard (review step) and the Schedule page.
+   ScheduleEditor.mount(el, { plan, mode: 'wizard' | 'page', onChange(plan) })                                       */
+(function () {
+  'use strict';
+  const DAYN = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+  const SEV = ['high', 'medium', 'low', 'informational'];
+  const GROUPS = [
+    ['Respond to incidents and alerts', ['investigate-incident', 'triage-security-copilot']],
+    ['Threat intelligence and detection', ['analyze-article', 'proactive-protection']],
+    ['Exposure', ['prioritize-posture', 'run-reconnaissance']],
+    ['Identity', ['assess-identity-risk', 'phishing-resistant-authentication', 'threat-informed-posture-hardening']],
+    ['Web applications', ['red-web-pentest', 'find-fix-web-app-security-risks']],
+  ];
+  const STATUS = { ready: ['Ready', 'ok'], needs_input: ['Needs your input', 'warn'], needs_setup: ['Needs setup in Perception', 'warn'], off: ['Off', 'off'] };
+  const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+  const post = (u, b) => fetch(u, { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Cockpit': '1' }, body: JSON.stringify(b) }).then(r => r.json());
+  const get = u => fetch(u).then(r => r.json());
+
+  function freqOf(e, work) {
+    const w = e.when || {}, d = (w.days || []).slice().sort().join(','), every = +w.every_weeks || 1;
+    if (every === 4) return 'monthly';
+    if (every === 2) return 'fortnightly';
+    if ((w.days || []).length === 1) return 'weekly';
+    if (d === work.slice().sort().join(',')) return 'workdays';
+    return 'days';
+  }
+  const itemLabel = it => it.name || it.label || it.domain || it.url || (it.subscription_id ? it.subscription_id.slice(0, 8) : '?');
+
+  function mount(el, opts) {
+    let plan = opts.plan, open = new Set(), dirty = false, preview = {}, busy = false, msg = '', results = {};
+    const mode = opts.mode || 'page';
+    const byU = () => Object.fromEntries(plan.playbooks.map(e => [e.unique, e]));
+
+    async function changed(e) {
+      e.suggested = false; dirty = true;
+      plan = await post('/api/schedule/evaluate', { plan });
+      if (opts.onChange) opts.onChange(plan);
+      render();
+    }
+    async function save() {
+      busy = true; render();
+      const r = await post('/api/schedule', { plan });
+      busy = false;
+      if (r.error) { msg = 'Not saved: ' + r.error; } else { plan = { ...r, contracts: plan.contracts }; dirty = false; msg = 'Saved. The scheduler uses this from now on.'; loadPreview(); }
+      render();
+    }
+    async function loadPreview() { if (mode !== 'page') return; try { preview = await get('/api/schedule/preview'); render(); } catch (e) { } }
+
+    function head() {
+      const c = plan.counts || {}, est = plan.estimate || {};
+      return `<div class="se-head">
+        <div class="se-kpi"><b>${c.ready || 0}</b><span>running</span></div>
+        <div class="se-kpi ${c.needs_input ? 'warn' : ''}"><b>${c.needs_input || 0}</b><span>need your input</span></div>
+        <div class="se-kpi ${c.needs_setup ? 'warn' : ''}"><b>${c.needs_setup || 0}</b><span>need setup in Perception</span></div>
+        <div class="se-kpi"><b>${c.off || 0}</b><span>off</span></div>
+        <div class="se-kpi"><b>~${est.sessions_per_week ?? 0}</b><span>sessions a week</span></div>
+        <div class="se-kpi ${est.budget_usd && est.cost_per_month_usd > est.budget_usd ? 'warn' : ''}"><b>~$${Number(est.cost_per_month_usd || 0).toLocaleString()}</b><span>a month${est.budget_usd ? ' of $' + Number(est.budget_usd).toLocaleString() : ''}${est.budget_usd && est.cost_per_month_usd > est.budget_usd ? ' · over budget: switch something off or run it less often' : ''}</span></div>
+        <label class="se-kpi se-cap"><span>Daily cap</span><input type="number" min="1" max="200" value="${plan.daily_cap || 6}" data-cap></label>
+      </div><div class="se-assume">Costs are a planning estimate (${esc(est.assumption || '')}). Times are ${esc(plan.tz_name || '')}.</div>`;
+    }
+
+    function whenEditor(e) {
+      const work = plan.workdays || [1, 2, 3, 4, 5], w = e.when || {}, f = freqOf(e, work);
+      const opt = (v, t) => `<option value="${v}" ${f === v ? 'selected' : ''}>${t}</option>`;
+      return `<div class="se-row"><label>How often</label><select data-freq="${e.unique}">${opt('workdays', 'Every working day')}${opt('days', 'On the days I choose')}${opt('weekly', 'Once a week')}${opt('fortnightly', 'Every two weeks')}${opt('monthly', 'Once a month')}</select>
+        <label>at</label><input type="time" value="${esc(w.time || '09:00')}" data-time="${e.unique}"></div>
+        <div class="se-row"><label>Days</label><div class="se-chips">${DAYN.map((d, i) => `<button class="se-chip ${(w.days || []).includes(i) ? 'on' : ''}" data-day="${e.unique}:${i}">${d}</button>`).join('')}</div></div>`;
+    }
+
+    function rulesEditor(e) {
+      const r = e.rules || {}, inv = e.unique === 'investigate-incident';
+      const chips = (field, vals) => `<div class="se-chips">${SEV.map(s => `<button class="se-chip ${(vals || []).includes(s) ? 'on' : ''}" data-sev="${e.unique}:${field}:${s}">${s}</button>`).join('')}</div>`;
+      return `<div class="se-row"><label>${inv ? 'Incidents' : 'Alerts in incidents'} with severity</label>${chips('severities', r.severities)}</div>
+        ${inv ? `<div class="se-row"><label>Outside business hours</label>${chips('after_hours_severities', r.after_hours_severities)}</div>` : ''}
+        <div class="se-row"><label>Start after no agent for</label><input type="number" min="1" max="240" value="${r.after_min ?? 15}" data-rule="${e.unique}:after_min"> <span class="se-dim">minutes</span>
+        ${!inv ? `<label>max alerts per incident</label><input type="number" min="1" max="20" value="${r.max_alerts_per_incident ?? 5}" data-rule="${e.unique}:max_alerts_per_incident">` : ''}</div>
+        ${inv ? `<div class="se-row"><label>Always investigate (crown jewels)</label><input type="text" placeholder="tag:Tier0, group:VIP" value="${esc((r.crown_jewels || []).join(', '))}" data-list="${e.unique}:crown_jewels"></div>
+        <div class="se-row"><label>Never investigate</label><input type="text" placeholder="tag:Lab" value="${esc((r.exclusions || []).join(', '))}" data-list="${e.unique}:exclusions"></div>` : ''}`;
+    }
+
+    function itemsEditor(e) {
+      const items = e.items || [];
+      const list = items.length ? `<div class="se-items">${items.map((it, i) => `<span class="se-item">${it.kind === 'subscription' && it.critical ? '★ ' : ''}${esc(itemLabel(it))}${it.kind === 'identity' && it.subscription_id ? ` <i>${esc(it.subscription_id.slice(0, 8))}</i>` : ''}<button data-del="${e.unique}:${i}" aria-label="Remove">✕</button></span>`).join('')}</div>` : `<div class="se-empty">Nothing yet.</div>`;
+      let add = '';
+      if (e.kind === 'articles') add = `<div class="se-row"><input type="text" placeholder="Search actors and tools, e.g. Mint Sandstorm" value="${esc(results['tq:' + e.unique] || '')}" data-tq="${e.unique}"><button class="se-btn" data-tsearch="${e.unique}">Search</button></div>
+        <div class="se-results" id="se-res-${e.unique}">${results[e.unique] || ''}</div>
+        <div class="se-row"><button class="se-btn" data-addk="${e.unique}:cves">+ Newest actively exploited CVE</button><button class="se-btn" data-addk="${e.unique}:newest">+ Newest Microsoft threat intelligence</button></div>
+        <div class="se-row"><input type="text" placeholder="Or an article URL (allowlisted sources only)" data-url="${e.unique}"><button class="se-btn" data-addurl="${e.unique}">Add URL</button></div>`;
+      if (e.kind === 'subscriptions') add = `<div class="se-row"><button class="se-btn" data-subs="${e.unique}">List my subscriptions</button><input type="text" placeholder="or a subscription ID" data-subid="${e.unique}"><button class="se-btn" data-addsub="${e.unique}">Add</button></div><div class="se-results" id="se-res-${e.unique}">${results[e.unique] || ''}</div>`;
+      if (e.kind === 'identities') add = `<div class="se-row"><input type="text" placeholder="Subscription ID" value="${esc(results['isub:' + e.unique] || '')}" data-isub="${e.unique}"><button class="se-btn" data-ids="${e.unique}">List managed identities</button></div><div class="se-results" id="se-res-${e.unique}">${results[e.unique] || ''}</div>
+        <div class="se-row"><input type="text" placeholder="or a full resource ID: /subscriptions/…/userAssignedIdentities/name" data-irid="${e.unique}"><button class="se-btn" data-addid="${e.unique}">Add</button></div>`;
+      if (e.kind === 'targets') add = `<div class="se-row"><input type="text" placeholder="Verified domain, e.g. app.contoso.com (no https://)" data-dom="${e.unique}"><button class="se-btn" data-adddom="${e.unique}">Add</button></div>`;
+      return `<div class="se-sub">Runs on${items.length > 1 ? ' (one per run, in turn)' : ''}</div>${list}${add}`;
+    }
+
+    function optionsEditor(e) {
+      if (e.unique !== 'red-web-pentest') return '';
+      const c = (plan.contracts || {})[e.unique] || {}, ins = c.inputs || [];
+      const cats = (ins.find(i => i.key === 'attack-category') || {}).allowedValues || [];
+      const o = e.options || {};
+      return `<div class="se-sub">Test options</div>
+        <div class="se-row"><label>Never test (paths or subdomains)</label><input type="text" placeholder="/admin, legacy.contoso.com" value="${esc((o.exclusions || []).join(', '))}" data-opt="${e.unique}:exclusions"></div>
+        <div class="se-row"><label>Security tests</label><div class="se-chips">${cats.map(v => `<button class="se-chip ${(o.attack_categories || []).includes(v.value) ? 'on' : ''}" title="${esc(v.description)}" data-cat="${e.unique}:${v.value}">${esc(v.value)}</button>`).join('')}</div><span class="se-dim">${(o.attack_categories || []).length ? '' : 'none chosen = all tests'}</span></div>
+        <div class="se-row"><label>Autonomous mode</label><button class="se-sw ${o.autonomous ? 'on' : ''}" data-auto="${e.unique}" aria-pressed="${!!o.autonomous}" aria-label="Autonomous mode"></button><span class="se-dim">${o.autonomous ? 'plans are auto-approved; target authorisation is still enforced' : 'every important action waits for approval (recommended)'}</span></div>`;
+    }
+
+    function card(e) {
+      const [st, cls] = STATUS[e.status] || ['', ''];
+      const isOpen = open.has(e.unique), c = (plan.contracts || {})[e.unique] || {};
+      const items = e.items || [];
+      const pv = preview[e.unique];
+      return `<div class="se-card ${e.enabled ? '' : 'is-off'}">
+        <div class="se-top">
+          <button class="se-sw ${e.enabled ? 'on' : ''}" data-toggle="${e.unique}" aria-pressed="${!!e.enabled}" aria-label="${esc(e.playbook)} on or off"></button>
+          <div class="se-title"><b>${esc(e.playbook)}</b><span class="se-pill ${cls}">${st}</span>${e.suggested ? '<span class="se-pill sug">Suggested</span>' : ''}
+            <div class="se-when">${e.enabled ? esc(e.when_text) : 'Off'}${e.runs_per_week ? ` · ~${e.runs_per_week} a week` : ''}${items.length ? ` · runs on ${esc(items.slice(0, 3).map(itemLabel).join(', '))}${items.length > 3 ? ' +' + (items.length - 3) : ''}` : ''}</div>
+            ${e.status === 'needs_input' || e.status === 'needs_setup' ? `<div class="se-need">${esc(e.status_text)}</div>` : ''}
+            ${pv && e.enabled ? `<div class="se-next">${pv.uses ? 'Next run: ' + esc(pv.uses) : 'Next run: ' + esc(pv.problem || '')}</div>` : ''}
+          </div>
+          <div class="se-acts">${mode === 'page' && e.mode !== 'reactive' ? `<button class="se-btn" data-run="${e.unique}">Run now</button>` : ''}<button class="se-btn" data-open="${e.unique}">${isOpen ? 'Done' : 'Change'}</button></div>
+        </div>
+        ${isOpen ? `<div class="se-body">
+          <p class="se-why">${esc(e.why)}${e.owner ? ` <span class="se-dim">· Reviewed by ${esc(e.owner)}</span>` : ''}</p>
+          <p class="se-help">${esc(e.help)}</p>
+          ${e.mode === 'reactive' ? rulesEditor(e) : e.mode === 'schedule' ? whenEditor(e) : '<p class="se-dim">Runs only when started from the cockpit.</p>'}
+          ${['articles', 'subscriptions', 'identities', 'targets'].includes(e.kind) ? itemsEditor(e) : ''}
+          ${optionsEditor(e)}
+          ${(e.notes || []).length ? `<ul class="se-notes">${e.notes.map(n => `<li>${esc(n)}</li>`).join('')}</ul>` : ''}
+          <div class="se-row se-foot">${c.url ? `<a class="se-link" href="${esc(c.url)}" target="_blank" rel="noopener">Open in Perception</a>` : ''}<button class="se-btn" data-reset="${e.unique}">Back to the suggestion</button>${e.coverage ? `<span class="se-dim">${esc(e.coverage)}</span>` : ''}</div>
+        </div>` : ''}
+      </div>`;
+    }
+
+    function render() {
+      const by = byU(), used = new Set();
+      let html = head();
+      for (const [title, us] of GROUPS) {
+        const es = us.map(u => by[u]).filter(Boolean); es.forEach(e => used.add(e.unique));
+        if (es.length) html += `<h3 class="se-group">${title}</h3>${es.map(card).join('')}`;
+      }
+      const rest = plan.playbooks.filter(e => !used.has(e.unique));
+      if (rest.length) html += `<h3 class="se-group">Other playbooks</h3>${rest.map(card).join('')}`;
+      if (mode === 'page') html += `<div class="se-save ${dirty || msg ? 'show' : ''}"><span>${esc(msg || 'You have unsaved changes.')}</span>${dirty ? `<button class="se-btn primary" data-save ${busy ? 'disabled' : ''}>${busy ? 'Saving…' : 'Save schedule'}</button>` : ''}</div>`;
+      el.innerHTML = html;
+    }
+
+    el.addEventListener('click', async ev => {
+      const t = ev.target.closest('button'); if (!t) return;
+      const d = t.dataset, by = byU();
+      const pick = (k) => { const [u, x] = d[k].split(/:(.*)/s); return [by[u], x]; };
+      if (d.toggle) { const e = by[d.toggle]; e.enabled = !e.enabled; return changed(e); }
+      if (d.open) { open.has(d.open) ? open.delete(d.open) : open.add(d.open); return render(); }
+      if (d.day) { const [e, i] = pick('day'); const s = new Set(e.when.days); s.has(+i) ? s.delete(+i) : s.add(+i); e.when.days = [...s].sort(); return changed(e); }
+      if (d.sev) { const [u, field, s] = d.sev.split(':'); const e = by[u]; e.rules = e.rules || {}; const v = new Set(e.rules[field] || []); v.has(s) ? v.delete(s) : v.add(s); e.rules[field] = SEV.filter(x => v.has(x)); return changed(e); }
+      if (d.del) { const [e, i] = pick('del'); e.items.splice(+i, 1); return changed(e); }
+      if (d.addk) { const [e, k] = pick('addk'); if (!(e.items || []).some(x => x.kind === k)) (e.items = e.items || []).push({ kind: k, name: k === 'cves' ? 'Newest actively exploited CVE' : 'Newest Microsoft threat intelligence' }); return changed(e); }
+      if (d.addurl) { const e = by[d.addurl], i = el.querySelector(`[data-url="${d.addurl}"]`); const u = i.value.trim(); if (!/^https:\/\//.test(u)) return alert('Use a full https:// link.'); (e.items = e.items || []).push({ kind: 'url', url: u, name: u.replace(/^https:\/\//, '').slice(0, 60) }); return changed(e); }
+      if (d.tsearch) { const q = el.querySelector(`[data-tq="${d.tsearch}"]`).value.trim(); if (!q) return; results['tq:' + d.tsearch] = q; const setRes = h => { results[d.tsearch] = h; render(); }; setRes('Searching…'); const r = await get('/api/schedule/pick?kind=threats&q=' + encodeURIComponent(q));
+        setRes(r.results && r.results.length ? r.results.map(x => `<button class="se-res" data-addt="${d.tsearch}" data-k="${esc(x.kind)}" data-n="${esc(x.name)}">${esc(x.name)} <i>${esc(x.kind)}${x.aliases.length ? ' · ' + esc(x.aliases.join(', ')) : ''}</i></button>`).join('') : esc(r.error || 'No actors or tools found.')); return; }
+      if (d.addt) { const e = by[d.addt]; if (!(e.items || []).some(x => x.name === d.n)) (e.items = e.items || []).push({ kind: d.k, name: d.n }); return changed(e); }
+      if (d.subs) { const setRes = h => { results[d.subs] = h; render(); }; setRes('Listing…'); const r = await get('/api/schedule/pick?kind=subscriptions'); const have = new Set((by[d.subs].items || []).map(x => x.subscription_id));
+        setRes((r.subscriptions || []).length ? r.subscriptions.map(s => `<button class="se-res" ${have.has(s.subscription_id) ? 'disabled' : ''} data-addsubx="${d.subs}" data-id="${esc(s.subscription_id)}" data-n="${esc(s.name)}">${esc(s.name)} <i>${esc(s.subscription_id)}</i></button>`).join('') : esc(r.error || 'None found.')); return; }
+      if (d.addsubx) { const e = by[d.addsubx]; (e.items = e.items || []).push({ kind: 'subscription', subscription_id: d.id, name: d.n, critical: false }); return changed(e); }
+      if (d.addsub) { const e = by[d.addsub], v = el.querySelector(`[data-subid="${d.addsub}"]`).value.trim(); if (!/^[0-9a-f-]{36}$/i.test(v)) return alert('That is not a subscription ID.'); (e.items = e.items || []).push({ kind: 'subscription', subscription_id: v, name: v.slice(0, 8), critical: false }); return changed(e); }
+      if (d.ids) { const sub = el.querySelector(`[data-isub="${d.ids}"]`).value.trim(); results['isub:' + d.ids] = sub; if (!sub) return; const setRes = h => { results[d.ids] = h; render(); }; setRes('Listing…'); const r = await get('/api/schedule/pick?kind=identities&subscription=' + encodeURIComponent(sub));
+        setRes((r.identities || []).length ? r.identities.map(x => `<button class="se-res" data-addidx="${d.ids}" data-s="${esc(x.subscription_id)}" data-r="${esc(x.identity_resource_id)}" data-n="${esc(x.label)}">${esc(x.label)} <i>${esc(x.resource_group)}</i></button>`).join('') : esc(r.error || 'No user-assigned managed identities in that subscription.')); return; }
+      if (d.addidx) { const e = by[d.addidx]; (e.items = e.items || []).push({ kind: 'identity', subscription_id: d.s, identity_resource_id: d.r, label: d.n }); return changed(e); }
+      if (d.addid) { const e = by[d.addid], v = el.querySelector(`[data-irid="${d.addid}"]`).value.trim(); const m = v.match(/^\/subscriptions\/([0-9a-f-]{36})\/resourceGroups\/[^/]+\/providers\/Microsoft\.ManagedIdentity\/userAssignedIdentities\/([^/]+)$/i); if (!m) return alert('Paste the full resource ID of a user-assigned managed identity.'); (e.items = e.items || []).push({ kind: 'identity', subscription_id: m[1], identity_resource_id: v, label: m[2] }); return changed(e); }
+      if (d.adddom) { const e = by[d.adddom], i = el.querySelector(`[data-dom="${d.adddom}"]`); const v = i.value.trim().replace(/^https?:\/\//, '').replace(/\/.*$/, ''); if (!/^[a-z0-9.-]+\.[a-z]{2,}$/i.test(v)) return alert('Enter a domain name only, e.g. app.contoso.com'); (e.items = e.items || []).push({ kind: 'target', domain: v }); return changed(e); }
+      if (d.cat) { const [e, v] = pick('cat'); e.options = e.options || {}; const s = new Set(e.options.attack_categories || []); s.has(v) ? s.delete(v) : s.add(v); e.options.attack_categories = [...s]; return changed(e); }
+      if (d.auto) { const e = by[d.auto]; e.options = e.options || {}; if (!e.options.autonomous && !confirm('Autonomous mode auto-approves the agent\'s plans. Keep it off for production sites. Turn it on?')) return; e.options.autonomous = !e.options.autonomous; return changed(e); }
+      if (d.reset) { if (mode === 'page') { plan = { ...(await post('/api/schedule/reset', { unique: d.reset })), contracts: plan.contracts }; msg = 'Back to the suggestion and saved.'; dirty = false; loadPreview(); return render(); }
+        const fresh = await post('/api/setup/plan', { answers: opts.answers || {} }); const f = fresh.plan.playbooks.find(x => x.unique === d.reset); plan.playbooks = plan.playbooks.map(x => x.unique === d.reset ? f : x); return changed(f); }
+      if (d.run) { if (dirty) return alert('Save the schedule first.'); if (!confirm('Start this playbook now? It runs once with the next item in its list and counts against the daily cap.')) return;
+        const r = await post('/api/schedule/run', { unique: d.run }); msg = r.status === 'started' ? 'Started: it appears on the cockpit in a moment.' : r.status === 'dry_run' ? 'Dry run: logged, not started (automation is in dry run).' : 'Not started: ' + (r.detail || r.status); return render(); }
+      if ('save' in d) return save();
+    });
+    el.addEventListener('change', ev => {
+      const t = ev.target, d = t.dataset, by = byU();
+      if (d.cap) { plan.daily_cap = Math.max(1, +t.value || 1); dirty = true; return changed({}); }
+      if (d.freq) { const e = by[d.freq], work = plan.workdays || [1, 2, 3, 4, 5]; const first = (e.when.days || [])[0] ?? work[0];
+        e.when = { ...e.when, ...({ workdays: { days: work, every_weeks: 1 }, days: { every_weeks: 1 }, weekly: { days: [first], every_weeks: 1 }, fortnightly: { days: [first], every_weeks: 2 }, monthly: { days: [first], every_weeks: 4 } }[t.value]) }; return changed(e); }
+      if (d.time) { by[d.time].when.time = t.value; return changed(by[d.time]); }
+      if (d.rule) { const [u, k] = d.rule.split(':'); by[u].rules[k] = +t.value; return changed(by[u]); }
+      if (d.list) { const [u, k] = d.list.split(':'); by[u].rules[k] = t.value.split(',').map(x => x.trim()).filter(Boolean); return changed(by[u]); }
+      if (d.opt) { const [u, k] = d.opt.split(':'); by[u].options = by[u].options || {}; by[u].options[k] = t.value.split(',').map(x => x.trim()).filter(Boolean); return changed(by[u]); }
+    });
+    render(); loadPreview();
+    return { get plan() { return plan; } };
+  }
+  window.ScheduleEditor = { mount };
+})();

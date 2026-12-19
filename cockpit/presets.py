@@ -105,8 +105,6 @@ def build(answers, available=None):
                         f"an agent investigates {', '.join(sev).lower()} incidents no one has picked up after {delay} minutes"
                         + (f", and {', '.join(after_sev).lower()} outside business hours." if after_sev != sev else "."),
                         "est_per_day": round(inv_day, 1)}
-    if a["reactive.alerts_per_day"] in ("<50", "50-500") and "Triage alert" in av:
-        plan["notes"].append("Per-alert triage is suitable at your alert volume; it is switched on per account once the Triage Agent is verified in the tenant.")
     if a["platform.keep_native_auto"]:
         plan["notes"].append("Perception's own automatic triggers stay on; the watchdog only acts on incidents they leave uncovered.")
 

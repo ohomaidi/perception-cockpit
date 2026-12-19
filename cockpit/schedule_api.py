@@ -1,0 +1,112 @@
+"""Backend for the schedule editor (setup wizard review step and the Schedule page)."""
+import json
+import subprocess
+import time
+import urllib.parse
+import urllib.request
+
+from . import config, schedule
+
+_CONTRACTS = {"t": 0, "v": None}
+
+
+def contracts(mcp):
+    if not _CONTRACTS["v"] or time.time() - _CONTRACTS["t"] > 600:
+        _CONTRACTS["v"] = mcp.call("list_playbooks").get("value", [])
+        _CONTRACTS["t"] = time.time()
+    return _CONTRACTS["v"]
+
+
+def _contract_view(c):
+    return {"name": c["displayName"], "unique": c.get("uniqueName"), "description": c.get("description"),
+            "setup": c.get("setupStatus"), "agents": [a["name"] for a in c.get("agents", [])],
+            "inputs": [i for t in c.get("triggers", []) for i in t.get("inputs", [])], "url": c.get("webUrl")}
+
+
+def current(mcp, answers=None):
+    """The saved plan (v2), or a fresh suggestion when there is none yet or it is the older format."""
+    p = config.load_profile()
+    cs = contracts(mcp)
+    plan = p.get("plan")
+    if answers is not None or not plan or plan.get("version") != 2:
+        plan = schedule.suggest(answers if answers is not None else (p.get("answers") or {}), cs)
+    else:
+        known = {e["unique"] for e in plan["playbooks"]}
+        fresh = [e for e in schedule.suggest(p.get("answers") or {}, cs)["playbooks"] if e["unique"] not in known]
+        plan["playbooks"] += fresh            # a playbook Perception added since onboarding shows up, off by default
+        for e in fresh:
+            e["enabled"] = False
+            e["why"] = "New in Perception since onboarding. " + e.get("why", "")
+        plan = schedule.finish(plan, cs)
+    plan["contracts"] = {c.get("uniqueName"): _contract_view(c) for c in cs}
+    return plan
+
+
+def save(mcp, plan, mode=None):
+    """Persist a plan (v2) and sync the watchdog and daily cap it drives."""
+    plan = schedule.finish(plan, contracts(mcp))
+    p = config.load_profile()
+    p["plan"] = schedule.strip({k: v for k, v in plan.items() if k != "contracts"})
+    auto = p.setdefault("automation", {})
+    auto["daily_cap"] = plan.get("daily_cap", auto.get("daily_cap", 6))
+    auto["watchdog"] = {**auto.get("watchdog", {}), **schedule.watchdog_rules(plan)}
+    auto.setdefault("scheduler", {}).update({"enabled": True, "window_min": auto.get("scheduler", {}).get("window_min", 10)})
+    if mode in ("live", "dry_run"):
+        auto["dry_run"] = mode != "live"
+    config.save_profile(p)
+    return plan
+
+
+def update(mcp, changes):
+    plan = current(mcp)
+    plan = schedule.update(plan, changes)
+    return save(mcp, plan)
+
+
+def reset(mcp, unique):
+    """Put one playbook back to its suggested schedule."""
+    p = config.load_profile()
+    sug = {e["unique"]: e for e in schedule.suggest(p.get("answers") or {}, contracts(mcp))["playbooks"]}
+    plan = current(mcp)
+    plan["playbooks"] = [sug.get(e["unique"], e) if e["unique"] == unique else e for e in plan["playbooks"]]
+    return save(mcp, plan)
+
+
+# ---------------------------------------------------------------- pickers
+def _arm(path):
+    if config.AUTH_MODE == "cli":
+        tok = subprocess.check_output(["az", "account", "get-access-token", "--resource", "https://management.azure.com",
+                                       "--tenant", config.TENANT_ID, "--query", "accessToken", "-o", "tsv"], text=True,
+                                      stderr=subprocess.DEVNULL).strip()
+    else:
+        from .auth import _app_token
+        tok, _ = _app_token("https://management.azure.com/.default")
+    req = urllib.request.Request("https://management.azure.com" + path, headers={"Authorization": "Bearer " + tok})
+    return json.load(urllib.request.urlopen(req, timeout=30))
+
+
+def pick_subscriptions():
+    from . import setup_api
+    return setup_api.discover_subscriptions()
+
+
+def pick_identities(subscription_id):
+    """User-assigned managed identities in a subscription (needs Reader on it)."""
+    try:
+        d = _arm(f"/subscriptions/{subscription_id}/providers/Microsoft.ManagedIdentity/userAssignedIdentities?api-version=2023-01-31")
+        return {"identities": [{"subscription_id": subscription_id, "identity_resource_id": x["id"], "label": x["name"],
+                                "resource_group": (__import__("re").search(r"/resourcegroups/([^/]+)", x["id"], __import__("re").I) or [None, ""])[1]} for x in d.get("value", [])]}
+    except Exception as e:
+        return {"identities": [], "error": "Could not list managed identities (" + str(e)[:120] + "). The cockpit needs Reader on the subscription, or add them by resource ID."}
+
+
+def pick_threats(q):
+    """Actors and tools from Microsoft threat intelligence, for the 'runs on' list."""
+    from . import ti_lookup
+    try:
+        qq = urllib.parse.quote(f'"{q}"')
+        d = ti_lookup._get(f"/intelProfiles?$search={qq}&$select=id,title,kind,aliases&$top=15") or {}
+        return {"results": [{"kind": x.get("kind", "actor"), "name": x["title"], "aliases": (x.get("aliases") or [])[:4]}
+                            for x in d.get("value", []) if x.get("kind") in ("actor", "tool")]}
+    except Exception as e:
+        return {"results": [], "error": str(e)[:200]}

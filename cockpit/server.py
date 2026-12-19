@@ -33,6 +33,9 @@ def plan_slots():
     plan = config.load_profile().get("plan")
     if not plan:
         return None
+    if plan.get("version") == 2:
+        from . import schedule
+        plan = {"schedules": schedule.legacy_schedules(schedule.finish(json.loads(json.dumps(plan))))}
     by_pb = {}
     for a in config.ROSTER["agents"]:
         by_pb.setdefault(a.get("playbook"), a["key"])
@@ -150,6 +153,30 @@ def manual_action(actions, store, body):
     return {"status": "refused", "detail": f"{pb} needs an input the cockpit cannot pick for you (alert, incident, target or identity)"}
 
 
+def run_now(actions, store, mcp, body):
+    """Run one playbook now with the next item in its rotation (or a chosen item), through the actions gate."""
+    from . import schedule, schedule_api, ti_lookup
+    plan = schedule_api.current(mcp)
+    e = next((x for x in plan["playbooks"] if x["unique"] == body.get("unique")), None)
+    if not e:
+        return {"status": "refused", "detail": "unknown playbook"}
+    if e["kind"] in ("incidents", "alerts"):
+        return {"status": "refused", "detail": "starts from an incident or alert: use Investigate now on one"}
+    if body.get("item"):
+        item = body["item"]
+        ins, mark = schedule.inputs_for(store, e, item)
+    else:
+        item, ins, mark, problem = schedule.runnable(store, e)
+        mark = mark if ins is not None else problem
+    if ins is None:
+        return {"status": "refused", "detail": mark}
+    label = (item or {}).get("name") or (item or {}).get("domain") or (item or {}).get("label") or ""
+    r = actions.start("manual", e["playbook"], ins, f"manual:{e['unique']}:{int(time.time() // 60)}", reason=f"Run now: {label}".strip(": "))
+    if isinstance(mark, tuple) and r["status"] in ("started", "dry_run"):
+        ti_lookup.mark_seen(store, mark[1])
+    return r
+
+
 def make_handler(store, collector, watchdog, actions=None):
     class H(BaseHTTPRequestHandler):
         protocol_version = "HTTP/1.1"
@@ -195,6 +222,24 @@ def make_handler(store, collector, watchdog, actions=None):
                     from . import setup_api
                     return self._json({**setup_api.status(collector.mcp), "questionnaire": json.loads((config.ROOT / "cockpit" / "onboarding" / "questionnaire.json").read_text()),
                                        "defaults": __import__("cockpit.presets", fromlist=["defaults"]).defaults(), "last_fix": getattr(self.server, "last_fix", None)})
+                if p == "/api/schedule":
+                    from . import schedule_api
+                    return self._json(schedule_api.current(collector.mcp))
+                if p == "/api/schedule/preview":
+                    from . import schedule_api, schedule
+                    return self._json(schedule.preview(store, schedule_api.current(collector.mcp)))
+                if p == "/api/schedule/pick":
+                    from . import schedule_api
+                    k = qs.get("kind")
+                    if k == "subscriptions":
+                        return self._json(schedule_api.pick_subscriptions())
+                    if k == "identities":
+                        return self._json(schedule_api.pick_identities(qs.get("subscription", "")))
+                    if k == "threats":
+                        return self._json(schedule_api.pick_threats(qs.get("q", "")))
+                    return self._json({"error": "unknown picker"}, 400)
+                if p == "/schedule":
+                    return self.static("/schedule.html")
                 if p == "/api/setup/subscriptions":
                     from . import setup_api
                     return self._json(setup_api.discover_subscriptions())
@@ -263,19 +308,33 @@ def make_handler(store, collector, watchdog, actions=None):
             body = json.loads(self.rfile.read(n) or b"{}") if n else {}
             if u.path == "/api/actions/run" and actions:
                 return self._json(manual_action(actions, store, body))
+            if u.path.startswith("/api/schedule"):
+                from . import schedule_api
+                try:
+                    if u.path == "/api/schedule":
+                        if body.get("plan"):
+                            return self._json(schedule_api.save(collector.mcp, body["plan"]))
+                        return self._json(schedule_api.update(collector.mcp, body))
+                    if u.path == "/api/schedule/evaluate":      # the wizard: recompute status without saving
+                        from . import schedule
+                        return self._json(schedule.finish(body["plan"], schedule_api.contracts(collector.mcp)))
+                    if u.path == "/api/schedule/reset":
+                        return self._json(schedule_api.reset(collector.mcp, body.get("unique")))
+                    if u.path == "/api/schedule/run":
+                        return self._json(run_now(actions, store, collector.mcp, body))
+                except Exception as e:
+                    return self._json({"error": str(e)[:300]}, 400)
             if u.path.startswith("/api/setup/"):
                 from . import setup_api
                 try:
                     if u.path == "/api/setup/answers":
                         return self._json(setup_api.save_answers(body.get("answers", {})))
                     if u.path == "/api/setup/plan":
-                        try:
-                            avail = [x["displayName"] for x in collector.mcp.call("list_playbooks").get("value", [])]
-                        except Exception:
-                            avail = None
-                        return self._json(setup_api.make_plan(body.get("answers", {}), avail))
+                        from . import schedule_api
+                        setup_api.save_answers(body.get("answers", {}))
+                        return self._json({"plan": schedule_api.current(collector.mcp, answers=body.get("answers", {}))})
                     if u.path == "/api/setup/apply":
-                        return self._json(setup_api.apply(body.get("answers", {}), body["plan"], body.get("mode", "dry_run"), body.get("disabled", [])))
+                        return self._json(setup_api.apply_v2(collector.mcp, body.get("answers", {}), body["plan"], body.get("mode", "dry_run")))
                 except Exception as e:
                     return self._json({"error": str(e)[:300]}, 400)
             return self._json({"error": "not found"}, 404)

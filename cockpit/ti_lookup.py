@@ -74,7 +74,7 @@ def newest_for(store, name):
     seen = _seen(store)
     fresh = [a for a in arts if a["id"] not in seen]
     titled = [a for a in fresh if any(n in a["title"].lower() for n in names)]
-    pick = (titled or fresh or [None])[0]
+    pick = (titled or [None])[0]            # only articles about this actor or tool, not reports that merely mention it
     if not pick:
         return None, f"no new threat intelligence article about {name} since the last run"
     return pick, None

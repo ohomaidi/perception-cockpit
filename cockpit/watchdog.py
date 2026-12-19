@@ -89,9 +89,17 @@ class Watchdog:
             self.store.meta("wd_enabled_at", since)
         if not wd.get("include_backlog") and inc["createdDateTime"][:19] < since[:19]:
             return
-        if age < timedelta(minutes=after) or age > timedelta(hours=wd.get("max_age_hours", 48)) or (inc.get("severity") or "").lower() not in sev:
+        tri_sev = [s.lower() for s in (wd.get("triage") or {}).get("severities", [])] if (wd.get("triage") or {}).get("enabled") else []
+        if age < timedelta(minutes=after) or age > timedelta(hours=wd.get("max_age_hours", 48)) or (inc.get("severity") or "").lower() not in sev + tri_sev:
             return
         pb = wd.get("playbook", "Investigate attack")
+        tri = wd.get("triage") or {}
+        if tri.get("enabled") and (inc.get("severity") or "").lower() in [s.lower() for s in tri.get("severities", [])] \
+                and (inc.get("severity") or "").lower() not in [s.lower() for s in wd.get("severities", [])]:
+            for a in inc.get("alerts", [])[:int(tri.get("max_alerts_per_incident", 5))]:
+                self.actions.start("watchdog", "Triage alert", self.actions.inputs_for("Triage alert", a["id"]), f"wd:alert:{a['id']}",
+                                   reason=f"Triage: no agent on #{inc['id']} ({inc.get('severity')})")
+            return
         if pb == "Triage alert":
             for a in inc.get("alerts", []):
                 r = self.actions.start("watchdog", pb, self.actions.inputs_for(pb, a["id"]), f"wd:alert:{a['id']}",
