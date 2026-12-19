@@ -100,6 +100,8 @@ function renderConnect() { const c = S.checks || []; const ag = S.agents;
    ${ag && ag.agents ? `<div class="ctl">${ag.agents.filter(r => r.status !== 'not_set_up').map(r => `<div class="note">${r.status === 'ok' ? '✓' : '<b>!</b>'} ${esc(r.agent)} ${r.problems.length ? '· ' + esc(r.problems.join(' ')) : ''}</div>`).join('')}</div>` : ''}
    <div class="ctl"><a class="btn" href="/setup/login">Sign in and fix</a></div>
    ${S.last_fix ? `<div class="ctl note">${S.last_fix.ok ? '✓ ' + esc((S.last_fix.fixed || []).join(' · ')) : '<b>Sign-in failed:</b> ' + esc(S.last_fix.detail)}</div>` : ''}</div>
+  <div class="q"><div class="t">Moving from another cockpit?</div><div class="h">Bring over the answers, schedule and automation settings from a setup file exported elsewhere. It arrives in dry run; nothing starts until you go live.</div>
+   <div class="ctl" style="display:flex;gap:8px;flex-wrap:wrap"><label class="btn" style="cursor:pointer">Import a setup file<input type="file" accept=".json,application/json" id="importFile" hidden></label>${S.onboarded ? '<a class="btn" href="/api/setup/export">Export this setup</a>' : ''}<span class="h" id="importMsg"></span></div></div>
   <div class="q"><div class="t">4. Re-check</div><div class="ctl"><button class="btn" id="recheck">Run checks again</button></div></div>`; }
 
 function renderReview() { if (!PLAN) return '<h1>Review the schedule</h1><p class="why">Building your schedule…</p>';
@@ -140,6 +142,10 @@ document.addEventListener('click', async e => { if (e.target.closest('#seMount')
   if (t.name === 'm') { MODE = t.value; return render(); }
   if (t.id === 'applyBtn') { t.disabled = true; $('#applyMsg').textContent = 'Applying…'; const r = await post('/api/setup/apply', { answers: A, plan: PLAN.plan, mode: MODE });
     if (r.applied) { $('#applyMsg').textContent = `Applied: ${r.schedules} playbooks ready, in ${r.mode === 'live' ? 'live' : 'dry-run'} mode. Opening the cockpit…`; setTimeout(() => location.href = '/', 1500); } else { t.disabled = false; $('#applyMsg').textContent = r.error || 'Failed'; } } });
+document.addEventListener('change', async e => { if (e.target.id !== 'importFile' || !e.target.files[0]) return; const m = $('#importMsg');
+  try { const doc = JSON.parse(await e.target.files[0].text()); m.textContent = 'Importing…'; const r = await post('/api/setup/import', { doc });
+    if (r.imported) { m.textContent = `Imported ${r.account || 'the setup'} in dry run. Opening the cockpit…`; setTimeout(() => location.href = '/#/schedule', 1500); } else m.textContent = r.error || 'Import failed.'; }
+  catch (err) { m.textContent = 'That file could not be read.'; } });
 document.addEventListener('input', e => { if (e.target.closest('#seMount')) return; const t = e.target, d = t.dataset;
   if (d.k) A[d.k] = d.num !== undefined ? (t.value === '' ? null : Number(t.value)) : t.value;
   if (d.list) A[d.list] = t.value.split('\n').map(x => x.trim()).filter(Boolean);

@@ -210,10 +210,17 @@ def make_handler(store, collector, watchdog, actions=None):
             self.wfile.write(f"event: {event}\ndata: {json.dumps(obj, default=str)}\n\n".encode())
             self.wfile.flush()
 
+        def _cf_user(self):
+            from . import cf_access
+            return cf_access.verify(self.headers.get("Cf-Access-Jwt-Assertion"))
+
         def do_GET(self):
             u = urllib.parse.urlparse(self.path)
             qs = {k: v[0] for k, v in urllib.parse.parse_qs(u.query).items()}
             p = u.path.rstrip("/") or "/"
+            from . import cf_access
+            if cf_access.ENABLED and p != "/api/health" and not self._cf_user():
+                return self._json({"error": "sign in through perception.zaatarlabs.com"}, 403)
             try:
                 if p == "/api/health":
                     return self._json({"collector": collector.status, "watchdog": watchdog.status,
@@ -264,6 +271,16 @@ def make_handler(store, collector, watchdog, actions=None):
                     if k == "threats":
                         return self._json(schedule_api.pick_threats(qs.get("q", "")))
                     return self._json({"error": "unknown picker"}, 400)
+                if p == "/api/setup/export":
+                    from . import setup_api
+                    body_ = json.dumps(setup_api.export_setup(), indent=1).encode()
+                    self.send_response(200)
+                    self.send_header("Content-Type", "application/json")
+                    self.send_header("Content-Disposition", 'attachment; filename="cockpit-setup.json"')
+                    self.send_header("Content-Length", str(len(body_)))
+                    self.end_headers()
+                    self.wfile.write(body_)
+                    return
                 if p == "/api/setup/subscriptions":
                     from . import setup_api
                     return self._json(setup_api.discover_subscriptions())
@@ -322,6 +339,9 @@ def make_handler(store, collector, watchdog, actions=None):
             Azure Container Apps authentication (Easy Auth injects X-MS-CLIENT-PRINCIPAL)."""
             if self.headers.get("X-Cockpit") != "1":
                 return False
+            from . import cf_access
+            if cf_access.ENABLED:
+                return bool(self._cf_user())
             if self.client_address[0] in ("127.0.0.1", "::1") and not config.TRUST_EASYAUTH:
                 return True
             return config.TRUST_EASYAUTH and bool(self.headers.get("X-MS-CLIENT-PRINCIPAL-NAME") or self.headers.get("X-MS-CLIENT-PRINCIPAL"))
@@ -367,6 +387,8 @@ def make_handler(store, collector, watchdog, actions=None):
             if u.path.startswith("/api/setup/"):
                 from . import setup_api
                 try:
+                    if u.path == "/api/setup/import":
+                        return self._json(setup_api.import_setup(body.get("doc"), body.get("mode", "dry_run")))
                     if u.path == "/api/setup/answers":
                         return self._json(setup_api.save_answers(body.get("answers", {})))
                     if u.path == "/api/setup/plan":

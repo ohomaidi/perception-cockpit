@@ -149,6 +149,28 @@ def apply_v2(mcp, answers, plan, mode):
     return {"applied": True, "mode": "dry_run" if mode != "live" else "live", "schedules": plan["counts"]["ready"]}
 
 
+PORTABLE = ("account", "subtitle", "tz_name", "tz_offset_h", "handovers", "locale", "theme_id", "answers", "plan", "automation", "onboarded")
+
+
+def export_setup():
+    """The account's setup without anything tenant- or secret-specific, to move it to another cockpit."""
+    p = config.load_profile()
+    return {"kind": "perception-cockpit-setup", "version": 1, "exported": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
+            "setup": {k: p[k] for k in PORTABLE if k in p}}
+
+
+def import_setup(doc, mode="dry_run"):
+    if (doc or {}).get("kind") != "perception-cockpit-setup":
+        raise ValueError("That is not a Perception Cockpit setup file.")
+    p = config.load_profile()
+    for k, v in doc["setup"].items():
+        if k in PORTABLE:
+            p[k] = v
+    p.setdefault("automation", {})["dry_run"] = mode != "live"     # an imported setup always starts in dry run unless asked
+    config.save_profile(p)
+    return {"imported": True, "mode": "dry_run" if mode != "live" else "live", "account": p.get("account")}
+
+
 # ---------- admin sign-in for onboarding fixes ----------
 def login_url(handler, purpose="fix"):
     verifier = _b64(os.urandom(40))

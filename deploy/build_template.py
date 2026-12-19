@@ -26,6 +26,10 @@ params = {
     "containerImage": {"type": "string", "defaultValue": "ghcr.io/ohomaidi/perception-cockpit:latest"},
     "internalOnly": {"type": "bool", "defaultValue": False,
                      "metadata": {"description": "true = reachable only from your network (VPN / ExpressRoute). Cannot be changed later."}},
+    "signIn": {"type": "string", "defaultValue": "entra", "allowedValues": ["entra", "cloudflareAccess"],
+               "metadata": {"description": "entra = Microsoft Entra sign-in for this tenant (customers). cloudflareAccess = behind Cloudflare Access (test deployments shared with people outside the tenant)."}},
+    "cloudflareTeam": {"type": "string", "defaultValue": "", "metadata": {"description": "cloudflareAccess only: the Access team name (<team>.cloudflareaccess.com)."}},
+    "cloudflareAud": {"type": "string", "defaultValue": "", "metadata": {"description": "cloudflareAccess only: the Access application's AUD tag."}},
     "vnetAddressPrefix": {"type": "string", "defaultValue": "10.61.0.0/16"},
     "acaSubnetPrefix": {"type": "string", "defaultValue": "10.61.0.0/23"},
     "peSubnetPrefix": {"type": "string", "defaultValue": "10.61.2.0/28"},
@@ -44,6 +48,12 @@ variables = {
     "shareName": "cockpit",
     "kvSecretsOfficer": "b86a8fe4-44ce-4948-aee5-eccb2c155cd7",
     "fileZone": "[concat('privatelink.file.', environment().suffixes.storage)]",
+    "cfRanges": ["173.245.48.0/20", "103.21.244.0/22", "103.22.200.0/22", "103.31.4.0/22", "141.101.64.0/18", "108.162.192.0/18",
+                 "190.93.240.0/20", "188.114.96.0/20", "197.234.240.0/22", "198.41.128.0/17", "162.158.0.0/15", "104.16.0.0/13",
+                 "104.24.0.0/14", "172.64.0.0/13", "131.0.72.0/22"],
+    "cfRules": {"copy": [{"name": "cfRules", "count": 15, "input": {
+        "name": "[concat('cloudflare-', copyIndex('cfRules'))]", "action": "Allow",
+        "ipAddressRange": "[variables('cfRanges')[copyIndex('cfRules')]]"}}]},
     "kvZone": "privatelink.vaultcore.azure.net",
 }
 
@@ -136,7 +146,8 @@ resources = [
          "configuration": {
              "activeRevisionsMode": "Single",   # one writer on the SQLite snapshot, ever
              "ingress": {"external": "[not(parameters('internalOnly'))]", "targetPort": 8787, "transport": "auto",
-                         "traffic": [{"weight": 100, "latestRevision": True}]},
+                         "traffic": [{"weight": 100, "latestRevision": True}],
+                         "ipSecurityRestrictions": "[if(equals(parameters('signIn'), 'cloudflareAccess'), variables('cfRules').cfRules, json('[]'))]"},
              "secrets": [{"name": "client-secret", "keyVaultUrl": f"[concat(reference({KV[1:-1]}, '2023-07-01').vaultUri, 'secrets/client-secret')]",
                           "identity": UAMI}]},
          "template": {
@@ -148,7 +159,9 @@ resources = [
                      {"name": "CLIENT_SECRET", "secretRef": "client-secret"},
                      {"name": "COCKPIT_AUTH", "value": "app"},
                      {"name": "COCKPIT_BIND", "value": "0.0.0.0"},
-                     {"name": "COCKPIT_TRUST_EASYAUTH", "value": "1"},
+                     {"name": "COCKPIT_TRUST_EASYAUTH", "value": "[if(equals(parameters('signIn'), 'entra'), '1', '0')]"},
+                     {"name": "COCKPIT_CF_ACCESS_TEAM", "value": "[if(equals(parameters('signIn'), 'cloudflareAccess'), parameters('cloudflareTeam'), '')]"},
+                     {"name": "COCKPIT_CF_ACCESS_AUD", "value": "[if(equals(parameters('signIn'), 'cloudflareAccess'), parameters('cloudflareAud'), '')]"},
                      {"name": "COCKPIT_DATA_DIR", "value": "/data"},
                      {"name": "COCKPIT_BACKUP_DIR", "value": "/mnt/share"},
                      {"name": "COCKPIT_KEYVAULT_URI", "value": f"[reference({KV[1:-1]}, '2023-07-01').vaultUri]"},
@@ -160,6 +173,7 @@ resources = [
              "scale": {"minReplicas": 1, "maxReplicas": 1}}}},
     # ---- sign-in in front of everything: Entra ID, this tenant only
     {"type": "Microsoft.App/containerApps/authConfigs", "apiVersion": "2024-10-02-preview", "name": "[concat(variables('appName'), '/current')]",
+     "condition": "[equals(parameters('signIn'), 'entra')]",
      "dependsOn": [APP],
      "properties": {"platform": {"enabled": True},
                     "globalValidation": {"requireAuthentication": True, "unauthenticatedClientAction": "RedirectToLoginPage",

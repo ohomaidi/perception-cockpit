@@ -43,7 +43,8 @@ def main():
         for a in s["agents"]:
             print(f"  {a['key']:14} {a['state']:8} runs={a['runs_total']} step={a.get('step')!r}")
         return
-    if config.BIND not in ("127.0.0.1", "localhost", "::1") and not config.TRUST_EASYAUTH:
+    from cockpit import cf_access
+    if config.BIND not in ("127.0.0.1", "localhost", "::1") and not (config.TRUST_EASYAUTH or cf_access.ENABLED):
         sys.exit("Refusing to listen on %s without sign-in in front (set COCKPIT_TRUST_EASYAUTH=1 behind Azure Container Apps authentication)." % config.BIND)
     import atexit, signal
     if config.BACKUP_DIR:
