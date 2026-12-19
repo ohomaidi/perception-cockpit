@@ -21,6 +21,11 @@ For a guided first run with checks at every step, see [TEST_RUNBOOK.md](TEST_RUN
 
 ## Steps
 
+0. **Prepare the subscription** (once per subscription; needs Owner or Contributor):
+   ```bash
+   ./deploy/prepare-subscription.sh <subscription-id>
+   ```
+   It registers the resource providers and the `Microsoft.Network/AllowBringYourOwnPublicIpAddress` feature. Without them the deployment fails part-way, at the Container Apps environment.
 1. **Create the app registration.** An admin with the Azure CLI signed in to the customer tenant runs:
    ```bash
    ./deploy/register-app.sh

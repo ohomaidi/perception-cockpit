@@ -148,8 +148,9 @@ resources = [
              "ingress": {"external": "[not(parameters('internalOnly'))]", "targetPort": 8787, "transport": "auto",
                          "traffic": [{"weight": 100, "latestRevision": True}],
                          "ipSecurityRestrictions": "[if(equals(parameters('signIn'), 'cloudflareAccess'), variables('cfRules').cfRules, json('[]'))]"},
-             "secrets": [{"name": "client-secret", "keyVaultUrl": f"[concat(reference({KV[1:-1]}, '2023-07-01').vaultUri, 'secrets/client-secret')]",
-                          "identity": UAMI}]},
+             # The client secret is passed as an encrypted Container Apps secret, not a Key Vault reference: with the vault
+             # private-only, the first revision hung in provisioning while resolving the reference (see deploy/LESSONS.md).
+             "secrets": [{"name": "client-secret", "value": P("clientSecret")}]},
          "template": {
              "containers": [{
                  "name": "cockpit", "image": P("containerImage"), "resources": {"cpu": "[json('0.5')]", "memory": "1Gi"},

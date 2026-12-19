@@ -1,0 +1,4 @@
+## Deployment lessons (keep the template and docs in step)
+- 19 Dec 2026: Container Apps environment failed: Microsoft.Network/AllowBringYourOwnPublicIpAddress not registered. Fix: deploy/prepare-subscription.sh (step 0 in README and TEST_RUNBOOK).
+- 19 Dec 2026: Container app hung in "InProgress" with no revision and no logs. First suspected the Key Vault secret reference and switched to a direct encrypted secret (kept: simpler, one less startup dependency), but that was not the cause; see next entry.
+- 19 Dec 2026 (actual cause of the hang above): after registering AllowBringYourOwnPublicIpAddress, Microsoft.Network must be re-registered BEFORE the environment is created. Otherwise the environment reports Succeeded but its managed resource group stays empty (no load balancer, no static IP) and every container app hangs in InProgress. prepare-subscription.sh re-registers the provider; always run it first and let it finish.

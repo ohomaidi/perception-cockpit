@@ -15,6 +15,12 @@ A guided first run of the Deploy to Azure path, the setup wizard and the questio
 
 ## Steps and what "working" looks like
 
+0. **Prepare the subscription.**
+   ```bash
+   ./deploy/prepare-subscription.sh <subscription-id>
+   ```
+   ✔ Ends with "Ready". ✘ Skipping it makes the deployment fail with `ManagedEnvironmentOperationFailedDueToSubscriptionNotRegisteredForFeature`.
+
 1. **Create the app registration.**
    ```bash
    ./deploy/register-app.sh

@@ -481,8 +481,7 @@
           "secrets": [
             {
               "name": "client-secret",
-              "keyVaultUrl": "[concat(reference(resourceId('Microsoft.KeyVault/vaults', variables('kvName')), '2023-07-01').vaultUri, 'secrets/client-secret')]",
-              "identity": "[resourceId('Microsoft.ManagedIdentity/userAssignedIdentities', variables('uamiName'))]"
+              "value": "[parameters('clientSecret')]"
             }
           ]
         },
