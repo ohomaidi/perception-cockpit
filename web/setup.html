@@ -54,7 +54,8 @@ td{padding:4px 6px;vertical-align:middle}td input[type=text]{padding:7px 9px}
 <body>
 <div class="app">
  <nav><div class="brand"><svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="#B794FF" stroke-width="1.5" aria-hidden="true"><circle cx="12" cy="12" r="3.4"/><circle cx="12" cy="12" r="7" stroke-opacity=".6"/><circle cx="12" cy="12" r="10.4" stroke-dasharray="2.5 2.5" stroke-opacity=".5"/></svg>
-  <div><b>PERCEPTION COCKPIT</b><span>Setup</span></div></div><div id="steps"></div></nav>
+  <div><b>PERCEPTION COCKPIT</b><span>Setup</span></div></div><div id="steps"></div><div id="appnav" style="margin-top:22px;border-top:1px solid var(--line);padding-top:14px"></div></nav>
+ <a id="exitSetup" href="/" style="position:fixed;top:16px;right:22px;z-index:9;text-decoration:none" class="btn">✕ Exit setup</a>
  <main><div class="wrap" id="page"><h1>Checking your setup…</h1><p class="why">Testing the connection to Perception and Defender, the agents' permissions and threat intelligence access. This takes a few seconds.</p></div></main>
 </div>
 <div class="bar"><span class="sp" id="hint"></span><button class="btn" id="back">Back</button><button class="btn primary" id="next">Next</button></div>
@@ -124,7 +125,10 @@ function renderApply() { return `<h1>Apply</h1><p class="why">Choose how the coc
   <div style="margin-top:20px"><button class="btn primary" id="applyBtn">Apply and open the cockpit</button> <span class="h" id="applyMsg"></span></div>`; }
 
 function render() { const st = STEPS[step];
-  $('#steps').innerHTML = (S.onboarded ? '<a class="step" href="/" style="text-decoration:none;color:var(--accent);margin-bottom:8px"><i>←</i>Back to the cockpit</a>' : '') + STEPS.map((s, i) => `<button class="step ${i === step ? 'on' : ''} ${i < step ? 'done' : ''}" data-step="${i}"><i>${i < step ? '✓' : i + 1}</i>${esc(s.title)}</button>`).join('');
+  $('#exitSetup').style.display = S.onboarded ? '' : 'none';
+  $('#appnav').innerHTML = S.onboarded ? [['/#/today', 'Today'], ['/#/results', 'Results'], ['/#/todo', 'To do'], ['/#/summary', 'Weekly summary'], ['/#/schedule', 'Schedule']].map(([h, t]) => `<a class="step" href="${h}" style="text-decoration:none">${t}</a>`).join('')
+    : '<div class="h" style="padding:0 10px">Finish these steps, or import a setup from another cockpit, to open the cockpit.</div>';
+  $('#steps').innerHTML = STEPS.map((s, i) => `<button class="step ${i === step ? 'on' : ''} ${i < step ? 'done' : ''}" data-step="${i}"><i>${i < step ? '✓' : i + 1}</i>${esc(s.title)}</button>`).join('');
   $('#page').innerHTML = st.id === 'connect' ? renderConnect() : st.id === 'review' ? renderReview() : st.id === 'apply' ? renderApply() : renderSection(st.sec);
   if (st.id === 'review' && PLAN && PLAN.plan) ScheduleEditor.mount($('#seMount'), { plan: PLAN.plan, mode: 'wizard', answers: A, onChange: p => { PLAN.plan = p; } });
   $('#back').disabled = step === 0; $('#next').style.display = st.id === 'apply' ? 'none' : '';
