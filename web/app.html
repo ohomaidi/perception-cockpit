@@ -75,6 +75,12 @@ details.rep summary::-webkit-details-marker{display:none}details.rep summary .s{
 .pick{text-align:left;padding:10px 12px;border-radius:10px;border:1px solid var(--line);background:var(--panel);cursor:pointer}.pick.on{border-color:var(--accent);background:rgba(183,148,255,.1)}.pick i{color:var(--ink3);font-style:normal;font-size:12px;margin-left:6px}
 .toast{position:fixed;bottom:22px;left:50%;transform:translateX(-50%);background:#141A2E;border:1px solid var(--line);padding:11px 16px;border-radius:12px;display:none;z-index:30}.toast.on{display:block}
 .muted{color:var(--ink3)}.small{font-size:12.5px}
+.sum h2{font-size:26px;margin:4px 0 6px;line-height:1.25}.sum .lead{font-size:16px;color:var(--ink);max-width:820px}
+.kgrid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;margin:18px 0}.kgrid .stat b{font-size:26px}.kgrid .stat .sub{font-size:12px;color:var(--ink3);margin-top:2px}
+.bar2{height:6px;border-radius:6px;background:rgba(255,255,255,.07);margin-top:8px;overflow:hidden}.bar2 i{display:block;height:100%;background:var(--green);border-radius:6px}
+.dec{border-left:3px solid var(--amber);padding:10px 14px;background:rgba(255,196,107,.06);border-radius:0 12px 12px 0;margin-bottom:8px}.dec b{display:block}.dec .ask{color:#FFD9A0;font-size:13px;margin-top:4px}
+@media print{nav,.top,.noprint{display:none!important}.shell{display:block}body,html{background:#fff;color:#111}.page{padding:0;max-width:none}
+ .card,.stat,.row,.dec{background:#fff!important;border-color:#ccc!important;color:#111}.muted,.x,.small,.sub,.stat span{color:#444!important}.sum .lead{color:#111}.dec .ask{color:#7a4b00}.h2{color:#555}.bar2{background:#eee}}
 @media (max-width:900px){.shell{grid-template-columns:1fr}nav{display:none}.grid2,.grid3,.tasks{grid-template-columns:1fr}.page,.top{padding-left:16px;padding-right:16px}}
 </style>
 </head>
@@ -85,6 +91,7 @@ details.rep summary::-webkit-details-marker{display:none}details.rep summary .s{
   <a class="nav" href="#/today" data-nav="today"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M3 11l9-7 9 7v9a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"/></svg>Today<span class="n" id="nNeeds" hidden></span></a>
   <a class="nav" href="#/results" data-nav="results"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M5 4h10l4 4v12H5z"/><path d="M9 12h6M9 16h6"/></svg>Results</a>
   <a class="nav" href="#/todo" data-nav="todo"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M9 6h11M9 12h11M9 18h11"/><path d="M4 6l1 1 2-2M4 12l1 1 2-2M4 18l1 1 2-2"/></svg>To do<span class="n" id="nTodo" hidden></span></a>
+  <a class="nav" href="#/summary" data-nav="summary"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></svg>Weekly summary</a>
   <a class="nav" href="#/schedule" data-nav="schedule"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><rect x="4" y="5" width="16" height="15" rx="2"/><path d="M4 10h16M9 3v4M15 3v4"/></svg>Schedule</a>
   <div class="navsep"></div>
   <a class="nav" href="/live"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><circle cx="12" cy="12" r="3"/><circle cx="12" cy="12" r="8" stroke-dasharray="3 3"/></svg>Live view</a>
@@ -184,6 +191,30 @@ async function pageTodo() { $('#ttl').textContent = 'To do'; const d = await get
       <div class="small" style="margin-top:6px"><a href="#/results/${a.session_id}">${esc(a.source)}</a> <span class="muted">· ${when(a.created_at)}</span></div></div>
       ${a.status === 'open' ? `<button class="btn sm" data-todo="${a.id}" data-st="done">Done</button><button class="btn sm ghost" data-todo="${a.id}" data-st="dismissed">Not needed</button>` : `<button class="btn sm ghost" data-todo="${a.id}" data-st="open">Reopen</button>`}</div>`).join('')}</div>`).join('') || '<div class="empty">Nothing here.</div>'}`; }
 
+/* ---------- weekly summary ---------- */
+let sumWeek = 0;
+async function pageSummary() { $('#ttl').textContent = 'Weekly summary'; const w = await get('/api/app/summary?weeks_ago=' + sumWeek), k = w.kpis;
+  const pct = (a, b) => b ? Math.round(100 * a / b) : 0;
+  const li = (arr, f) => arr.length ? arr.map(f).join('') : '<div class="empty">None this week.</div>';
+  const weeks = [0, 1, 2, 3].map(i => `<button class="chip ${sumWeek === i ? 'on' : ''}" data-week="${i}">${i === 0 ? 'Last 7 days' : i === 1 ? 'The week before' : i + ' weeks ago'}</button>`).join('');
+  $('#page').innerHTML = `<div class="sum">
+    <div class="noprint" style="display:flex;gap:8px;align-items:center;margin-bottom:14px">${weeks}<span style="flex:1"></span><button class="btn" onclick="window.print()">Print or save as PDF</button></div>
+    <div class="muted small">${esc(w.account)} · Security agents · ${esc(w.period.label)}</div>
+    <h2>Weekly security summary</h2><p class="lead">${esc(w.headline)}</p>
+    <div class="kgrid">
+      <div class="stat"><b>${k.incidents_covered} / ${k.incidents}</b><span>new incidents covered by an agent</span><div class="bar2"><i style="width:${pct(k.incidents_covered, k.incidents)}%"></i></div></div>
+      <div class="stat"><b>${k.real_threats}</b><span>real threats confirmed</span><div class="sub">${k.cleared} false positives cleared</div></div>
+      <div class="stat"><b>${k.actions_done} / ${k.actions_total}</b><span>recommended actions done</span><div class="bar2"><i style="width:${pct(k.actions_done, k.actions_total)}%"></i></div></div>
+      <div class="stat"><b>≈ ${k.hours_saved} h</b><span>analyst effort done by agents</span><div class="sub">${k.work_done} pieces of work · ${k.detections} detections drafted</div></div>
+    </div>
+    ${w.decisions.length ? `<div class="h2">Needs a decision</div>${w.decisions.map(d => `<div class="dec"><b>${esc(d.title)}</b><div class="small muted">${esc(d.detail)}</div><div class="ask">${esc(d.ask)}</div></div>`).join('')}` : ''}
+    <div class="h2">Real threats</div>${li(w.real_threats, t => `<div class="row" data-go="#/results/${t.id}"><div class="ico c-incidents">🚨</div><div class="grow"><div class="t">${esc(t.title)}</div><div class="x">${esc(t.headline)}</div></div>${t.actions ? `<span class="pill p-act">${t.actions} to do</span>` : ''}</div>`)}
+    <div class="h2">Threats we checked our defences against</div>${li(w.threats_checked, t => `<div class="row" data-go="#/results/${t.id}"><div class="ico c-threats">🎯</div><div class="grow"><div class="t">${esc(t.title)}</div><div class="x">${esc(t.headline)}</div></div>${t.detections ? `<span class="pill v-fp">${t.detections} detections</span>` : ''}${t.actions ? `<span class="pill p-act">${t.actions} to do</span>` : ''}</div>`)}
+    <div class="h2">Exposure and identity</div>${li(w.exposure, t => `<div class="row" data-go="#/results/${t.id}"><div class="ico c-exposure">🧭</div><div class="grow"><div class="t">${esc(t.title)}</div><div class="x">${esc(t.headline)}</div></div>${t.actions ? `<span class="pill p-act">${t.actions} to do</span>` : ''}</div>`)}
+    <div class="h2">Open actions by team</div>${li(w.open_by_owner, o => `<div class="card"><div style="display:flex;gap:8px;align-items:center"><b>${esc(o.owner)}</b><span class="pill p-act">${o.count} open</span></div><ul class="fl">${o.top.map(t => `<li>${esc(t)}</li>`).join('')}</ul></div>`)}
+    <div class="grid2" style="margin-top:6px"><div class="stat"><b>${k.next_week_runs ?? '–'}</b><span>scheduled runs next week</span></div><div class="stat"><b>~$${Number(k.cost_usd).toLocaleString()}</b><span>this week (planning estimate)${k.budget_usd ? ' · budget $' + Number(k.budget_usd).toLocaleString() + ' a month' : ''}</span></div></div>
+    <p class="small muted" style="margin-top:18px">${esc(w.assumptions)}${k.didnt_complete ? ` ${k.didnt_complete} runs didn't complete and aren't counted.` : ''}</p></div>`; }
+
 /* ---------- schedule ---------- */
 async function pageSchedule() { $('#ttl').textContent = 'Schedule'; const [plan, d] = await Promise.all([get('/api/schedule'), get('/api/app/today')]); header(d);
   const live = d.mode === 'live';
@@ -230,12 +261,13 @@ function header(d) { if (!d) return; $('#acct').textContent = d.account || ''; T
   const n = d.needs.filter(x => x.level <= 2).length; $('#nNeeds').hidden = !n; $('#nNeeds').textContent = n; $('#nTodo').hidden = !d.counts.todo_open; $('#nTodo').textContent = d.counts.todo_open; }
 async function route() { const h = location.hash || '#/today', [, page, id] = h.split('/');
   document.querySelectorAll('[data-nav]').forEach(a => a.classList.toggle('on', a.dataset.nav === page));
-  if (page === 'results' && id) return pageBrief(id); if (page === 'results') return pageResults(); if (page === 'todo') return pageTodo(); if (page === 'schedule') return pageSchedule(); return pageToday(); }
+  if (page === 'results' && id) return pageBrief(id); if (page === 'results') return pageResults(); if (page === 'todo') return pageTodo(); if (page === 'schedule') return pageSchedule(); if (page === 'summary') return pageSummary(); return pageToday(); }
 window.addEventListener('hashchange', route);
 let BRIEF = null;
 document.addEventListener('click', async e => { const md_ = e.target.closest('[data-mode]'); if (md_) { const to = md_.dataset.mode;
     if (to === 'live' && !confirm('Go live? Scheduled runs and the incident watchdog will start real Perception sessions, within the daily limit.')) return;
     await post('/api/app/mode', { mode: to }); toast(to === 'live' ? 'Live.' : 'Dry run.'); return pageSchedule(); }
+  const wkb = e.target.closest('[data-week]'); if (wkb) { sumWeek = +wkb.dataset.week; return pageSummary(); }
   const q = e.target.closest('[data-q],[data-copy]'); if (q) { const i = q.dataset.q ?? q.dataset.copy, pre = document.getElementById('q' + i);
     if (q.dataset.q !== undefined) { const on = pre.style.display === 'none'; pre.style.display = on ? 'block' : 'none'; q.textContent = on ? 'Hide query' : 'Show query'; } else { navigator.clipboard.writeText(pre.textContent).then(() => toast('Query copied.'), () => toast('Copy failed: select the text instead.')); } return; }
   const t = e.target.closest('[data-go],[data-cat],[data-todo],[data-tst],[data-task],[data-sel],[data-art],[data-close],[data-backtask],[data-go-run],[data-search],[data-runtask],#runBtn'); if (!t) return; const d = t.dataset;

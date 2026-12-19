@@ -243,6 +243,11 @@ def make_handler(store, collector, watchdog, actions=None):
                         st = {r["id"]: r["status"] for r in store.q("SELECT id, status FROM todo WHERE session_id=?", (b["id"],))}
                         b = {**b, "actions": [{**a, "todo": (tid := hashlib.sha1((b["id"] + a["title"]).encode()).hexdigest()[:12]), "todo_status": st.get(tid, "open")} for a in b["actions"]]}
                         return self._json(b)
+                    if p == "/api/app/summary":
+                        from . import summary
+                        from datetime import datetime, timedelta, timezone
+                        wk = int(qs.get("weeks_ago", "0") or 0)
+                        return self._json(summary.weekly(store, end=datetime.now(timezone.utc) - timedelta(days=7 * wk)))
                     if p == "/api/app/todo":
                         return self._json(app_api.todo(store, qs.get("status", "open")))
                     if p == "/api/app/tasks":
@@ -251,7 +256,7 @@ def make_handler(store, collector, watchdog, actions=None):
                         return self._json(app_api.pick_articles(qs.get("q")))
                     if p == "/api/app/incidents":
                         return self._json({"incidents": [dict(r) for r in store.q("SELECT id, title, severity, status, created_at, covered_by FROM incidents WHERE status IN ('active','inProgress') ORDER BY created_at DESC LIMIT 60")]})
-                if p in ("/app", "/today", "/results", "/todo", "/run", "/schedule"):
+                if p in ("/app", "/today", "/results", "/todo", "/run", "/schedule", "/summary"):
                     return self.static("/app.html")
                 if p == "/live":
                     return self.static("/show.html")
