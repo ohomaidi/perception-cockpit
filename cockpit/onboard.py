@@ -9,9 +9,11 @@ Writes (only with --fix, delegated RoleManagement.ReadWrite.Defender): PATCH rol
 It never removes permissions, never deletes roles or assignments; stale items are reported for a person to clean up.
 """
 import json
+import shutil
 import re
 import sys
 import urllib.error
+import urllib.parse
 import urllib.request
 
 from . import auth, config
@@ -65,13 +67,17 @@ def _covers(held, action):
     return False
 
 
+SELECT = "?$select=id,displayName,userPrincipalName,accountEnabled"
+
+
 def _resolve(token, ids):
     """Directory objects for role assignees. App permission User.ReadBasic.All is enough; until it is consented,
     fall back to the operator's Azure CLI sign-in (delegated) so onboarding still works."""
     if not ids:
         return {}
     try:
-        return {o["id"]: o for o in _call(token, "POST", "/directoryObjects/getByIds", {"ids": ids}).get("value", [])}
+        # $select: Graph beta fails mid-response serialising agentUser.identityParent (returns broken JSON) without it
+        return {o["id"]: o for o in _call(token, "POST", "/directoryObjects/getByIds" + SELECT, {"ids": ids}).get("value", [])}
     except RuntimeError as e:
         if "403" not in str(e):
             raise
@@ -80,7 +86,7 @@ def _resolve(token, ids):
         cli = subprocess.check_output(["az", "account", "get-access-token", "--tenant", config.TENANT_ID, "--resource",
                                        "https://graph.microsoft.com", "--query", "accessToken", "-o", "tsv"], text=True,
                                       stderr=subprocess.DEVNULL).strip()
-        return {o["id"]: o for o in _call(cli, "POST", "/directoryObjects/getByIds", {"ids": ids}).get("value", [])}
+        return {o["id"]: o for o in _call(cli, "POST", "/directoryObjects/getByIds" + SELECT, {"ids": ids}).get("value", [])}
     except Exception:
         raise RuntimeError("Can't read agent identities yet: grant admin consent (it includes User.ReadBasic.All), then re-check.")
 
@@ -158,9 +164,16 @@ def _cli_graph():
 
 def check_device_access(report, token=None):
     """Endpoint alerts need the agent user in the Entra group Perception setup assigns to every MDE device group.
-    Agents set up before setup created that group (or after a rebuild) are often missing from it."""
-    token = token or _cli_graph()
-    groups = _call(token, "GET", "/groups?$filter=displayName eq '" + DEVICE_GROUP_NAME + "'&$select=id,displayName,createdDateTime").get("value", [])
+    Agents set up before setup created that group (or after a rebuild) are often missing from it.
+    Reads with the app's own identity (GroupMember.Read.All); falls back to the operator's Azure CLI sign-in locally."""
+    if token is None:
+        try:
+            return check_device_access(report, auth.graph_token.get())
+        except RuntimeError as e:
+            if "403" not in str(e) or not shutil.which("az"):
+                raise RuntimeError("Can't read the device-access group yet: grant admin consent (it includes GroupMember.Read.All), then re-check.")
+            token = _cli_graph()
+    groups = _call(token, "GET", "/groups?$filter=" + urllib.parse.quote(f"displayName eq '{DEVICE_GROUP_NAME}'") + "&$select=id,displayName,createdDateTime").get("value", [])
     if not groups:
         return {"group": None, "missing": [], "note": "No device-access group: either the tenant has no MDE device groups, or setup could not create one (Users can create security groups = No)."}
     grp = sorted(groups, key=lambda g: g.get("createdDateTime") or "")[-1]
