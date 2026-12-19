@@ -37,7 +37,7 @@ python3 run.py --once                   # one poll, print agent states, exit
 Space play/pause replay · T next theme · M sound · V voice · B brief me · W wall mode · Esc back · drag to orbit · click an agent or incident for details.
 
 ## Identity
-- **Perception:** an admin signs in once in the setup wizard; the cockpit keeps that sign-in renewed (Key Vault in Azure). Locally it can also use the Azure CLI sign-in.
+- **Perception:** an admin signs in once in the setup wizard; the cockpit keeps that sign-in renewed (Key Vault in Azure). Locally it can also use the Azure CLI sign-in. App-only does not work for Perception, by design: the Security Copilot API offers Perception.* application roles, but with them the app sees the playbook catalogue only. It lists no sessions, cannot open one, and cannot start one ("Perception request was forbidden"). Sessions belong to people, and Microsoft documents the Perception APIs as delegated only.
 - **Defender incidents and roles (Graph):** the app registration's own identity (client credentials).
 - **Fixes to agent roles and device access:** a one-time admin sign-in in the wizard; nothing is stored.
 

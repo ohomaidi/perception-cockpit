@@ -17,6 +17,8 @@ One cockpit per customer tenant, deployed into the customer's own subscription.
 
 Rough cost: a few dollars a day for the infrastructure. Perception sessions use Security Compute Units, and the plan the wizard builds stays inside the monthly budget you give it.
 
+For a guided first run with checks at every step, see [TEST_RUNBOOK.md](TEST_RUNBOOK.md).
+
 ## Steps
 
 1. **Create the app registration.** An admin with the Azure CLI signed in to the customer tenant runs:
