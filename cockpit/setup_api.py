@@ -76,6 +76,10 @@ def status(mcp):
             raise RuntimeError("needs fix: " + ", ".join(bad))
         return "all agent roles complete"
     check("Agent permissions", agents)
+    def ti():
+        from . import ti_lookup
+        return ti_lookup.check() + ": actor, tool and CVE runs use it"
+    check("Threat intelligence (actor and CVE runs)", ti)
     out["consent_url"] = f"https://login.microsoftonline.com/{config.TENANT_ID or 'organizations'}/adminconsent?client_id={config.CLIENT_ID}" if config.CLIENT_ID else None
     return out
 

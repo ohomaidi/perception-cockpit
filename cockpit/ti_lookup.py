@@ -1,0 +1,114 @@
+"""Threat intelligence lookup for actor, tool and CVE runs, through Microsoft Graph (app-only, ThreatIntelligence.Read.All).
+
+Perception's 'Protect against a threat' and 'Extract threat intelligence' take a threat intelligence article.
+Graph's article ID plus its exact title works: the Threat Intelligence agent finds the matching report in its
+own catalogue by title (verified: Graph article 63dfca85 resolved to Threat Analytics report 274c8784).
+
+Needs the tenant's Defender Threat Intelligence entitlement (included in Microsoft 365 E5 / E7).
+"""
+import json
+import re
+import urllib.error
+import urllib.parse
+import urllib.request
+
+from . import auth
+
+GRAPH = "https://graph.microsoft.com/v1.0/security/threatIntelligence"
+SEEN_KEY = "ti_articles_seen"
+
+
+class TIUnavailable(RuntimeError):
+    pass
+
+
+def _get(path):
+    req = urllib.request.Request(GRAPH + path, headers={"Authorization": "Bearer " + auth.graph_token.get()})
+    try:
+        return json.load(urllib.request.urlopen(req, timeout=60))
+    except urllib.error.HTTPError as e:
+        body = e.read().decode()[:200]
+        if e.code in (401, 403):
+            raise TIUnavailable("Threat intelligence not available: grant ThreatIntelligence.Read.All (needs the "
+                                "Defender Threat Intelligence entitlement, included in E5/E7). " + body)
+        if e.code == 404:
+            return None
+        raise RuntimeError(f"Graph threat intelligence {e.code}: {body}")
+
+
+def search_articles(query, top=15):
+    q = urllib.parse.quote(f'"{query}"')
+    d = _get(f"/articles?$search={q}&$top={top}&$select=id,title,createdDateTime") or {}
+    return sorted(d.get("value", []), key=lambda a: a.get("createdDateTime") or "", reverse=True)
+
+
+def profile(name):
+    """The actor or tool profile for a name or alias: {'id','title','kind','aliases'} or None."""
+    q = urllib.parse.quote(f'"{name}"')
+    d = _get(f"/intelProfiles?$search={q}&$select=id,title,kind,aliases") or {}
+    low = name.lower()
+    for p in d.get("value", []):
+        if p.get("title", "").lower() == low or low in [a.lower() for a in (p.get("aliases") or [])]:
+            return p
+    return None
+
+
+def _seen(store):
+    return set(filter(None, (store.meta(SEEN_KEY) or "").split("\n")))
+
+
+def mark_seen(store, article_id):
+    seen = [s for s in (store.meta(SEEN_KEY) or "").split("\n") if s][-500:]
+    if article_id not in seen:
+        store.meta(SEEN_KEY, "\n".join(seen + [article_id]))
+
+
+def newest_for(store, name):
+    """Newest article about an actor or tool that this cockpit has not run yet.
+    Prefers articles whose title names the actor (or an alias); falls back to the newest mention."""
+    names = {name.lower()}
+    p = profile(name)
+    if p:
+        names |= {a.lower() for a in (p.get("aliases") or [])}
+    arts = search_articles(name)
+    seen = _seen(store)
+    fresh = [a for a in arts if a["id"] not in seen]
+    titled = [a for a in fresh if any(n in a["title"].lower() for n in names)]
+    pick = (titled or fresh or [None])[0]
+    if not pick:
+        return None, f"no new threat intelligence article about {name} since the last run"
+    return pick, None
+
+
+CVE_RE = re.compile(r"CVE-\d{4}-\d{4,}", re.I)
+
+
+def newest_exploited_cve_article(store):
+    """Newest unseen vulnerability write-up; when it names CVEs, prefer one Graph marks as actively exploited."""
+    seen = _seen(store)
+    arts = [a for q in ("actively exploited", "vulnerability", "Vulnerability Profile") for a in search_articles(q)]
+    uniq, ids = [], set()
+    for a in sorted(arts, key=lambda a: a.get("createdDateTime") or "", reverse=True):
+        if a["id"] not in ids and a["id"] not in seen and re.search(r"vulnerab|CVE-|exploit", a["title"], re.I):
+            ids.add(a["id"])
+            uniq.append(a)
+    for a in uniq:
+        cves = CVE_RE.findall(a["title"])
+        if not cves:
+            return a, None
+        for c in cves:
+            v = _get(f"/vulnerabilities/{c.upper()}?$select=id,activeExploitsObserved,priorityScore") or {}
+            if v.get("activeExploitsObserved"):
+                return a, None
+    return None, "no new actively exploited vulnerability write-up since the last run"
+
+
+def article_input(article):
+    return [{"key": "article", "type": "defenderThreatIntelligenceId", "values": [article["id"]],
+             "displayName": article["title"][:200]}]
+
+
+def check():
+    """For the setup wizard: is threat intelligence reachable?"""
+    a = search_articles("Sandstorm", top=1)
+    return f"threat intelligence reachable ({'articles found' if a else 'no articles'})"

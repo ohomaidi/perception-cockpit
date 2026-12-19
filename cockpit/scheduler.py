@@ -98,9 +98,14 @@ class Scheduler:
             slot = sorted(e["days"]).index(local_now().isoweekday() % 7) if (local_now().isoweekday() % 7) in e["days"] else 0
             it = items[(week * max(1, len(e["days"])) + slot) % len(items)]
             if it.get("kind") in ("actor", "tool"):
-                if not it.get("profile_id"):
-                    return None, f"{it['kind']} '{it['name']}' has no Defender Threat Intelligence profile ID yet (resolved during onboarding)"
-                return [{"key": "article", "type": "defenderThreatIntelligenceId", "values": [it["profile_id"]], "displayName": it["name"]}], None
+                from . import ti_lookup
+                try:
+                    art, why = ti_lookup.newest_for(self.store, it["name"])
+                except ti_lookup.TIUnavailable as e:
+                    return None, str(e)
+                if not art:
+                    return None, why
+                return ti_lookup.article_input(art), ("ti", art["id"])
             if it.get("kind") == "subscription":
                 return Actions.inputs_for(pbn, it["subscription"]), None
             if it.get("kind") == "identity":
@@ -108,7 +113,14 @@ class Scheduler:
                         {"key": "identity", "type": "azureIdentityId", "values": [it["identity_resource_id"]]}], None
         if kind == "feed":
             if "exploited_cves" in r.get("sources", []):
-                return None, "vulnerability profiles need the Defender Threat Intelligence lookup (onboarding step)"
+                from . import ti_lookup
+                try:
+                    art, why = ti_lookup.newest_exploited_cve_article(self.store)
+                except ti_lookup.TIUnavailable as e:
+                    return None, str(e)
+                if not art:
+                    return None, why
+                return ti_lookup.article_input(art), ("ti", art["id"])
             feeds = list(r.get("urls") or [])
             if "Microsoft Security blog" in r.get("sources", []):
                 feeds.append("https://www.microsoft.com/en-us/security/blog/feed/")
@@ -130,7 +142,11 @@ class Scheduler:
                 continue
             r = self.actions.start("scheduler", e["playbook"], inputs, key, reason=e["why"][:160])
             if isinstance(extra, tuple) and r["status"] in ("started", "dry_run"):
-                mark_seen(self.store, extra[1])
+                if extra[0] == "ti":
+                    from . import ti_lookup
+                    ti_lookup.mark_seen(self.store, extra[1])
+                else:
+                    mark_seen(self.store, extra[1])
             self.status["fired"] += 1
 
     def tick(self):

@@ -119,7 +119,9 @@ Generated from `cockpit/onboarding/questionnaire.json` (the wizard's source). An
 | Websites | Verified sites only, only inside approved test windows. Critical and staging weekly, others every four weeks, capped at 4 tests per tester per week. Find and fix uses Protect web app; autonomous only where allowed. |
 | Budget | Expected sessions × average cost compared with the monthly budget; lowest-value schedules halved first. Sets the daily cap. |
 
+## Threat intelligence lookup
+Actor, tool and CVE runs pick the newest threat intelligence article not yet run, through Microsoft Graph (ThreatIntelligence.Read.All, app-only; the entitlement comes with Microsoft 365 E5/E7). Perception receives the article ID and title, and its Threat Intelligence agent finds the matching report. Actors prefer articles whose title names them or an alias; CVE runs prefer write-ups whose CVEs Graph marks as actively exploited.
+
 ## Still to wire
-- Threat intelligence profile lookup (actor, tool, CVE names → Defender TI profile IDs), needed for actor and CVE runs.
 - Web test options the portal accepts but the API contract does not yet list (header, authentication, code findings source / MDASH).
 - Per-alert Triage, once the Triage Agent is verified in the customer tenant.
