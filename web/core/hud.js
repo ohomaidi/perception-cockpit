@@ -28,7 +28,7 @@ function needsList() { const out = [...M.needs];
     const b = s.issue && /40[13]|Forbidden/.test(s.issue.text) ? U.shortErr(s.issue.text) : U.headline(s.summary_head).slice(0, 160);
     const key = s.playbook + '|' + s.health + '|' + b; (grouped[key] = grouped[key] || { s, b, n: 0 }).n++; });
   Object.values(grouped).slice(0, 4).forEach(({ s, b, n }) => out.push({
-    a: s.playbook + (s.health === 'failed_inside' ? ' failed inside' : ' finished with issues') + (n > 1 ? ' · ' + n + ' sessions' : ''), b, sid: s.id }));
+    a: s.playbook + (s.health === 'failed_inside' || s.health === 'failed' ? " didn't complete" : ': results to review') + (n > 1 ? ' · ' + n + ' runs' : ''), b, sid: s.id }));
   const unc = U.uncovered().length; if (unc) out.push({ a: unc + (unc === 1 ? ' incident has' : ' incidents have') + ' no agent', b: (M.auto && M.auto.watchdog === false ? 'No agent has picked these up and the watchdog is off.' : 'No agent has picked these up. The watchdog starts Investigate attack on new ones that match its rules; use Investigate now for the rest.'), tab: 'incidents' });
   return out; }
 function nextRun() { const now = U.localHours(), dow = U.localDate(Date.now()).getUTCDay(); let best = null;
@@ -82,7 +82,7 @@ async function openSession(id) { const d = await fetch('/api/sessions/' + id).th
   <div class="m" style="display:flex;gap:10px;flex-wrap:wrap;align-items:center;font-size:12.5px;color:var(--ink2);margin-bottom:14px"><span class="pill h-${s.health}">${esc(HL[s.health] || s.health || 'Running')}</span>
   <span>${U.dayLbl(U.parseT(s.created_at))} ${U.hhmm(U.parseT(s.created_at))} to ${U.hhmm(U.parseT(s.updated_at))} ${esc(M.profile.tz_name)}</span><span>${d.runs.length} agent runs</span>
   ${s.raw && s.raw.webUrl ? `<a class="lnk" href="${esc(s.raw.webUrl)}" target="_blank" rel="noopener">Open in Defender</a>` : ''}</div>
-  <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:14px"><button class="btn primary" data-replay="${id}">Replay</button>${d.outputs.map(o => `<button class="btn" data-out="${esc(o.path)}" data-sid="${id}">${esc(o.path.split('/').pop())}</button>`).join('')}</div>
+  <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:14px"><a class="btn primary" href="/#/results/${id}">Open the briefing</a><button class="btn" data-replay="${id}">Replay</button>${d.outputs.map(o => `<button class="btn" data-out="${esc(o.path)}" data-sid="${id}">${esc(o.path.split('/').pop())}</button>`).join('')}</div>
   <pre id="rdTxt">${esc(s.summary || 'No summary.')}</pre>`); }
 async function readOut(id, path) { const d = await fetch('/api/sessions/' + id + '/output?path=' + encodeURIComponent(path)).then(r => r.json()); $('#rdTxt').textContent = d.text || 'This output can only be opened in Defender.'; }
 function openIncident(id) { const i = ((M.state && M.state.incidents) || []).find(x => String(x.id) === String(id)); if (!i) return; const c = (i.covered_by || []).length;

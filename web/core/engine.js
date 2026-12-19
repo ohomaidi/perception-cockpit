@@ -118,7 +118,7 @@ function brief() { if (!M.state) return; const incs = U.activeIncidents(), unc =
   const last = (M.state.sessions || [])[0]; const nh = U.nextHandover();
   const txt = [`It is ${U.hhmm(Date.now())}.`, incs.length ? `${incs.length} active incidents, ${unc.length ? unc.length + ' without an agent' : 'all covered by agents'}.` : 'No active incidents.',
     top ? `Highest priority: incident ${top.id}, ${top.title}, ${top.severity} severity.` : '',
-    last ? `Last mission: ${last.playbook}, ${last.health === 'clean' ? 'clean' : last.health === 'issues' ? 'finished with issues' : 'failed inside'}. ${U.headline(last.summary_head).split(/[;.]/)[0]}.` : '',
+    last ? `Last mission: ${last.playbook}, ${last.health === 'clean' ? 'done' : last.health === 'issues' ? 'results to review' : "didn't complete"}. ${U.headline(last.summary_head).split(/[;.]/)[0]}.` : '',
     nh ? `Next handover at ${nh.lbl}.` : ''].filter(Boolean).join(' ');
   emit('brief', { text: txt }); const was = M.settings.voice; M.settings.voice = true; VO.say(txt, 3); M.settings.voice = was; }
 
@@ -143,8 +143,8 @@ async function boot() {
 function enter() { emit('enter', {}); VO.pick(); connectLive(); setInterval(() => M.mode === 'live' && refreshState(), 30000);
   const incs = U.activeIncidents(), unc = U.uncovered().length;
   setTimeout(() => { emit('caption', { k: (M.profile.account || 'Cockpit') + ' · online', t: liveLine() });
-    VO.say(`Cockpit online. ${incs.length} active incidents${unc ? ', ' + unc + ' still waiting for an agent' : ''}. Replaying the last mission.`, 3); }, 2200);
-  setTimeout(() => startReplay(defaultSession()), 7000); }
+    VO.say(`Cockpit online. ${incs.length} active incidents${unc ? ', ' + unc + ' still waiting for an agent' : ''}.` + (document.body.classList.contains('wall') ? ' Replaying the last mission.' : ''), 3); }, 2200);
+  setTimeout(() => { if (document.body.classList.contains('wall')) startReplay(defaultSession()); }, 7000); }
 let last = performance.now();
 function loop(now) { const dt = Math.min(.05, (now - last) / 1000); last = now; tickReplay(dt); emit('frame', dt); if (M.themeLive && M.theme.frame) { try { M.theme.frame(dt, M); } catch (e) { console.error(e); } } requestAnimationFrame(loop); }
 

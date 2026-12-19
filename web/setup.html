@@ -51,7 +51,7 @@ td{padding:4px 6px;vertical-align:middle}td input[type=text]{padding:7px 9px}
 <div class="app">
  <nav><div class="brand"><svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="#B794FF" stroke-width="1.5" aria-hidden="true"><circle cx="12" cy="12" r="3.4"/><circle cx="12" cy="12" r="7" stroke-opacity=".6"/><circle cx="12" cy="12" r="10.4" stroke-dasharray="2.5 2.5" stroke-opacity=".5"/></svg>
   <div><b>PERCEPTION COCKPIT</b><span>Setup</span></div></div><div id="steps"></div></nav>
- <main><div class="wrap" id="page">Loading…</div></main>
+ <main><div class="wrap" id="page"><h1>Checking your setup…</h1><p class="why">Testing the connection to Perception and Defender, the agents' permissions and threat intelligence access. This takes a few seconds.</p></div></main>
 </div>
 <div class="bar"><span class="sp" id="hint"></span><button class="btn" id="back">Back</button><button class="btn primary" id="next">Next</button></div>
 <script src="/core/schedule-editor.js"></script>
@@ -59,11 +59,15 @@ td{padding:4px 6px;vertical-align:middle}td input[type=text]{padding:7px 9px}
 'use strict';
 const $ = s => document.querySelector(s), esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 const DAYN = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
-let S = null, A = {}, step = 0, STEPS = [], PLAN = null, OFF = new Set(), MODE = 'dry_run';
+let S = null, A = {}, step = 0, STEPS = [], PLAN = null, OFF = new Set(), MODE = 'dry_run', DETAIL = localStorage.getItem('cockpitDetail') === '1';
+const ESSENTIAL = ['account.name', 'org.timezone', 'org.workweek', 'org.coverage', 'org.sector', 'reactive.incidents_per_day', 'org.team', 'threat.actors', 'threat.use_sector_suggestions', 'exposure.subscriptions', 'platform.scu_budget'];
+function buildSteps() { const qs = S.questionnaire.sections.flatMap(s => s.questions), byId = Object.fromEntries(qs.map(q => [q.id, q]));
+  const quick = { id: 'essentials', title: 'About your SOC', sec: { id: 'essentials', title: 'About your SOC', why: 'The essentials. Everything else starts from sensible defaults, and you can fine-tune it later in Detailed setup or on the Schedule page.', questions: ESSENTIAL.map(i => byId[i]).filter(Boolean) } };
+  STEPS = [{ id: 'connect', title: 'Connect' }, ...(DETAIL ? S.questionnaire.sections.map(s => ({ id: s.id, title: s.title, sec: s })) : [quick]), { id: 'review', title: 'Review the schedule' }, { id: 'apply', title: 'Apply' }]; }
 const post = (u, b) => fetch(u, { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Cockpit': '1' }, body: JSON.stringify(b) }).then(r => r.json());
 
 async function load() { S = await fetch('/api/setup').then(r => r.json()); A = { ...S.defaults, ...(S.answers || {}) };
-  STEPS = [{ id: 'connect', title: 'Connect' }, ...S.questionnaire.sections.map(s => ({ id: s.id, title: s.title, sec: s })), { id: 'review', title: 'Review the schedule' }, { id: 'apply', title: 'Apply' }];
+  buildSteps();
   if (location.hash === '#checks') step = 0; render(); }
 
 function visible(q) { if (!q.show_if) return true; return Object.entries(q.show_if).every(([k, vals]) => vals.includes(A[k])); }
@@ -83,10 +87,11 @@ function ctl(q) { const v = A[q.id], id = q.id;
   return ''; }
 
 function renderSection(sec) { return `<h1>${esc(sec.title)}</h1><p class="why">${esc(sec.why)}</p>` + sec.questions.filter(visible).map(q => `<div class="q"><div class="t">${esc(q.text)}</div>${q.help ? `<div class="h">${esc(q.help)}</div>` : ''}
-  <div class="ctl">${ctl(q)}</div><div class="d"><b>Drives:</b> ${esc(q.drives.join('; '))}</div></div>`).join(''); }
+  <div class="ctl">${ctl(q)}</div>${DETAIL ? `<div class="d"><b>Drives:</b> ${esc(q.drives.join('; '))}</div>` : ''}</div>`).join(''); }
 
 function renderConnect() { const c = S.checks || []; const ag = S.agents;
   return `<h1>Connect</h1><p class="why">The cockpit reads Perception and Defender through the app registration for this deployment. Everything below must be green before schedules can run.</p>
+  <div class="q" style="display:flex;gap:14px;align-items:center"><div style="flex:1"><div class="t">${DETAIL ? 'Detailed setup' : 'Quick setup · about 5 minutes'}</div><div class="h">${DETAIL ? 'All 60 questions across ten areas, for a schedule tuned to every team.' : 'About ten essential questions, then your suggested schedule. Everything else uses sensible defaults you can change later.'}</div></div><button class="btn" id="detailToggle">${DETAIL ? 'Switch to quick setup' : 'Use detailed setup'}</button></div>
   <div class="q">${c.map(x => `<div class="check"><span class="dot ${x.ok ? 'ok' : 'bad'}"></span><div><div class="t">${esc(x.name)}</div><div class="h">${esc(x.detail)}</div></div></div>`).join('')}</div>
   <div class="q"><div class="t">1. Grant admin consent</div><div class="h">A Global Administrator approves the app's permissions once.</div><div class="ctl">${S.consent_url ? `<a class="btn" href="${esc(S.consent_url)}" target="_blank" rel="noopener">Open admin consent</a>` : 'App registration not configured.'}</div></div>
   <div class="q"><div class="t">2. Connect Perception</div><div class="h">A Security Administrator who can run Perception signs in once. The cockpit keeps that sign-in renewed by itself (stored in Key Vault in Azure), so schedules run with no one at the screen. Sessions it starts show under that person's name in Perception.</div>
@@ -107,7 +112,7 @@ function renderApply() { return `<h1>Apply</h1><p class="why">Choose how the coc
   <div style="margin-top:20px"><button class="btn primary" id="applyBtn">Apply and open the cockpit</button> <span class="h" id="applyMsg"></span></div>`; }
 
 function render() { const st = STEPS[step];
-  $('#steps').innerHTML = STEPS.map((s, i) => `<button class="step ${i === step ? 'on' : ''} ${i < step ? 'done' : ''}" data-step="${i}"><i>${i < step ? '✓' : i + 1}</i>${esc(s.title)}</button>`).join('');
+  $('#steps').innerHTML = (S.onboarded ? '<a class="step" href="/" style="text-decoration:none;color:var(--accent);margin-bottom:8px"><i>←</i>Back to the cockpit</a>' : '') + STEPS.map((s, i) => `<button class="step ${i === step ? 'on' : ''} ${i < step ? 'done' : ''}" data-step="${i}"><i>${i < step ? '✓' : i + 1}</i>${esc(s.title)}</button>`).join('');
   $('#page').innerHTML = st.id === 'connect' ? renderConnect() : st.id === 'review' ? renderReview() : st.id === 'apply' ? renderApply() : renderSection(st.sec);
   if (st.id === 'review' && PLAN && PLAN.plan) ScheduleEditor.mount($('#seMount'), { plan: PLAN.plan, mode: 'wizard', answers: A, onChange: p => { PLAN.plan = p; } });
   $('#back').disabled = step === 0; $('#next').style.display = st.id === 'apply' ? 'none' : '';
@@ -129,6 +134,7 @@ document.addEventListener('click', async e => { if (e.target.closest('#seMount')
   if (d.add) { const q = S.questionnaire.sections.flatMap(s => s.questions).find(x => x.id === d.add); A[d.add] = [...(A[d.add] || []), Object.fromEntries(q.columns.map(c => [c, ['critical', 'verified'].includes(c) ? false : '']))]; return render(); }
   if (d.del) { A[d.del] = (A[d.del] || []).filter((_, i) => i !== +d.i); return render(); }
   if ('discover' in d) { t.textContent = 'Listing…'; const r = await fetch('/api/setup/subscriptions').then(r => r.json()); if (r.subscriptions.length) A['exposure.subscriptions'] = r.subscriptions; else alert(r.error || 'No subscriptions found.'); return render(); }
+  if (t.id === 'detailToggle') { DETAIL = !DETAIL; localStorage.setItem('cockpitDetail', DETAIL ? '1' : '0'); buildSteps(); return render(); }
   if (t.id === 'recheck') { t.textContent = 'Checking…'; await load(); return; }
   if (d.off !== undefined && t.type === 'checkbox') { t.checked ? OFF.delete(d.off) : OFF.add(d.off); return; }
   if (t.name === 'm') { MODE = t.value; return render(); }

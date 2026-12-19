@@ -5,11 +5,16 @@
   const DAYN = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
   const SEV = ['high', 'medium', 'low', 'informational'];
   const GROUPS = [
-    ['Respond to incidents and alerts', ['investigate-incident', 'triage-security-copilot']],
-    ['Threat intelligence and detection', ['analyze-article', 'proactive-protection']],
-    ['Exposure', ['prioritize-posture', 'run-reconnaissance']],
-    ['Identity', ['assess-identity-risk', 'phishing-resistant-authentication', 'threat-informed-posture-hardening']],
-    ['Web applications', ['red-web-pentest', 'find-fix-web-app-security-risks']],
+    ['Investigate what nobody picked up', ['investigate-incident', 'triage-security-copilot'], '🚨',
+     'Every incident no one has picked up gets an agent and a verdict, day and night, so nothing waits for the morning shift.'],
+    ['Watch the threat actors that target us', ['proactive-protection', 'analyze-article'], '🎯',
+     'Each run answers "are we protected?" for one actor or tool you track, and hands your detection engineers drafted detections ready to deploy.'],
+    ['Find and fix exposure', ['prioritize-posture', 'run-reconnaissance'], '🧭',
+     'A prioritised list of what to fix first, and the attack paths an attacker could use through your Azure.'],
+    ['Harden identities', ['assess-identity-risk', 'phishing-resistant-authentication', 'threat-informed-posture-hardening'], '🪪',
+     'Risky identities and phishing-prone admin sign-ins found, with Conditional Access fixes proposed for your approval.'],
+    ['Test our websites', ['red-web-pentest', 'find-fix-web-app-security-risks'], '🌐',
+     'Scheduled penetration tests of your verified websites inside agreed test windows, with WAF fixes proposed for approval.'],
   ];
   const STATUS = { ready: ['Ready', 'ok'], needs_input: ['Needs your input', 'warn'], needs_setup: ['Needs setup in Perception', 'warn'], off: ['Off', 'off'] };
   const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
@@ -27,6 +32,7 @@
   const itemLabel = it => it.name || it.label || it.domain || it.url || (it.subscription_id ? it.subscription_id.slice(0, 8) : '?');
 
   function mount(el, opts) {
+    let gopen = new Set();
     let plan = opts.plan, open = new Set(), dirty = false, preview = {}, busy = false, msg = '', results = {};
     const mode = opts.mode || 'page';
     const byU = () => Object.fromEntries(plan.playbooks.map(e => [e.unique, e]));
@@ -47,15 +53,15 @@
     async function loadPreview() { if (mode !== 'page') return; try { preview = await get('/api/schedule/preview'); render(); } catch (e) { } }
 
     function head() {
-      const c = plan.counts || {}, est = plan.estimate || {};
+      const c = plan.counts || {}, est = plan.estimate || {}, by = byU();
+      const goalsOn = GROUPS.filter(g => g[1].some(u => by[u] && by[u].enabled)).length, goalsAll = GROUPS.filter(g => g[1].some(u => by[u])).length;
+      const waiting = (c.needs_input || 0) + (c.needs_setup || 0);
       return `<div class="se-head">
-        <div class="se-kpi"><b>${c.ready || 0}</b><span>running</span></div>
-        <div class="se-kpi ${c.needs_input ? 'warn' : ''}"><b>${c.needs_input || 0}</b><span>need your input</span></div>
-        <div class="se-kpi ${c.needs_setup ? 'warn' : ''}"><b>${c.needs_setup || 0}</b><span>need setup in Perception</span></div>
-        <div class="se-kpi"><b>${c.off || 0}</b><span>off</span></div>
-        <div class="se-kpi"><b>~${est.sessions_per_week ?? 0}</b><span>sessions a week</span></div>
+        <div class="se-kpi"><b>${goalsOn} of ${goalsAll}</b><span>goals on</span></div>
+        ${waiting ? `<div class="se-kpi warn"><b>${waiting}</b><span>waiting for you</span></div>` : ''}
+        <div class="se-kpi"><b>~${Math.round(est.sessions_per_week ?? 0)}</b><span>agent runs a week</span></div>
         <div class="se-kpi ${est.budget_usd && est.cost_per_month_usd > est.budget_usd ? 'warn' : ''}"><b>~$${Number(est.cost_per_month_usd || 0).toLocaleString()}</b><span>a month${est.budget_usd ? ' of $' + Number(est.budget_usd).toLocaleString() : ''}${est.budget_usd && est.cost_per_month_usd > est.budget_usd ? ' · over budget: switch something off or run it less often' : ''}</span></div>
-        <label class="se-kpi se-cap"><span>Daily cap</span><input type="number" min="1" max="200" value="${plan.daily_cap || 6}" data-cap></label>
+        <label class="se-kpi se-cap"><span>Daily limit (runs)</span><input type="number" min="1" max="200" value="${plan.daily_cap || 6}" data-cap></label>
       </div><div class="se-assume">Costs are a planning estimate (${esc(est.assumption || '')}). Times are ${esc(plan.tz_name || '')}.</div>`;
     }
 
@@ -131,13 +137,30 @@
       </div>`;
     }
 
+    function goal(gi, title, es, icon, outcome) {
+      const on = es.filter(e => e.enabled), ready = on.filter(e => e.status === 'ready'), waiting = on.filter(e => e.status === 'needs_input' || e.status === 'needs_setup');
+      const state = !on.length ? ['Off', 'off'] : waiting.length ? ['Needs you', 'warn'] : ['On', 'ok'];
+      const whens = ready.map(e => `${esc(e.playbook)}: ${esc(e.mode === 'reactive' ? 'as incidents arrive' : e.when_text)}`);
+      const isOpen = gopen.has(gi);
+      return `<div class="se-goal ${on.length ? '' : 'is-off'}"><div class="se-top">
+        <button class="se-sw ${on.length ? 'on' : ''}" data-goal="${gi}" aria-pressed="${!!on.length}" aria-label="${esc(title)} on or off"></button>
+        <div class="se-gico">${icon}</div>
+        <div class="se-title"><b>${esc(title)}</b><span class="se-pill ${state[1]}">${state[0]}</span>
+          <div class="se-when" style="color:var(--ink)">${esc(outcome)}</div>
+          ${on.length ? `<div class="se-when">${ready.length ? whens.join(' · ') : 'Nothing running yet.'}</div>` : ''}
+          ${waiting.map(e => `<div class="se-need">${esc(e.playbook)}: ${esc(e.status_text)}</div>`).join('')}
+        </div>
+        <div class="se-acts"><button class="se-btn" data-gopen="${gi}">${isOpen ? 'Done' : 'Adjust'}</button></div></div>
+        ${isOpen ? `<div class="se-gbody">${es.map(card).join('')}</div>` : ''}</div>`;
+    }
+
     function render() {
       const by = byU(), used = new Set();
       let html = head();
-      for (const [title, us] of GROUPS) {
+      GROUPS.forEach(([title, us, icon, outcome], gi) => {
         const es = us.map(u => by[u]).filter(Boolean); es.forEach(e => used.add(e.unique));
-        if (es.length) html += `<h3 class="se-group">${title}</h3>${es.map(card).join('')}`;
-      }
+        if (es.length) html += goal(gi, title, es, icon, outcome);
+      });
       const rest = plan.playbooks.filter(e => !used.has(e.unique));
       if (rest.length) html += `<h3 class="se-group">Other playbooks</h3>${rest.map(card).join('')}`;
       if (mode === 'page') html += `<div class="se-save ${dirty || msg ? 'show' : ''}"><span>${esc(msg || 'You have unsaved changes.')}</span>${dirty ? `<button class="se-btn primary" data-save ${busy ? 'disabled' : ''}>${busy ? 'Saving…' : 'Save schedule'}</button>` : ''}</div>`;
@@ -149,6 +172,10 @@
       const d = t.dataset, by = byU();
       const pick = (k) => { const [u, x] = d[k].split(/:(.*)/s); return [by[u], x]; };
       if (d.toggle) { const e = by[d.toggle]; e.enabled = !e.enabled; return changed(e); }
+      if (d.gopen) { gopen.has(+d.gopen) ? gopen.delete(+d.gopen) : gopen.add(+d.gopen); return render(); }
+      if (d.goal) { const es = GROUPS[+d.goal][1].map(u => by[u]).filter(Boolean), anyOn = es.some(e => e.enabled);
+        if (anyOn) es.forEach(e => { e.enabled = false; }); else { const sug = es.filter(e => e.suggested !== false && e.unique !== 'triage-security-copilot'); (sug.length ? sug : es).forEach(e => { e.enabled = true; }); gopen.add(+d.goal); }
+        return changed({}); }
       if (d.open) { open.has(d.open) ? open.delete(d.open) : open.add(d.open); return render(); }
       if (d.day) { const [e, i] = pick('day'); const s = new Set(e.when.days); s.has(+i) ? s.delete(+i) : s.add(+i); e.when.days = [...s].sort(); return changed(e); }
       if (d.sev) { const [u, field, s] = d.sev.split(':'); const e = by[u]; e.rules = e.rules || {}; const v = new Set(e.rules[field] || []); v.has(s) ? v.delete(s) : v.add(s); e.rules[field] = SEV.filter(x => v.has(x)); return changed(e); }

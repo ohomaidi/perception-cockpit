@@ -222,6 +222,32 @@ def make_handler(store, collector, watchdog, actions=None):
                     from . import setup_api
                     return self._json({**setup_api.status(collector.mcp), "questionnaire": json.loads((config.ROOT / "cockpit" / "onboarding" / "questionnaire.json").read_text()),
                                        "defaults": __import__("cockpit.presets", fromlist=["defaults"]).defaults(), "last_fix": getattr(self.server, "last_fix", None)})
+                if p.startswith("/api/app/"):
+                    from . import app_api
+                    if p == "/api/app/today":
+                        return self._json(app_api.today(store, collector.mcp))
+                    if p == "/api/app/results":
+                        return self._json(app_api.results(store, qs.get("category"), qs.get("q")))
+                    if p.startswith("/api/app/results/"):
+                        b = app_api.brief(store, p.rsplit("/", 1)[1])
+                        if not b:
+                            return self._json({"error": "not found"}, 404)
+                        import hashlib
+                        st = {r["id"]: r["status"] for r in store.q("SELECT id, status FROM todo WHERE session_id=?", (b["id"],))}
+                        b = {**b, "actions": [{**a, "todo": (tid := hashlib.sha1((b["id"] + a["title"]).encode()).hexdigest()[:12]), "todo_status": st.get(tid, "open")} for a in b["actions"]]}
+                        return self._json(b)
+                    if p == "/api/app/todo":
+                        return self._json(app_api.todo(store, qs.get("status", "open")))
+                    if p == "/api/app/tasks":
+                        return self._json(app_api.tasks(collector.mcp))
+                    if p == "/api/app/articles":
+                        return self._json(app_api.pick_articles(qs.get("q")))
+                    if p == "/api/app/incidents":
+                        return self._json({"incidents": [dict(r) for r in store.q("SELECT id, title, severity, status, created_at, covered_by FROM incidents WHERE status IN ('active','inProgress') ORDER BY created_at DESC LIMIT 60")]})
+                if p in ("/app", "/today", "/results", "/todo", "/run", "/schedule"):
+                    return self.static("/app.html")
+                if p == "/live":
+                    return self.static("/show.html")
                 if p == "/api/schedule":
                     from . import schedule_api
                     return self._json(schedule_api.current(collector.mcp))
@@ -238,8 +264,6 @@ def make_handler(store, collector, watchdog, actions=None):
                     if k == "threats":
                         return self._json(schedule_api.pick_threats(qs.get("q", "")))
                     return self._json({"error": "unknown picker"}, 400)
-                if p == "/schedule":
-                    return self.static("/schedule.html")
                 if p == "/api/setup/subscriptions":
                     from . import setup_api
                     return self._json(setup_api.discover_subscriptions())
@@ -257,6 +281,8 @@ def make_handler(store, collector, watchdog, actions=None):
                     return self.static("/setup.html")
                 if p == "/" and not config.load_profile().get("onboarded"):
                     return self._redirect("/setup")
+                if p == "/":
+                    return self.static("/app.html")
                 if p == "/api/actions":
                     from .actions import automation
                     a = automation()
@@ -308,6 +334,20 @@ def make_handler(store, collector, watchdog, actions=None):
             body = json.loads(self.rfile.read(n) or b"{}") if n else {}
             if u.path == "/api/actions/run" and actions:
                 return self._json(manual_action(actions, store, body))
+            if u.path.startswith("/api/app/"):
+                from . import app_api
+                try:
+                    if u.path.startswith("/api/app/todo/"):
+                        return self._json(app_api.set_todo(store, u.path.rsplit("/", 1)[1], body.get("status"), body.get("note")))
+                    if u.path == "/api/app/mode":
+                        p_ = config.load_profile()
+                        p_.setdefault("automation", {})["dry_run"] = body.get("mode") != "live"
+                        config.save_profile(p_)
+                        return self._json({"mode": "dry_run" if p_["automation"]["dry_run"] else "live"})
+                    if u.path == "/api/app/run" and actions:
+                        return self._json(app_api.run(store, actions, collector.mcp, body))
+                except Exception as e:
+                    return self._json({"error": str(e)[:300]}, 400)
             if u.path.startswith("/api/schedule"):
                 from . import schedule_api
                 try:
@@ -374,6 +414,7 @@ def make_handler(store, collector, watchdog, actions=None):
             b = f.read_bytes()
             self.send_response(200)
             self.send_header("Content-Type", mimetypes.guess_type(str(f))[0] or "application/octet-stream")
+            self.send_header("Cache-Control", "no-cache")
             self.send_header("Content-Length", str(len(b)))
             self.end_headers()
             self.wfile.write(b)
@@ -382,6 +423,8 @@ def make_handler(store, collector, watchdog, actions=None):
 
 
 def serve(store, collector, watchdog, port=None, actions=None):
+    from . import app_api
+    app_api.init(store)
     srv = ThreadingHTTPServer((config.BIND, port or config.PORT), make_handler(store, collector, watchdog, actions))
     srv.daemon_threads = True
     return srv

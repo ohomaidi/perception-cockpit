@@ -13,16 +13,19 @@ Standard-library Python, no dependencies. Runs on a laptop or on Azure Container
 ```bash
 az login --tenant <tenant-id>          # an account that can run Perception
 cp .env.example .env                    # tenant ID, app client ID and secret (chmod 600)
-python3 run.py                          # http://127.0.0.1:8787, opens the setup wizard on first run
+python3 run.py                          # http://127.0.0.1:8787: the app; the setup wizard on first run (quick path ~5 minutes)
 python3 run.py --once                   # one poll, print agent states, exit
 ```
 
 ## How it works
 | Part | File | What it does |
 |---|---|---|
+| App | web/app.html, cockpit/app_api.py | Today (what needs you, what's running, what's next), Results, To do, Schedule, and Run an agent. The home page |
+| Briefings | cockpit/briefing.py | Turns Perception's markdown reports into a briefing: verdict, what to do (with owner), findings, risks, drafted detections with a Detection Wizard link, and the full reports formatted |
+| Live view | web/show.html at /live | The 3D show for wall screens and demos |
 | Setup wizard | web/setup.html, cockpit/setup_api.py | Connection checks, admin consent, Perception sign-in, agent-permission fix, the questionnaire, plan review, apply |
 | Questionnaire | cockpit/onboarding/questionnaire.json, [QUESTIONNAIRE.md](QUESTIONNAIRE.md) | About 60 questions; each records what it drives |
-| Schedule | web/schedule.html, web/core/schedule-editor.js, cockpit/schedule.py, cockpit/schedule_api.py | One card per Perception playbook: on or off, when it runs, what it runs on (rotated), status (ready, needs input, needs setup). Used in the wizard's review step and at /schedule afterwards. Inputs follow each playbook's Perception contract; guidance comes from the Perception docs |
+| Schedule | web/core/schedule-editor.js (in the app and the wizard), cockpit/schedule.py, cockpit/schedule_api.py | One card per Perception playbook: on or off, when it runs, what it runs on (rotated), status (ready, needs input, needs setup). Used in the wizard's review step and at /schedule afterwards. Inputs follow each playbook's Perception contract; guidance comes from the Perception docs |
 | Preset engine | cockpit/presets.py | Answers to plan: schedules sized to the people who review the output, kept inside the budget, built-in playbooks only, each with a reason |
 | Scheduler | cockpit/scheduler.py | Runs the plan; resolves inputs (subscription, identity, website, newest intelligence article, actor rotation) |
 | Watchdog | cockpit/watchdog.py | Graph incidents every 60 s; starts Investigate attack on uncovered incidents by severity, business hours, crown jewels and exclusions |
