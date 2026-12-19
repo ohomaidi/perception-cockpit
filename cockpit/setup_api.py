@@ -55,7 +55,10 @@ def status(mcp):
                 raise RuntimeError("Not connected yet: use 'Sign in to Perception' below.")
             raise
         out["playbooks"] = names
-        who = {"signed-in": "the admin sign-in from this wizard", "cli": "your Azure CLI sign-in", "app": "the app's own identity"}[auth.perception_identity()]
+        ident = auth.perception_identity()
+        if ident == "app":
+            raise RuntimeError("Not connected yet: the app's own identity can list playbooks but not see or run sessions. Use 'Sign in to Perception' below.")
+        who = {"signed-in": "the admin sign-in from this wizard", "cli": "your Azure CLI sign-in"}[ident]
         return f"{len(names)} playbooks available, using {who}"
     check("Perception connection", pb)
     def incidents():
