@@ -101,6 +101,8 @@ function renderConnect() { const c = S.checks || [], ag = S.agents, ok = n => (c
       todo: 'A Global Administrator approves the cockpit\'s permissions once.', action: S.consent_url ? `<a class="btn primary" href="${esc(S.consent_url)}&redirect_uri=${encodeURIComponent(location.origin + '/')}">Grant admin consent</a>` : '' },
     { t: 'Perception', done: ok('Perception connection'), doneText: who ? `Connected as ${who}. Scheduled runs start under this account.` : det('Perception connection'),
       todo: 'A Security Administrator who can run Perception signs in once. The cockpit keeps the sign-in renewed by itself.', action: '<a class="btn primary" href="/setup/login?for=perception">Sign in to Perception</a>' },
+    { t: 'Perception agents', done: ok('Perception agents'), doneText: 'Every Perception agent is set up, each with its own Entra identity.',
+      todo: det('Perception agents') + ' Signing in to Perception sets up the missing ones automatically.', action: '<a class="btn primary" href="/setup/login?for=perception">Set up missing agents</a>' },
     { t: 'Agent permissions', done: ok('Agent permissions'), doneText: 'Every agent has the Defender roles and device access it needs.',
       todo: (ag && ag.agents ? ag.agents.filter(r => r.status === 'needs_fix').map(r => r.agent + ': ' + r.problems.join(' ')).join(' · ') : '') || det('Agent permissions'), action: '<a class="btn primary" href="/setup/login">Sign in and fix</a>' },
     { t: 'Threat intelligence', done: ok('Threat intelligence'), doneText: 'Reachable: actor, tool and CVE runs can pick articles.', todo: det('Threat intelligence'), action: '' },

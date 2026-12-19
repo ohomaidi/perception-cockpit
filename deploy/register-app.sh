@@ -37,6 +37,7 @@ D_OFFLINE=$(scope $GRAPH offline_access)
 D_OPENID=$(scope $GRAPH openid)
 D_PROFILE=$(scope $GRAPH profile)
 P_OPERATE=$(scope $SECCOPILOT Perception.Operate.All || true)
+P_AGENTS=$(scope $SECCOPILOT Medeina.Access || true)
 if [[ -z "$P_OPERATE" ]]; then
   echo "Perception (Security Copilot API) is not in this tenant yet. Set up Perception first, then re-run." >&2
   exit 1
@@ -49,7 +50,7 @@ cat > "$MANIFEST" <<JSON
    {"id": "$G_INC", "type": "Role"}, {"id": "$G_RBAC", "type": "Role"}, {"id": "$G_USERS", "type": "Role"}, {"id": "$G_GROUPS", "type": "Role"}, {"id": "$G_TI", "type": "Role"},
    {"id": "$D_RBACW", "type": "Scope"}, {"id": "$D_GROUP", "type": "Scope"}, {"id": "$D_USER", "type": "Scope"},
    {"id": "$D_OFFLINE", "type": "Scope"}, {"id": "$D_OPENID", "type": "Scope"}, {"id": "$D_PROFILE", "type": "Scope"}]},
- {"resourceAppId": "$SECCOPILOT", "resourceAccess": [{"id": "$P_OPERATE", "type": "Scope"}]}
+ {"resourceAppId": "$SECCOPILOT", "resourceAccess": [{"id": "$P_OPERATE", "type": "Scope"}, {"id": "$P_AGENTS", "type": "Scope"}]}
 ]
 JSON
 

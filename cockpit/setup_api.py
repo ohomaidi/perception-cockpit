@@ -18,7 +18,7 @@ from . import config, onboard, presets
 
 PENDING = {}  # state -> {verifier, redirect, purpose, t}
 FIX_SCOPES = ["https://graph.microsoft.com/RoleManagement.ReadWrite.Defender", "https://graph.microsoft.com/GroupMember.ReadWrite.All"]
-SCOPES = {"fix": FIX_SCOPES, "perception": [config.PERCEPTION_SCOPE, "offline_access"]}
+SCOPES = {"fix": FIX_SCOPES, "perception": [config.PERCEPTION_SCOPE, "https://api.securitycopilot.microsoft.com/Medeina.Access", "offline_access"]}
 
 
 def _b64(b):
@@ -83,6 +83,15 @@ def status(mcp):
         from . import ti_lookup
         return ti_lookup.check() + ": actor, tool and CVE runs use it"
     check("Threat intelligence (actor and CVE runs)", ti)
+    def agents_ready():
+        from . import agents_setup, auth
+        st = agents_setup.status(auth.copilot_token())
+        out["perception_agents"] = st
+        missing = [a["name"] for a in st if not a["set_up"]]
+        if missing:
+            raise RuntimeError(f"{len(st) - len(missing)} of {len(st)} set up. Missing: {', '.join(missing)}.")
+        return f"all {len(st)} set up"
+    check("Perception agents", agents_ready)
     try:
         from . import secret_store
         out["perception_user"] = (secret_store.get() or {}).get("user")
@@ -209,7 +218,21 @@ def callback(query):
         user = claims.get("upn") or claims.get("unique_name") or ""
         secret_store.put({"refresh_token": d["refresh_token"], "confidential": confidential, "user": user, "created": int(time.time())})
         auth.perception_token.get(force=True)
-        return {"ok": True, "fixed": [f"Perception connected as {user}. The cockpit renews this sign-in by itself."]}
+        msgs = [f"Perception connected as {user}."]
+        try:                                  # onboarding sets up every Perception agent the tenant doesn't have yet
+            from . import agents_setup
+            made = agents_setup.setup_missing(auth.copilot_token())
+            ok = [m["name"] for m in made if m["ok"]]
+            bad = [f"{m['name']} ({m['detail']})" for m in made if not m["ok"]]
+            if ok:
+                msgs.append("Set up: " + ", ".join(ok) + ".")
+            if bad:
+                msgs.append("Could not set up: " + "; ".join(bad))
+            if not made:
+                msgs.append("All Perception agents were already set up.")
+        except Exception as e:
+            msgs.append("Agent setup skipped: " + str(e)[:160])
+        return {"ok": True, "fixed": msgs}
     rep = onboard.check()
     done = [f"{d['agent']}: added {', '.join(d['added'])}" for d in onboard.fix(rep, tok)]
     try:

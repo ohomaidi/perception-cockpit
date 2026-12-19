@@ -46,6 +46,34 @@ def _refresh_perception(saved):
     return d["access_token"], time.time() + int(d.get("expires_in", 3600))
 
 
+COPILOT_SCOPE = "https://api.securitycopilot.microsoft.com/Medeina.Access"
+
+
+def copilot_token():
+    """Delegated token for the Security Copilot agents API (setting up Perception agents)."""
+    from . import secret_store
+    saved = None
+    try:
+        saved = secret_store.get()
+    except Exception:
+        pass
+    if saved:
+        body = {"client_id": config.CLIENT_ID, "grant_type": "refresh_token", "refresh_token": saved["refresh_token"],
+                "scope": COPILOT_SCOPE + " offline_access"}
+        if saved.get("confidential"):
+            body["client_secret"] = config.CLIENT_SECRET
+        d = json.load(urllib.request.urlopen(f"https://login.microsoftonline.com/{config.TENANT_ID}/oauth2/v2.0/token",
+                                             urllib.parse.urlencode(body).encode(), timeout=30))
+        if d.get("refresh_token"):
+            secret_store.put({**saved, "refresh_token": d["refresh_token"], "renewed": int(time.time())})
+        return d["access_token"]
+    if config.AUTH_MODE == "cli":
+        return subprocess.check_output(["az", "account", "get-access-token", "--resource", "https://api.securitycopilot.microsoft.com",
+                                        "--tenant", config.TENANT_ID, "--query", "accessToken", "-o", "tsv"], text=True,
+                                       stderr=subprocess.DEVNULL).strip()
+    raise RuntimeError("Sign in to Perception first: setting up agents needs an administrator's sign-in.")
+
+
 def perception_identity():
     """Which identity the cockpit uses for Perception: 'signed-in' (wizard sign-in), 'cli' or 'app'."""
     from . import secret_store
