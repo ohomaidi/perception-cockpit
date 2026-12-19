@@ -48,26 +48,44 @@ def _rsa_ok(n, e, signed, sig):
     return em == expected
 
 
+import logging
+log = logging.getLogger("cf_access")
+_LAST = {"t": 0}
+
+
+def _why(reason):
+    if time.time() - _LAST["t"] > 30:          # at most one line every 30 s
+        _LAST["t"] = time.time()
+        log.warning("Access token rejected: %s", reason)
+    return None
+
+
 def verify(token):
-    """The signed-in email, or None when the token is missing or invalid."""
-    if not token or token.count(".") != 2:
-        return None
+    """The signed-in email, or None when the token is missing or invalid (the reason is logged, never the token)."""
+    if not token:
+        return _why("no Cf-Access-Jwt-Assertion header or CF_Authorization cookie")
+    if token.count(".") != 2:
+        return _why("malformed token")
     try:
         h64, p64, s64 = token.split(".")
         head, claims = json.loads(_b64(h64)), json.loads(_b64(p64))
         if head.get("alg") != "RS256":
-            return None
+            return _why(f"alg {head.get('alg')}")
         keys = _keys()
         if head.get("kid") not in keys:
             keys = _keys(force=True)
+        if head.get("kid") not in keys:
+            return _why(f"unknown key id {str(head.get('kid'))[:12]}")
         n, e = keys[head["kid"]]
         if not _rsa_ok(n, e, f"{h64}.{p64}".encode(), _b64(s64)):
-            return None
+            return _why("bad signature")
         aud = claims.get("aud")
         if AUD not in (aud if isinstance(aud, list) else [aud]):
-            return None
-        if claims.get("iss") != f"https://{TEAM}.cloudflareaccess.com" or claims.get("exp", 0) < time.time():
-            return None
+            return _why(f"audience mismatch (token {str(aud)[:20]}…, expected {AUD[:12]}…)")
+        if claims.get("iss") != f"https://{TEAM}.cloudflareaccess.com":
+            return _why(f"issuer {claims.get('iss')}")
+        if claims.get("exp", 0) < time.time():
+            return _why("expired")
         return claims.get("email") or claims.get("sub") or "signed-in"
-    except Exception:
-        return None
+    except Exception as ex:
+        return _why(f"{type(ex).__name__}: {str(ex)[:160]}")

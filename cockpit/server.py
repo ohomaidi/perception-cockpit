@@ -212,7 +212,12 @@ def make_handler(store, collector, watchdog, actions=None):
 
         def _cf_user(self):
             from . import cf_access
-            return cf_access.verify(self.headers.get("Cf-Access-Jwt-Assertion"))
+            tok = self.headers.get("Cf-Access-Jwt-Assertion")
+            if not tok:
+                import http.cookies
+                c = http.cookies.SimpleCookie(self.headers.get("Cookie") or "")
+                tok = c["CF_Authorization"].value if "CF_Authorization" in c else None
+            return cf_access.verify(tok)
 
         def do_GET(self):
             u = urllib.parse.urlparse(self.path)
