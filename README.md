@@ -7,7 +7,15 @@ A live, animated command view over Microsoft Perception, the multi-agent SOC in 
 
 Standard-library Python, no dependencies. Runs on a laptop or on Azure Container Apps.
 
-**Deploy to a customer tenant:** see [deploy/README.md](deploy/README.md) (Deploy to Azure button).
+## Deploy to your tenant
+
+Open **Azure Cloud Shell** (Bash) at [shell.azure.com](https://shell.azure.com), signed in to your own tenant as an admin, and run:
+
+```bash
+bash <(curl -fsSL https://raw.githubusercontent.com/ohomaidi/perception-cockpit/main/deploy/install.sh)
+```
+
+One command does everything: the app registration in your tenant, permissions and admin consent, the Azure resources, and sign-in. It ends by printing your cockpit's address. Details and options: [deploy/README.md](deploy/README.md).
 
 ## Run locally
 ```bash

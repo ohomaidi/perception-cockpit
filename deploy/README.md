@@ -1,8 +1,6 @@
 # Deploy Perception Cockpit to Azure
 
-[![Deploy to Azure](https://aka.ms/deploytoazurebutton)](https://portal.azure.com/#create/Microsoft.Template/uri/https%3A%2F%2Fraw.githubusercontent.com%2Fohomaidi%2Fperception-cockpit%2Fmain%2Fdeploy%2Fazuredeploy.json)
-
-One cockpit per customer tenant, deployed into the customer's own subscription. **Use the one-command installer below**; the button is the manual alternative.
+One cockpit per customer tenant, deployed into the customer's own subscription. **Use the one-command installer below.** The Deploy to Azure button is a manual alternative that needs an extra step first.
 
 ## What gets deployed
 
@@ -21,7 +19,7 @@ For a guided first run with checks at every step, see [TEST_RUNBOOK.md](TEST_RUN
 
 ## Deploy (one command)
 
-In the customer tenant, open **Azure Cloud Shell** (Bash) as an admin who can create app registrations and has Owner or Contributor on the subscription, and run:
+In the customer tenant, open **Azure Cloud Shell** (Bash) at [shell.azure.com](https://shell.azure.com) as an admin who can create app registrations and has Owner or Contributor on the subscription, and run:
 
 ```bash
 bash <(curl -fsSL https://raw.githubusercontent.com/ohomaidi/perception-cockpit/main/deploy/install.sh)
@@ -47,7 +45,9 @@ Perception must already be set up in the tenant; the installer stops with a clea
 
 ## Deploy to Azure button (manual alternative)
 
-The button above opens the same template as a portal form. The form cannot create the app registration, so first run, in Cloud Shell in the same tenant:
+[![Deploy to Azure](https://aka.ms/deploytoazurebutton)](https://portal.azure.com/#create/Microsoft.Template/uri/https%3A%2F%2Fraw.githubusercontent.com%2Fohomaidi%2Fperception-cockpit%2Fmain%2Fdeploy%2Fazuredeploy.json)
+
+The button opens the same template as a portal form. The form cannot create the app registration, so first run, in Cloud Shell in the same tenant:
 
 ```bash
 bash <(curl -fsSL https://raw.githubusercontent.com/ohomaidi/perception-cockpit/main/deploy/register-app.sh)
