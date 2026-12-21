@@ -7,12 +7,14 @@ Sources, best first:
 - Endpoints, identities and workloads named in incident alert evidence.
 Reports also mark user names (UPNs) and IP addresses by pattern in the browser."""
 import json
+import re
 import time
 import urllib.request
 
 from . import auth, config
 
 _CACHE = {"t": 0, "v": None}
+GUID = re.compile(r"^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$", re.I)  # raw object IDs read as noise in a report
 # names too generic to highlight wherever they appear in a report
 GENERIC = {"system", "local service", "network service", "localsystem", "root", "admin", "administrator", "guest", "user", "users",
            "127.0.0.1", "0.0.0.0", "localhost", "unknown", "none", "null", "n/a", "sample", "default"}
@@ -59,6 +61,7 @@ def catalog(store, ttl=900):
         items.setdefault(n, {"t": "workload"})["crown"] = True
     if named:
         source.append("crown jewels named in setup")
-    v = {"assets": [{"n": n, **d} for n, d in items.items() if len(n) >= 4 and n.lower() not in GENERIC], "sources": source, "critical_ratings": crit is not None}
+    keep = lambda n: len(n) >= 4 and n.lower() not in GENERIC and not GUID.match(n) and not n.lower().startswith(("microsoft ", "azure ", "office 365"))
+    v = {"assets": [{"n": n, **d} for n, d in items.items() if keep(n)], "sources": source, "critical_ratings": crit is not None}
     _CACHE.update(t=time.time(), v=v)
     return v
