@@ -125,8 +125,8 @@ function brief() { if (!M.state) return; const incs = U.activeIncidents(), unc =
 /* ---------- themes ---------- */
 let themeReady = null;
 function registerTheme(t) { M.theme = t; if (themeReady) themeReady(t); }
-function loadTheme(id) { return new Promise((res, rej) => { themeReady = res; const link = document.createElement('link'); link.rel = 'stylesheet'; link.href = `themes/${id}/theme.css`; document.head.appendChild(link);
-  const s = document.createElement('script'); s.src = `themes/${id}/theme.js`; s.onerror = () => rej(new Error('theme ' + id + ' not found')); document.head.appendChild(s); }); }
+function loadTheme(id) { return new Promise((res, rej) => { themeReady = res; const link = document.createElement('link'); link.rel = 'stylesheet'; link.href = `themes/${id}/theme.css?v=${window.COCKPIT_V || ''}`; document.head.appendChild(link);
+  const s = document.createElement('script'); s.src = `themes/${id}/theme.js?v=${window.COCKPIT_V || ''}`; s.onerror = () => rej(new Error('theme ' + id + ' not found')); document.head.appendChild(s); }); }
 async function themeList() { try { return await api('themes/themes.json'); } catch (e) { return [{ id: 'holo', name: 'Hologram' }]; } }
 function switchTheme(id) { const u = new URL(location.href); u.searchParams.set('theme', id); location.href = u.toString(); }
 

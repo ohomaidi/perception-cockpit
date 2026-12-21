@@ -11,12 +11,16 @@ GET /                           web/ (cockpit UI)
 """
 import json
 import mimetypes
+import os
+import re
 import time
 import urllib.parse
 from datetime import datetime, timezone
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 from . import config
+
+ASSET_VERSION = os.environ.get("COCKPIT_VERSION") or str(int(time.time()))  # stamps script URLs per build
 
 WEB = config.ROOT / "web"
 
@@ -52,6 +56,11 @@ def agent_states(store):
     runs = store.q("SELECT * FROM runs ORDER BY started_at DESC")
     ps = plan_slots()
     sessions = {s["id"]: s for s in store.q("SELECT id,title,playbook,health,status FROM sessions")}
+    try:
+        open_by_session = {r["session_id"]: r["n"] for r in store.q("SELECT session_id, COUNT(*) n FROM todo WHERE status='open' GROUP BY session_id")}
+    except Exception:  # todo table not created yet
+        open_by_session = {}
+    week_ago = time.strftime("%Y-%m-%dT%H:%M:%S", time.gmtime(time.time() - 7 * 86400))
     out = []
     for a in config.ROSTER["agents"]:
         mine = [r for r in runs if r["agent"] == a["key"]]
@@ -74,6 +83,16 @@ def agent_states(store):
                       last=json.loads(evs[0]["body"]) if evs else None)
             if live and evs and evs[0]["kind"] == "blocked":
                 st["state"] = "blocked"
+        # facts the 3D themes draw: each recent run and how it ended, and the steps its reports left open
+        hist = []
+        for r in mine[:12]:
+            ses = sessions.get(r["session_id"], {})
+            h = ("running" if r["status"] not in ("succeeded", "failed") else "failed" if r["status"] == "failed"
+                 else ses.get("health") or "clean")
+            hist.append({"h": "failed" if h == "failed_inside" else h, "t": r["started_at"], "session": r["session_id"]})
+        st["history"] = hist
+        st["runs_7d"] = sum(1 for r in mine if (r["started_at"] or "") >= week_ago)
+        st["open_steps"] = sum(open_by_session.get(sid, 0) for sid in {r["session_id"] for r in mine})
         out.append(st)
     return out
 
@@ -470,9 +489,13 @@ def make_handler(store, collector, watchdog, actions=None):
             if not str(f).startswith(str(WEB.resolve())) or not f.is_file():
                 return self._json({"error": "not found"}, 404)
             b = f.read_bytes()
+            if f.suffix == ".html":  # stamp local scripts and styles with the build, so a deploy is never hidden by a cached copy
+                v = ASSET_VERSION.encode()
+                b = re.sub(rb'((?:src|href)="(?!https?:|//|#|data:)[^"?]+\.(?:js|css))"', rb'\1?v=' + v + rb'"', b)
+                b = b.replace(b"<head>", b'<head><script>window.COCKPIT_V="' + v + b'"</script>', 1)
             self.send_response(200)
             self.send_header("Content-Type", mimetypes.guess_type(str(f))[0] or "application/octet-stream")
-            self.send_header("Cache-Control", "no-cache")
+            self.send_header("Cache-Control", "no-store" if f.suffix in (".html", ".js", ".css", ".json") else "no-cache")
             self.send_header("Content-Length", str(len(b)))
             self.end_headers()
             self.wfile.write(b)
