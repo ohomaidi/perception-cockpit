@@ -133,15 +133,18 @@ function registerTheme(t) { M.theme = t; if (themeReady) themeReady(t); }
 function loadTheme(id) { return new Promise((res, rej) => { themeReady = res; const link = document.createElement('link'); link.rel = 'stylesheet'; link.href = `themes/${id}/theme.css?v=${window.COCKPIT_V || ''}`; document.head.appendChild(link);
   const s = document.createElement('script'); s.src = `themes/${id}/theme.js?v=${window.COCKPIT_V || ''}`; s.onerror = () => rej(new Error('theme ' + id + ' not found')); document.head.appendChild(s); }); }
 async function themeList() { try { return await api('themes/themes.json'); } catch (e) { return [{ id: 'holo', name: 'Hologram' }]; } }
-function switchTheme(id) { const u = new URL(location.href); u.searchParams.set('theme', id); location.href = u.toString(); }
+const THEME_KEY = 'cockpit.theme';  // the theme a person picked, remembered in their browser
+const savedTheme = () => { try { return localStorage.getItem(THEME_KEY); } catch (e) { return null; } };
+const saveTheme = id => { try { localStorage.setItem(THEME_KEY, id); } catch (e) { } };
+function switchTheme(id) { saveTheme(id); const u = new URL(location.href); u.searchParams.delete('theme'); location.href = u.toString(); }
 
 /* ---------- boot + loop ---------- */
 let health = {};
 async function boot() {
   let st; try { [st, health] = await Promise.all([refreshState(), api('/api/health')]); } catch (e) { emit('boot_error', { error: String(e) }); return; }
-  const want = new URL(location.href).searchParams.get('theme') || M.profile.theme_id || 'holo';
+  const want = new URL(location.href).searchParams.get('theme') || savedTheme() || M.profile.theme_id || 'holo';
   try { await loadTheme(want); M.themeId = want; } catch (e) { console.warn(e.message, '- falling back to holo'); if (want !== 'holo') { await loadTheme('holo'); M.themeId = 'holo'; } }
-  document.body.dataset.theme = M.themeId;
+  document.body.dataset.theme = M.themeId; saveTheme(M.themeId);
   M.theme.init({ Cockpit: API, M, U, on, stage: $('#stage'), labels: $('#labels') }); M.themeLive = true;
   emit('state', st); emit('ready', { health, themes: await themeList() });
 }
