@@ -7,3 +7,4 @@ body[data-theme="radar"] .pt,body[data-theme="radar"] #brand .t{letter-spacing:.
 body[data-theme="radar"] #cap .t{font-size:clamp(18px,1.7vw,26px);text-shadow:0 0 12px rgba(57,255,156,.5)}
 body[data-theme="radar"] #mode.replay{background:rgba(2,18,10,.85)}
 body[data-theme="radar"] .kpi b{font-family:var(--mono)}
+#radarTip{position:fixed;padding:9px 11px;background:rgba(2,16,9,.95);border:1px solid rgba(57,255,156,.35);font:12px/1.45 var(--font);color:#C8FFE0;pointer-events:none;display:none;z-index:6;max-width:280px}#radarTip i{color:#6FD6A0}

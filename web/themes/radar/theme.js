@@ -1,89 +1,135 @@
-/* Radar theme: 2D phosphor scope on a canvas. Same engine events as every theme; nothing shared with holo. */
+/* Radar theme: 2D phosphor scope on a canvas, where every mark is a fact.
+   - Each agent is a blip. The dots around it are its last 10 runs (newest at the top, clockwise): green completed,
+     amber results to review, red didn't complete, blue running. Its text adds runs this week, open steps and next run.
+   - The centre is the main agent; its colour is the overall status (green fine, amber an incident has no agent, red a person is needed).
+   - Incidents are contacts on the outer band as a 7-day clock: newest on the right, a week old on the left. Size is severity,
+     colour is where the agents are on it, and a dashed line ties it to the Investigation blip while an agent works it.
+   - The bezel is the 24-hour schedule: dots are scheduled runs, purple marks are handovers, the white hand is now.
+   Drag to pan, scroll or pinch to zoom, double-click to reset. Hover explains any mark; click opens it. The Live view is silent. */
 (function () {
 'use strict';
-let C, M, U, on, stage, cv, g, W = 0, H = 0, cx = 0, cy = 0, RR = 100, T = 0, sweep = 0, hoverK = null;
-const GREEN = '#39FF9C', TEAM = { blue: '#5CC8FF', red: '#FF6B7A', green: '#39FF9C', core: '#C8FFE0' }, AMBER = '#FFC46B';
-const BEAR = { triage: 200, investigation: 222, threat_intel: 244, detection: 266, recon: 318, pentest: 340, posture: 40, identity: 62, remediation: 84 }; // degrees, 0 = up, clockwise
-const A = {}, FX = [], typed = {};
-let ctxA = null, sOn = true;
-function snd(freq, dur = .12, amp = .04, type = 'sine') { if (!ctxA || !sOn || M.fastForward) return; const t = ctxA.currentTime, o = ctxA.createOscillator(), gn = ctxA.createGain(); o.type = type; o.frequency.setValueAtTime(freq, t); o.frequency.exponentialRampToValueAtTime(freq * .6, t + dur); gn.gain.setValueAtTime(amp, t); gn.gain.exponentialRampToValueAtTime(.0005, t + dur); o.connect(gn); gn.connect(ctxA.destination); o.start(t); o.stop(t + dur + .02); }
+let C, M, U, on, stage, cv, g, WD, W = 0, H = 0, cx = 0, cy = 0, RR = 100, T = 0, sweep = 0, hover = null, tip;
+const TEAM = { blue: '#5CC8FF', red: '#FF6B7A', green: '#39FF9C', core: '#C8FFE0' }, AMBER = '#FFC46B';
+const BEAR = { triage: 200, investigation: 222, threat_intel: 244, detection: 266, recon: 312, pentest: 346, posture: 40, identity: 62, remediation: 84 }; // degrees, 0 = up, clockwise
+const A = {}, FX = [], typed = {}, view = { s: 1, x: 0, y: 0 };
+let marks = [], lastView = '';  // hit targets in world coordinates, rebuilt every frame
 const pos = (bearing, r) => { const a = (bearing - 90) * Math.PI / 180; return { x: cx + Math.cos(a) * r, y: cy + Math.sin(a) * r }; };
-function resize() { const dpr = Math.min(devicePixelRatio, 2); W = innerWidth; H = innerHeight; cv.width = W * dpr; cv.height = H * dpr; g.setTransform(dpr, 0, 0, dpr, 0, 0);
+const font = (w, px) => `${w} ${px}px ` + getComputedStyle(document.body).getPropertyValue('--font');
+function resize() { const dpr = Math.min(devicePixelRatio, 2); W = innerWidth; H = innerHeight; cv.width = W * dpr; cv.height = H * dpr;
   const L = M.layout || { right: 0, top: 76 }; const left = 40, right = L.right + 40, top = L.top || 0; cx = left + (W - left - right) / 2; cy = top + (H - top) / 2; RR = Math.min((W - left - right) / 2 - 70, (H - top) / 2 - 90); }
 function typeTo(k, text) { typed[k] = { text, n: M.fastForward ? text.length : 0 }; }
 function fx(kind, o) { if (M.fastForward) return; FX.push({ kind, t: 0, ...o }); if (FX.length > 120) FX.shift(); }
+const toWorld = (x, y) => ({ x: (x - cx) / view.s + cx - view.x, y: (y - cy) / view.s + cy - view.y });
+const ageTxt = h => h < 1 ? Math.max(1, Math.round(h * 60)) + 'm' : h < 48 ? Math.round(h) + 'h' : Math.round(h / 24) + 'd';
 
-function draw(dt) { T += dt; sweep = (sweep + dt * 70) % 360;
-  g.fillStyle = 'rgba(1,8,5,.32)'; g.fillRect(0, 0, W, H); // phosphor persistence
-  g.save(); g.lineWidth = 1;
+function draw(dt) { T += dt; sweep = (sweep + dt * (U.reduced ? 0 : 70)) % 360; const dpr = Math.min(devicePixelRatio, 2); marks = [];
+  g.setTransform(dpr, 0, 0, dpr, 0, 0); const vk = view.s + ',' + view.x + ',' + view.y; g.fillStyle = vk === lastView ? 'rgba(1,8,5,.32)' : 'rgb(1,8,5)'; g.fillRect(0, 0, W, H); lastView = vk; // phosphor persistence, cleared when the view moves
+  g.save(); g.translate(cx, cy); g.scale(view.s, view.s); g.translate(-cx + view.x, -cy + view.y); g.lineWidth = 1 / view.s;
   for (let i = 1; i <= 4; i++) { g.strokeStyle = `rgba(57,255,156,${i === 4 ? .45 : .16})`; g.beginPath(); g.arc(cx, cy, RR * i / 4, 0, Math.PI * 2); g.stroke(); }
   g.strokeStyle = 'rgba(57,255,156,.12)'; g.beginPath(); g.moveTo(cx - RR, cy); g.lineTo(cx + RR, cy); g.moveTo(cx, cy - RR); g.lineTo(cx, cy + RR); g.stroke();
   // 24h bezel: bearing = hour * 15
-  g.font = '11px ' + getComputedStyle(document.body).getPropertyValue('--font'); g.textAlign = 'center'; g.textBaseline = 'middle';
+  g.font = font(400, 11); g.textAlign = 'center'; g.textBaseline = 'middle';
   for (let h = 0; h < 24; h++) { const a = pos(h * 15, RR), b = pos(h * 15, RR + (h % 3 ? 6 : 12)); g.strokeStyle = 'rgba(57,255,156,.5)'; g.beginPath(); g.moveTo(a.x, a.y); g.lineTo(b.x, b.y); g.stroke();
     if (h % 3 === 0) { const l = pos(h * 15, RR + 26); g.fillStyle = 'rgba(111,214,160,.8)'; g.fillText(String(h).padStart(2, '0'), l.x, l.y); } }
-  (M.profile.handovers || []).forEach(h => { const a = pos(h * 15, RR - 4), b = pos(h * 15, RR + 18); g.strokeStyle = '#B794FF'; g.lineWidth = 3; g.beginPath(); g.moveTo(a.x, a.y); g.lineTo(b.x, b.y); g.stroke(); g.lineWidth = 1;
+  (M.profile.handovers || []).forEach(h => { const a = pos(h * 15, RR - 4), b = pos(h * 15, RR + 18); g.strokeStyle = '#B794FF'; g.lineWidth = 3 / view.s; g.beginPath(); g.moveTo(a.x, a.y); g.lineTo(b.x, b.y); g.stroke(); g.lineWidth = 1 / view.s;
     const l = pos(h * 15, RR + 46); g.fillStyle = '#C9BAFF'; g.fillText('HANDOVER ' + String(h).padStart(2, '0'), l.x, l.y); });
   const hNow = U.localHours(), dow = U.localDate(Date.now()).getUTCDay();
-  M.order.forEach(k => (M.agents[k].slots || []).forEach(s => { const today = !s.days || s.days.includes(dow); const p = pos(s.h * 15, RR - 12); g.fillStyle = TEAM[M.agents[k].team]; g.globalAlpha = today ? (s.h > hNow ? 1 : .35) : .15; g.beginPath(); g.arc(p.x, p.y, 3.5, 0, Math.PI * 2); g.fill(); g.globalAlpha = 1; }));
-  { const a = pos(hNow * 15, RR - 20), b = pos(hNow * 15, RR + 14); g.strokeStyle = '#fff'; g.lineWidth = 2; g.beginPath(); g.moveTo(a.x, a.y); g.lineTo(b.x, b.y); g.stroke(); g.lineWidth = 1; }
+  M.order.forEach(k => (M.agents[k].slots || []).forEach(s => { const today = !s.days || s.days.includes(dow); const p = pos(s.h * 15, RR - 12); g.fillStyle = TEAM[M.agents[k].team]; g.globalAlpha = today ? (s.h > hNow ? 1 : .35) : .15; g.beginPath(); g.arc(p.x, p.y, 3.5, 0, Math.PI * 2); g.fill(); g.globalAlpha = 1;
+    marks.push({ x: p.x, y: p.y, r: 7, kind: 'slot', k, s }); }));
+  { const a = pos(hNow * 15, RR - 20), b = pos(hNow * 15, RR + 14); g.strokeStyle = '#fff'; g.lineWidth = 2 / view.s; g.beginPath(); g.moveTo(a.x, a.y); g.lineTo(b.x, b.y); g.stroke(); g.lineWidth = 1 / view.s; }
   // sweep
   const sg = g.createConicGradient ? g.createConicGradient((sweep - 90 - 40) * Math.PI / 180, cx, cy) : null;
-  if (sg) { sg.addColorStop(0, 'rgba(57,255,156,0)'); sg.addColorStop(40 / 360, 'rgba(57,255,156,.22)'); sg.addColorStop(40.5 / 360, 'rgba(57,255,156,0)'); g.fillStyle = sg; g.beginPath(); g.moveTo(cx, cy); g.arc(cx, cy, RR, 0, Math.PI * 2); g.fill(); }
-  { const e = pos(sweep, RR); g.strokeStyle = 'rgba(57,255,156,.8)'; g.beginPath(); g.moveTo(cx, cy); g.lineTo(e.x, e.y); g.stroke(); }
-  // incidents: contacts on the outer band, upper arc
-  const incs = U.shownIncidents().slice(0, 14);
-  incs.forEach((inc, i) => { const b = -60 + i * (120 / Math.max(1, incs.length - 1)); const p = pos(b, RR * .9); const sev = (inc.severity || '').toLowerCase(); const col = sev === 'high' ? '#FF6B7A' : sev === 'medium' ? AMBER : '#9FB0A8';
-    const lit = Math.max(0, 1 - (((sweep - ((b + 360) % 360)) + 360) % 360) / 120); const unc = !(inc.covered_by || []).length;
-    g.globalAlpha = .35 + lit * .65; g.strokeStyle = col; g.lineWidth = 1.5; g.beginPath(); g.moveTo(p.x, p.y - 7); g.lineTo(p.x + 6, p.y + 5); g.lineTo(p.x - 6, p.y + 5); g.closePath(); g.stroke();
-    if (unc) { g.beginPath(); g.arc(p.x, p.y, 10 + Math.sin(T * 4 + i) * 2, 0, Math.PI * 2); g.stroke(); } g.fillStyle = col; g.fillText('#' + inc.id, p.x, p.y - 18); g.globalAlpha = 1; inc._p = p; });
-  // core
-  const pulse = 1 + Math.sin(T * 3) * .15; g.fillStyle = M.mission.step ? '#C8FFE0' : 'rgba(200,255,224,.7)'; g.beginPath(); g.arc(cx, cy, 6 * pulse, 0, Math.PI * 2); g.fill();
-  g.strokeStyle = 'rgba(200,255,224,.5)'; g.beginPath(); g.arc(cx, cy, 14, 0, Math.PI * 2); g.stroke();
-  g.fillStyle = 'rgba(200,255,224,.9)'; g.fillText('MAIN AGENT', cx, cy + 28); if (typed.orchestrator) { g.fillStyle = 'rgba(111,214,160,.9)'; g.fillText(typed.orchestrator.text.slice(0, typed.orchestrator.n), cx, cy + 44); }
-  // fx: handoff tracers, returns, pings
+  if (sg) { sg.addColorStop(0, 'rgba(57,255,156,0)'); sg.addColorStop(40 / 360, 'rgba(57,255,156,.18)'); sg.addColorStop(40.5 / 360, 'rgba(57,255,156,0)'); g.fillStyle = sg; g.beginPath(); g.moveTo(cx, cy); g.arc(cx, cy, RR, 0, Math.PI * 2); g.fill(); }
+  // incident clock: outer band, newest at +60°, a week old at -60°
+  { const a0 = pos(-62, RR * .9), a1 = pos(62, RR * .9); g.fillStyle = 'rgba(255,224,102,.75)'; g.font = font(600, 10.5); g.fillText('7 DAYS', a0.x - 4, a0.y - 16); g.fillText('NOW', a1.x + 4, a1.y - 16);
+    const t = pos(0, RR * .78); g.fillText('INCIDENTS · LAST 7 DAYS', t.x, t.y); }
+  const INV = A.investigation;
+  WD.layoutIncidents(U.shownIncidents().slice(0, 24)).forEach(sp => { const inc = sp.inc, sev = WD.sevRank(inc.severity), ag = WD.agentOf(inc), col = (WD.incident[ag.k] || WD.incident.none)[0];
+    const b = 60 - ((-20 - sp.deg) / 140) * 120, p = pos(b, RR * (.9 + sp.row * .06)), z = 4 + sev * 2;
+    if (ag.k === 'working' && INV) { g.strokeStyle = WD.outcome.running; g.setLineDash([4 / view.s, 5 / view.s]); g.lineDashOffset = -T * 20; g.globalAlpha = .7; g.beginPath(); g.moveTo(p.x, p.y); g.lineTo(INV.x, INV.y); g.stroke(); g.setLineDash([]); g.globalAlpha = 1; }
+    const lit = Math.max(0, 1 - (((sweep - ((b + 360) % 360)) + 360) % 360) / 120);
+    g.globalAlpha = .55 + lit * .45; g.strokeStyle = col; g.fillStyle = col; g.lineWidth = 1.5 / view.s; g.beginPath(); g.moveTo(p.x, p.y - z - 2); g.lineTo(p.x + z, p.y + z * .8); g.lineTo(p.x - z, p.y + z * .8); g.closePath(); ag.k === 'none' ? g.stroke() : g.fill();
+    if (ag.k === 'none') { g.beginPath(); g.arc(p.x, p.y, z + 6 + Math.sin(T * 4 + sp.u * 9) * 2, 0, Math.PI * 2); g.stroke(); } g.lineWidth = 1 / view.s;
+    g.font = font(600, 10.5); g.fillText('#' + inc.id + ' ' + ageTxt(sp.ageH), p.x, p.y - z - 12); g.globalAlpha = 1; marks.push({ x: p.x, y: p.y, r: z + 6, kind: 'inc', inc }); });
+  // core: colour is the overall status
+  const tone = WD.toneColor[WD.tone(M, U)], c = (M.state && M.state.counters) || {}, unc = U.uncovered().length;
+  const pulse = 1 + Math.sin(T * 3) * .15; g.fillStyle = tone; g.beginPath(); g.arc(cx, cy, 7 * pulse, 0, Math.PI * 2); g.fill(); g.strokeStyle = tone; g.beginPath(); g.arc(cx, cy, 15, 0, Math.PI * 2); g.stroke();
+  g.font = font(600, 12); g.fillStyle = 'rgba(200,255,224,.95)'; g.fillText('MAIN AGENT', cx, cy + 30); g.font = font(400, 11); g.fillStyle = 'rgba(111,214,160,.95)';
+  g.fillText([c.running ? c.running + ' running' : 'nothing running', c.needs_input ? c.needs_input + ' waiting for you' : '', unc ? unc + ' with no agent' : 'all incidents covered'].filter(Boolean).join(' · '), cx, cy + 45);
+  if (typed.orchestrator) { g.fillStyle = '#C8FFE0'; g.fillText(typed.orchestrator.text.slice(0, typed.orchestrator.n).slice(0, 70), cx, cy + 60); }
+  marks.push({ x: cx, y: cy, r: 16, kind: 'core' });
+  // fx: hand-off tracers, returns, pings
   for (let i = FX.length - 1; i >= 0; i--) { const f = FX[i]; f.t += dt; const P = A[f.agent]; if (!P) { FX.splice(i, 1); continue; }
     if (f.kind === 'tracer' || f.kind === 'return') { const u = Math.min(1, f.t / .9); const from = f.kind === 'tracer' ? { x: cx, y: cy } : P, to = f.kind === 'tracer' ? P : { x: cx, y: cy };
       const x = from.x + (to.x - from.x) * u, y = from.y + (to.y - from.y) * u; g.strokeStyle = f.col; g.setLineDash([4, 6]); g.globalAlpha = 1 - u * .5; g.beginPath(); g.moveTo(from.x, from.y); g.lineTo(x, y); g.stroke(); g.setLineDash([]);
-      g.fillStyle = '#fff'; g.beginPath(); g.arc(x, y, 3, 0, Math.PI * 2); g.fill(); g.globalAlpha = 1; if (u >= 1) { FX.splice(i, 1); if (f.kind === 'tracer') { fx('ping', { agent: f.agent, col: f.col, big: true }); snd(1250, .2, .05); } } }
+      g.fillStyle = '#fff'; g.beginPath(); g.arc(x, y, 3, 0, Math.PI * 2); g.fill(); g.globalAlpha = 1; if (u >= 1) { FX.splice(i, 1); if (f.kind === 'tracer') fx('ping', { agent: f.agent, col: f.col, big: true }); } }
     else if (f.kind === 'ping') { const u = f.t / (f.big ? 1.2 : .7); g.strokeStyle = f.col; g.globalAlpha = Math.max(0, 1 - u); g.beginPath(); g.arc(P.x, P.y, 8 + u * (f.big ? 46 : 22), 0, Math.PI * 2); g.stroke(); g.globalAlpha = 1; if (u >= 1) FX.splice(i, 1); } }
-  // agents
-  M.order.forEach(k => { const a = M.agents[k], P = A[k]; if (!P) return; const col = a.st === 'blocked' ? AMBER : TEAM[a.team]; const w = a.st === 'working', dim = M.focused && M.focused !== k;
+  // agents: blip, ring of last runs, facts
+  M.order.forEach(k => { const a = M.agents[k], P = A[k]; if (!P) return; const col = a.st === 'blocked' ? AMBER : TEAM[a.team]; const w = a.st === 'working', dim = M.focused && M.focused !== k, f = WD.facts(a);
     g.globalAlpha = dim ? .35 : 1; g.strokeStyle = col; g.fillStyle = col;
     if (a.st === 'blocked') { if (Math.floor(T * 4) % 2) g.fillRect(P.x - 7, P.y - 7, 14, 14); g.strokeRect(P.x - 10, P.y - 10, 20, 20); }
     else { g.beginPath(); g.arc(P.x, P.y, w ? 7 + Math.sin(T * 8) * 1.5 : 5, 0, Math.PI * 2); w || a.st === 'done' ? g.fill() : g.stroke(); }
-    if (w) { g.beginPath(); g.arc(P.x, P.y, 16, T * 4, T * 4 + 4); g.stroke(); }
-    if (M.focused === k || hoverK === k) { g.lineWidth = 2; const s = 24; [[-1, -1], [1, -1], [1, 1], [-1, 1]].forEach(([sx, sy]) => { g.beginPath(); g.moveTo(P.x + sx * s, P.y + sy * (s - 8)); g.lineTo(P.x + sx * s, P.y + sy * s); g.lineTo(P.x + sx * (s - 8), P.y + sy * s); g.stroke(); }); g.lineWidth = 1; }
-    const right = P.x >= cx; g.textAlign = right ? 'left' : 'right'; const tx = P.x + (right ? 22 : -22);
-    g.font = '600 13px ' + getComputedStyle(document.body).getPropertyValue('--font'); g.fillStyle = col; g.fillText(a.short.toUpperCase(), tx, P.y - 6);
-    g.font = '11px ' + getComputedStyle(document.body).getPropertyValue('--font'); g.fillStyle = 'rgba(111,214,160,.85)';
-    g.fillText(a.st === 'idle' ? (a.schedule || '').slice(0, 30) : a.st.toUpperCase() + (a.tools ? ' · ' + a.tools + ' CALLS' : '') + (a.st === 'done' ? ' · REPORT IN' : ''), tx, P.y + 9);
-    const ty = typed[k]; if (ty && (w || a.st === 'blocked')) { g.fillStyle = '#C8FFE0'; g.fillText(ty.text.slice(0, ty.n).slice(0, 46), tx, P.y + 24); }
-    g.textAlign = 'center'; g.globalAlpha = 1; });
+    if (w) { g.beginPath(); g.arc(P.x, P.y, 26, T * 4, T * 4 + 1.2); g.stroke(); }
+    f.hist.forEach((r, i) => { const t = -Math.PI / 2 + i * (Math.PI * 2 / 10), x = P.x + Math.cos(t) * 17, y = P.y + Math.sin(t) * 17; g.fillStyle = WD.outcome[r.h] || WD.outcome.clean;
+      g.globalAlpha = (dim ? .35 : 1) * (r.h === 'running' ? .6 + Math.abs(Math.sin(T * 3)) * .4 : 1); g.beginPath(); g.arc(x, y, 2.8, 0, Math.PI * 2); g.fill(); marks.push({ x, y, r: 5, kind: 'run', k, run: r, idx: i + 1 }); });
+    g.globalAlpha = dim ? .35 : 1;
+    if (M.focused === k || (hover && hover.k === k && hover.kind === 'agent')) { g.strokeStyle = col; g.lineWidth = 2 / view.s; const s = 30; [[-1, -1], [1, -1], [1, 1], [-1, 1]].forEach(([sx, sy]) => { g.beginPath(); g.moveTo(P.x + sx * s, P.y + sy * (s - 8)); g.lineTo(P.x + sx * s, P.y + sy * s); g.lineTo(P.x + sx * (s - 8), P.y + sy * s); g.stroke(); }); g.lineWidth = 1 / view.s; }
+    // labels sit toward the inside of the scope, so the left-hand agents never run off the screen
+    // labels point outward, and turn inward only where outward would run off the screen
+    const nx = WD.nextRun(a, U), factTxt = a.st === 'idle' ? `${f.runs7} runs · ${f.open} open steps` : a.st.toUpperCase() + (a.tools ? ' · ' + a.tools + ' CALLS' : '') + (a.st === 'done' ? ' · REPORT IN' : '');
+    g.font = font(400, 11); const tw = Math.max(g.measureText(factTxt).width, 120) + 30, sx = x0 => (x0 - cx + view.x) * view.s + cx, Lr = (M.layout || {}).right || 0;
+    let right = P.x >= cx; if (right && sx(P.x + tw) > W - Lr - 8) right = false; else if (!right && sx(P.x - tw) < 8) right = true;
+    g.textAlign = right ? 'left' : 'right'; const tx = P.x + (right ? 28 : -28);
+    g.font = font(600, 13); g.fillStyle = col; g.fillText(a.short.toUpperCase(), tx, P.y - 8);
+    g.font = font(400, 11); g.fillStyle = 'rgba(111,214,160,.9)';
+    g.fillText(factTxt, tx, P.y + 7);
+    const ty = typed[k]; if (ty && (w || a.st === 'blocked')) { g.fillStyle = '#C8FFE0'; g.fillText(ty.text.slice(0, ty.n).slice(0, 46), tx, P.y + 22); }
+    g.textAlign = 'center'; g.globalAlpha = 1; marks.push({ x: P.x, y: P.y, r: 12, kind: 'agent', k }); });
   Object.values(typed).forEach(t => { if (t.n < t.text.length) t.n += dt * 60; });
-  g.restore(); }
+  g.restore();
+  // legend in screen space, bottom left
+  g.font = font(400, 11); g.textAlign = 'left'; let lx = 24; const ly = H - 20;
+  [[WD.outcome.clean, 'completed'], [WD.outcome.issues, 'to review'], [WD.outcome.failed, "didn't complete"], [WD.outcome.running, 'running']].forEach(([c2, t]) => { g.fillStyle = c2; g.beginPath(); g.arc(lx + 4, ly, 4, 0, Math.PI * 2); g.fill(); g.fillStyle = 'rgba(111,214,160,.85)'; g.fillText(t, lx + 12, ly + 1); lx += g.measureText(t).width + 28; }); }
 
 function wire() {
-  on('enter', () => { });
-  on('settings', s => { sOn = s.sound; }); on('layout', resize);
-  on('mission_start', () => { Object.keys(typed).forEach(k => delete typed[k]); snd(330, .5, .06, 'triangle'); });
+  on('layout', resize);
+  on('mission_start', () => { Object.keys(typed).forEach(k => delete typed[k]); });
   on('handoff', p => fx('tracer', { agent: p.to, col: TEAM[M.agents[p.to].team] }));
   on('step', p => typeTo(p.agent, p.text));
   on('activity', p => { if (Math.random() < .5) fx('ping', { agent: p.agent, col: TEAM[M.agents[p.agent].team] }); });
-  on('blocked', p => { if (p.hard) { fx('ping', { agent: p.agent, col: AMBER, big: true }); snd(220, .25, .06, 'square'); } });
-  on('agent_done', p => { fx('return', { agent: p.agent, col: '#C8FFE0' }); snd(880, .15, .04); });
-  on('mission_done', v => { [523, 659, 784].forEach((f, i) => setTimeout(() => snd(f, .5, .04, 'triangle'), i * 140)); });
-  on('focus', () => snd(1500, .08, .04)); on('home', () => { });
+  on('blocked', p => { if (p.hard) fx('ping', { agent: p.agent, col: AMBER, big: true }); });
+  on('agent_done', p => fx('return', { agent: p.agent, col: '#C8FFE0' }));
+  on('focus', ({ agent }) => { const P = A[agent]; if (P) { view.s = 1.8; view.x = cx - P.x; view.y = cy - P.y; } });
+  on('home', () => { view.s = 1; view.x = 0; view.y = 0; });
 }
-function nearest(x, y) { let best = null, bd = 28; M.order.forEach(k => { const P = A[k]; if (!P) return; const d = Math.hypot(P.x - x, P.y - y); if (d < bd) { bd = d; best = { k }; } });
-  U.shownIncidents().forEach(i => { if (i._p && Math.hypot(i._p.x - x, i._p.y - y) < 16) best = { inc: i.id }; }); return best; }
+function nearest(x, y) { const w = toWorld(x, y); let best = null, bd = 1e9;
+  marks.forEach(m => { const d = Math.hypot(m.x - w.x, m.y - w.y); if (d < m.r / Math.min(1, view.s) + 2 && d < bd) { bd = d; best = m; } }); return best; }
+function explain(m) { if (m.kind === 'inc') { const ag = WD.agentOf(m.inc); return `<b>#${U.esc(m.inc.id)} · ${U.esc(m.inc.severity)}</b><br>${U.esc(m.inc.title)}<br><span style="color:${(WD.incident[ag.k] || WD.incident.none)[0]}">${U.esc(ag.label)}</span><br><i>Click to open</i>`; }
+  if (m.kind === 'run') return `<b>${U.esc(M.agents[m.k].short)}: run ${m.idx} of the last ${WD.facts(M.agents[m.k]).hist.length} (1 = newest)</b><br>${U.esc(WD.outcomeText[m.run.h] || m.run.h)} · ${U.esc(U.dayLbl(U.parseT(m.run.t)))} ${U.hhmm(U.parseT(m.run.t))}<br><i>Click to open the report</i>`;
+  if (m.kind === 'agent') { const f = WD.facts(M.agents[m.k]), nx = WD.nextRun(M.agents[m.k], U); return `<b>${U.esc(M.agents[m.k].name)}</b><br>${f.runs7} runs this week · ${f.open} open steps · ${nx ? 'next run ' + nx : 'not scheduled'}<br>Dots around it are its last 10 runs, newest at the top.<br><i>Click to focus</i>`; }
+  if (m.kind === 'slot') return `<b>${U.esc(M.agents[m.k].name)}</b><br>Scheduled ${String(Math.floor(m.s.h)).padStart(2, '0')}:${String(Math.round((m.s.h % 1) * 60)).padStart(2, '0')} ${U.esc(M.profile.tz_name)}${m.s.days ? ' · ' + m.s.days.map(d => ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'][d]).join(', ') : ''}`;
+  return '<b>Main agent</b><br>Colour: green all covered, amber an incident has no agent, red someone is needed.<br><i>Click to reset the view</i>'; }
+function input() { let drag = null;
+  cv.style.cursor = 'grab'; cv.style.touchAction = 'none'; cv.addEventListener('contextmenu', e => e.preventDefault());
+  cv.addEventListener('pointerdown', e => { drag = { x: e.clientX, y: e.clientY, vx: view.x, vy: view.y, moved: false }; cv.setPointerCapture && cv.setPointerCapture(e.pointerId); });
+  cv.addEventListener('pointermove', e => { if (drag) { const dx = e.clientX - drag.x, dy = e.clientY - drag.y; if (Math.abs(dx) + Math.abs(dy) > 4) drag.moved = true;
+      if (drag.moved) { view.x = drag.vx + dx / view.s; view.y = drag.vy + dy / view.s; tip.style.display = 'none'; cv.style.cursor = 'grabbing'; return; } }
+    hover = nearest(e.clientX, e.clientY); cv.style.cursor = hover ? 'pointer' : 'grab';
+    if (hover) { tip.innerHTML = explain(hover); tip.style.display = 'block'; tip.style.left = (e.clientX + 14) + 'px'; tip.style.top = (e.clientY + 14) + 'px'; } else tip.style.display = 'none'; });
+  cv.addEventListener('pointerup', e => { const was = drag; drag = null; cv.style.cursor = 'grab'; if (!was || was.moved) return; const m = nearest(e.clientX, e.clientY); if (!m) return;
+    if (m.kind === 'inc') C.openIncident(m.inc.id); else if (m.kind === 'run') C.openSession(m.run.session); else if (m.kind === 'agent') C.focus(m.k); else if (m.kind === 'core') C.home(); });
+  cv.addEventListener('pointerleave', () => { tip.style.display = 'none'; });
+  cv.addEventListener('wheel', e => { e.preventDefault(); const trackpadPan = !e.ctrlKey && (Math.abs(e.deltaX) > .5 || (e.deltaMode === 0 && Math.abs(e.deltaY) < 40 && !Number.isInteger(e.deltaY / 4)));
+    if (trackpadPan) { view.x -= e.deltaX / view.s; view.y -= e.deltaY / view.s; return; }
+    const f = Math.exp(-(e.ctrlKey ? e.deltaY * .01 : Math.sign(e.deltaY) * Math.min(Math.abs(e.deltaY), 120) * .0015)), w = toWorld(e.clientX, e.clientY);
+    view.s = U.clamp(view.s * f, .5, 4); const w2 = toWorld(e.clientX, e.clientY); view.x += w2.x - w.x; view.y += w2.y - w.y; }, { passive: false });
+  cv.addEventListener('dblclick', () => { view.s = 1; view.x = 0; view.y = 0; }); }
 
 window.Cockpit.registerTheme({
-  id: 'radar', name: 'Radar (2D)', voice: { rate: 1.08, pitch: .78 },
-  colorOf: k => k === 'orchestrator' ? '#C8FFE0' : TEAM[(M.agents[k] || {}).team] || GREEN,
-  init(ctx) { ({ Cockpit: C, M, U, on, stage } = ctx); cv = document.createElement('canvas'); stage.appendChild(cv); g = cv.getContext('2d'); addEventListener('resize', resize); resize();
-    cv.addEventListener('click', e => { const n = nearest(e.clientX, e.clientY); if (!n) return; if (n.k) C.focus(n.k); else C.openIncident(n.inc); });
-    cv.addEventListener('mousemove', e => { const n = nearest(e.clientX, e.clientY); hoverK = n && n.k; cv.style.cursor = n ? 'pointer' : ''; }); wire(); },
-  frame(dt) { M.order.forEach(k => { A[k] = pos(BEAR[k] ?? 0, RR * .62); }); draw(dt); }
+  id: 'radar', name: 'Radar (2D)',
+  colorOf: k => k === 'orchestrator' ? '#C8FFE0' : TEAM[(M.agents[k] || {}).team] || '#39FF9C',
+  init(ctx) { ({ Cockpit: C, M, U, on, stage } = ctx); WD = window.World; cv = document.createElement('canvas'); stage.appendChild(cv); g = cv.getContext('2d'); addEventListener('resize', resize); resize();
+    tip = document.createElement('div'); tip.id = 'radarTip'; document.body.appendChild(tip); input(); wire(); },
+  frame(dt) { M.order.forEach(k => { A[k] = pos(BEAR[k] ?? 0, RR * .58); }); draw(dt); }
 });
 })();

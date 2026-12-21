@@ -1,7 +1,12 @@
-/* Hologram theme: 3D holographic SOC (three.js + GSAP). Subscribes to engine events only. */
+/* Hologram theme: 3D holographic SOC (three.js + GSAP). Subscribes to engine events only.
+   Every object is a fact: around each agent a ring of segments shows its last 10 runs by outcome (newest at the top,
+   clockwise), its label adds runs this week, open steps and next run; the core's colour is the overall status;
+   incidents float on a 7-day clock behind the agents, coloured by where the agents are on them, with a beam to the
+   Investigation agent while it works one. The 24-hour dial on the floor is the schedule.
+   Free camera (shared): drag to orbit, right-drag or two fingers to pan, scroll or pinch to zoom, double-click to recentre. */
 (function () {
 'use strict';
-let C, M, U, on, stage, labels;
+let C, M, U, on, stage, labels, W, cam;
 const V3 = THREE.Vector3, BLEND = THREE.AdditiveBlending;
 const COL = { violet: new THREE.Color('#B794FF'), blue: new THREE.Color('#4C9BFF'), red: new THREE.Color('#FF6B7A'), green: new THREE.Color('#34D399'), amber: new THREE.Color('#FFC46B'), white: new THREE.Color('#ffffff'), slate: new THREE.Color('#5A6488') };
 const TEAMC = { blue: COL.blue, red: COL.red, green: COL.green, core: COL.violet };
@@ -53,7 +58,7 @@ function ring(r, color, op, seg = 256, dash) { const pts = []; for (let i = 0; i
 
 function resize() { renderer.setSize(innerWidth, innerHeight, false); camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix();
   const L = M.layout || { right: 0, top: 76 }; const free = Math.max(360, innerWidth - L.right - 48); const halfW = Math.tan(camera.fov * Math.PI / 360) * camera.aspect;
-  FIT = U.clamp(((R + 70) / ((free / innerWidth) * halfW)) / Math.hypot(HOME.py - HOME.ty, HOME.pz), .8, 2.2);
+  FIT = U.clamp(((R + 70) / ((free / innerWidth) * halfW)) / Math.hypot(HOME.py - HOME.ty, HOME.pz), .8, 2.2); if (cam) cam.fit = FIT;
   camera.setViewOffset(innerWidth, innerHeight, L.right / 2, -(L.top || 0) / 3, innerWidth, innerHeight); }
 function camTo(c, dur = 2.6) { if (U.reduced) dur = .01; gsap.to(rig, { ...c, duration: dur, ease: 'power3.inOut', overwrite: 'auto' }); AU.whoosh(Math.max(.6, dur * .8), .18); }
 
@@ -86,6 +91,8 @@ function buildScene() {
   TF = mkPts(180, 3.4, .9); scene.add(TF.o); tfMeta = [...Array(180)].map((_, i) => ({ team: i % 3, u: Math.random(), sp: U.rand(.02, .06) }));
   TRAIL = mkPts(40 * 24, 4.2, 1); scene.add(TRAIL.o); BP = mkPts(900, 3.6, 1); scene.add(BP.o); bMeta = [...Array(900)].map(() => ({ life: 0 }));
   tip = document.createElement('div'); tip.id = 'holoTip'; tip.className = 'glass'; document.body.appendChild(tip);
+  cam = W.OrbitCam(camera, renderer.domElement, { target: [HOME.tx, HOME.ty, HOME.tz], dist: Math.hypot(HOME.py - HOME.ty, HOME.pz - HOME.tz), yaw: 0, pitch: Math.atan2(HOME.py - HOME.ty, HOME.pz - HOME.tz), min: 60, max: 2000 });
+  cam.dist = 1900; renderer.domElement.style.cursor = 'grab';
   addEventListener('resize', resize); resize();
 }
 function buildAgents() {
@@ -100,9 +107,10 @@ function buildAgents() {
     const ring2 = new THREE.Mesh(new THREE.TorusGeometry(19, .25, 8, 120, Math.PI * .7), basic(col, 0)); ring2.rotation.x = Math.PI / 2; ring2.position.y = -11; g.add(ring2);
     const pillar = new THREE.Mesh(new THREE.CylinderGeometry(1.2, 6, y - FLOOR_Y, 16, 1, true), basic(col, 0)); pillar.position.y = -(y - FLOOR_Y) / 2 - 11; g.add(pillar);
     const link = new THREE.Line(new THREE.BufferGeometry().setFromPoints(new THREE.QuadraticBezierCurve3(CORE.position.clone(), new V3(pos.x * .5, Math.max(pos.y, CORE.position.y) + 70, pos.z * .5), pos).getPoints(40)), lineMat(col, 0)); scene.add(link);
-    const el = document.createElement('div'); el.className = 'agl'; el.innerHTML = `<button class="nm" title="${U.esc(a.name)}">${U.esc(a.short)}</button><div class="hu">with ${U.esc(a.human || '')}</div><div class="st"></div><div class="cap"><span class="tx"></span><span class="ac"></span></div>`;
+    const runs = new THREE.Group(); runs.position.y = -11; g.add(runs); PICK.push({ obj: plate2, kind: 'agent', k });
+    const el = document.createElement('div'); el.className = 'agl'; el.innerHTML = `<button class="nm" title="${U.esc(a.name)}">${U.esc(a.short)}</button><div class="facts"></div><div class="hu">with ${U.esc(a.human || '')}</div><div class="st"></div><div class="cap"><span class="tx"></span><span class="ac"></span></div>`;
     labels.appendChild(el); el.querySelector('.nm').onclick = () => C.focus(k);
-    AG[k] = { pos, g, icon, halo, ringM, ring2, pillar, link, col, hex, el, energy: 0, flash: 0 };
+    AG[k] = { pos, g, icon, halo, ringM, ring2, pillar, link, col, hex, el, energy: 0, flash: 0, runs, sig: '' };
     gsap.from(g.scale, { x: .001, y: .001, z: .001, duration: U.reduced ? .01 : 1.4, delay: .6 + Math.random() * .8, ease: 'back.out(1.6)' }); });
   ['blue', 'red', 'green'].forEach(t => { const ks = M.order.filter(k => AG[k] && M.agents[k].team === t); if (ks.length < 2) return; const d = ks.map(k => LAYOUT[k][0]); const lo = Math.min(...d) - 10, hi = Math.max(...d) + 10, y = LAYOUT[ks[0]][1] - 11;
     const pts = []; for (let i = 0; i <= 80; i++) { const a = (lo + (hi - lo) * i / 80) * Math.PI / 180; pts.push(new V3(Math.cos(a) * R, y, Math.sin(a) * R)); }
@@ -118,14 +126,31 @@ function buildDial() { if (dialBuilt || !M.state) return; dialBuilt = true;
     DIAL.add(new THREE.Line(new THREE.BufferGeometry().setFromPoints(pts), lineMat(COL.violet, .95))); const gate = new THREE.Mesh(new THREE.PlaneGeometry(18, 26), basic(COL.violet, .12)); gate.position.copy(onDial(h, DIAL_R + 12)).setY(13); gate.lookAt(0, 13, 0); DIAL.add(gate);
     const el = document.createElement('div'); el.className = 'dialLbl ho'; el.textContent = 'HANDOVER ' + String(h).padStart(2, '0') + ':00'; labels.appendChild(el); DIALLBL.push({ el, p: onDial(h, DIAL_R + 70).add(new V3(0, FLOOR_Y, 0)) }); });
   const nl = document.createElement('div'); nl.className = 'dialLbl now'; nl.textContent = 'NOW'; labels.appendChild(nl); DIALLBL.push({ el: nl, now: true, p: new V3() }); }
-function syncShards() { const act = U.shownIncidents().slice(0, 14); const keep = new Set(act.map(i => String(i.id)));
-  Object.keys(SHARDS).forEach(id => { if (!keep.has(id)) { scene.remove(SHARDS[id].m); SHARDS[id].el.remove(); delete SHARDS[id]; } });
-  act.forEach((inc, k) => { const sev = (inc.severity || '').toLowerCase(); const col = sev === 'high' ? COL.red : sev === 'medium' ? COL.amber : sev === 'low' ? new THREE.Color('#FFE066') : COL.slate; let S = SHARDS[inc.id];
-    if (!S) { const m = new THREE.Group(); const o = new THREE.Mesh(new THREE.OctahedronGeometry(sev === 'high' ? 9 : 6.5, 0), basic(col, .85, true)); const h = sprite(col, 34, .45); m.add(o, h);
-      const a = (244 + k * (52 / Math.max(1, act.length - 1))) * Math.PI / 180, r = 330 + (k % 3) * 30; m.position.set(Math.cos(a) * r, 28 + (k % 4) * 14, Math.sin(a) * r); scene.add(m);
-      const el = document.createElement('div'); el.className = 'shardLbl'; el.textContent = '#' + inc.id; labels.appendChild(el);
-      S = SHARDS[inc.id] = { m, o, h, el, ph: U.rand(0, 6), base: m.position.clone() }; gsap.from(m.scale, { x: .01, y: .01, z: .01, duration: 1.2, delay: 1 + k * .08, ease: 'back.out(2)' }); }
-    S.inc = inc; S.uncovered = !(inc.covered_by || []).length; }); }
+const PICK = [];
+// a ring of up to 10 segments per agent: its last runs by outcome, newest at the top, older clockwise
+function syncAgents() { M.order.forEach(k => { const A = AG[k]; if (!A) return; const f = W.facts(M.agents[k]), nx = W.nextRun(M.agents[k], U);
+    A.el.querySelector('.facts').textContent = `${f.runs7} run${f.runs7 === 1 ? '' : 's'} this week · ${f.open} open step${f.open === 1 ? '' : 's'}${nx ? ' · next ' + nx : ''}`;
+    const sig = f.hist.map(x => x.h + x.session).join(); if (sig === A.sig) return; A.sig = sig; A.runs.clear();
+    for (let i = PICK.length - 1; i >= 0; i--) if (PICK[i].kind === 'run' && PICK[i].k === k) PICK.splice(i, 1);
+    f.hist.forEach((r, i) => { const t = -Math.PI / 2 + i * (Math.PI * 2 / 10), m = new THREE.Mesh(new THREE.BoxGeometry(9, 3, 3.4), new THREE.MeshBasicMaterial({ color: W.outcome[r.h] || W.outcome.clean }));
+      m.position.set(Math.cos(t) * 26, 0, Math.sin(t) * 26); m.rotation.y = -t + Math.PI / 2; m.userData.pulse = r.h === 'running'; A.runs.add(m); PICK.push({ obj: m, kind: 'run', k, run: r, idx: i + 1 }); }); }); }
+function hubSummary() { const c = (M.state && M.state.counters) || {}, unc = U.uncovered().length, t = W.tone(M, U);
+  if (M.mode === 'live') coreState.color = new THREE.Color(W.toneColor[t]);
+  let sum = coreLbl.querySelector('.sum'); if (!sum) { sum = document.createElement('div'); sum.className = 'sum'; coreLbl.insertBefore(sum, coreLbl.querySelector('.cap')); }
+  sum.textContent = [c.running ? c.running + ' running' : 'nothing running', c.needs_input ? c.needs_input + ' waiting for you' : '', unc ? unc + ' incident' + (unc > 1 ? 's' : '') + ' with no agent' : 'every incident has an agent'].filter(Boolean).join(' · '); }
+// incidents: a 7-day clock behind the agents (newest on the right), height by severity, colour by where the agents are
+function syncShards() { const act = U.shownIncidents().slice(0, 24); const keep = new Set(act.map(i => String(i.id)));
+  Object.keys(SHARDS).forEach(id => { if (!keep.has(id)) { scene.remove(SHARDS[id].m); if (SHARDS[id].beam) scene.remove(SHARDS[id].beam); SHARDS[id].el.remove(); for (let i = PICK.length - 1; i >= 0; i--) if (PICK[i].id === id) PICK.splice(i, 1); delete SHARDS[id]; } });
+  W.layoutIncidents(act).forEach((sp, k) => { const inc = sp.inc, id = String(inc.id), sev = W.sevRank(inc.severity), ag = W.agentOf(inc), hexc = (W.incident[ag.k] || W.incident.none)[0], col = new THREE.Color(hexc); let S = SHARDS[id];
+    if (!S) { const m = new THREE.Group(); const o = new THREE.Mesh(new THREE.OctahedronGeometry(sev === 3 ? 9 : 6.5, 0), basic(col, .85, true)); const h = sprite(col, 34, .45); m.add(o, h); scene.add(m);
+      const el = document.createElement('div'); el.className = 'shardLbl'; labels.appendChild(el);
+      S = SHARDS[id] = { m, o, h, el, ph: U.rand(0, 6), base: new V3() }; PICK.push({ obj: o, kind: 'inc', id }); gsap.from(m.scale, { x: .01, y: .01, z: .01, duration: 1.2, delay: .6 + k * .05, ease: 'back.out(2)' }); }
+    const r = 300 + sp.row * 40; S.base.set(Math.cos(sp.ang) * r, 14 + sev * 14, Math.sin(sp.ang) * r); S.m.position.copy(S.base); S.o.material.color.copy(col); S.h.material.color.copy(col); S.inc = inc; S.k = ag.k;
+    const age = sp.ageH < 1 ? Math.max(1, Math.round(sp.ageH * 60)) + ' min' : sp.ageH < 48 ? Math.round(sp.ageH) + ' h' : Math.round(sp.ageH / 24) + ' d';
+    S.el.innerHTML = `<span class="dotk" style="background:${hexc}"></span>#${U.esc(inc.id)} <small>${age}</small>`;
+    if (ag.k === 'working' && AG.investigation && !S.beam) { const to = AG.investigation.pos, curve = new THREE.QuadraticBezierCurve3(S.base.clone(), S.base.clone().lerp(to, .5).setY(110), to.clone());
+      S.beam = new THREE.Line(new THREE.BufferGeometry().setFromPoints(curve.getPoints(40)), new THREE.LineDashedMaterial({ color: W.outcome.running, dashSize: 6, gapSize: 4, transparent: true, opacity: .85 })); S.beam.computeLineDistances(); scene.add(S.beam); }
+    if (ag.k !== 'working' && S.beam) { scene.remove(S.beam); S.beam = null; } }); }
 
 /* ---------- effects ---------- */
 function comet(from, to, col, dur = 1.3, onArrive) { if (COMETS.length > 22 || M.fastForward) { onArrive && !M.fastForward && onArrive(); return; } const mid = from.clone().lerp(to, .5); mid.y = Math.max(from.y, to.y) + 60 + U.rand(0, 30);
@@ -133,13 +158,12 @@ function comet(from, to, col, dur = 1.3, onArrive) { if (COMETS.length > 22 || M
 function burst(pos, col, n = 8) { if (M.fastForward) return; for (let i = 0; i < n; i++) { const k = bNext = (bNext + 1) % 900; Object.assign(bMeta[k], { life: 1, x: pos.x + U.rand(-6, 6), y: pos.y + U.rand(-6, 4), z: pos.z + U.rand(-6, 6), vx: U.rand(-8, 8), vy: U.rand(10, 34), vz: U.rand(-8, 8), c: col }); } }
 function typeInto(el, text) { clearInterval(el._ti); if (U.reduced || M.fastForward) { el.textContent = text; return; } let i = 0; el.textContent = ''; el._ti = setInterval(() => { i += 2; el.textContent = text.slice(0, i); if (i >= text.length) clearInterval(el._ti); }, 28); }
 let dirKey = null, dirUntil = 0;
-function director(k, hold) { if (M.focused || U.reduced || M.fastForward) return; const n = performance.now(); if (dirKey === k && n < dirUntil) { dirUntil = n + hold * 1000; return; } if (n < dirUntil - 1500) return; dirKey = k; dirUntil = n + hold * 1000; const A = AG[k]; if (!A) return;
-  gsap.to(rig, { tx: A.pos.x * .32, ty: A.pos.y * .3 - 6, tz: A.pos.z * .32, px: HOME.px + A.pos.x * .28, pz: HOME.pz - Math.max(0, -A.pos.z) * .1, duration: 3.2, ease: 'power2.inOut', overwrite: 'auto' }); }
+function director(k) { if (M.focused || U.reduced || M.fastForward || cam.idle() < 25) return; const A = AG[k]; if (A) cam.flyTo({ target: [A.pos.x * .32, A.pos.y * .3 - 6, A.pos.z * .32] }); }
 
 /* ---------- engine events ---------- */
 function wire() {
-  on('state', () => { syncShards(); buildDial(); });
-  on('enter', () => { AU.init(); camTo(HOME, U.reduced ? .01 : 5.5); coreState.flash = 1; AU.boom(.5); });
+  on('state', () => { syncShards(); buildDial(); syncAgents(); hubSummary(); });
+  on('enter', () => { cam.flyHome(); coreState.flash = 1; });
   on('settings', s => AU.set(s.sound));
   on('layout', () => resize());
   on('mission_start', p => { coreState.flash = 1; coreState.energy = 1; coreState.color = COL.violet.clone(); AU.boom(.5); burst(CORE.position, COL.violet, 40); coreLbl.querySelector('.ses').textContent = (p.title || '').slice(0, 90); coreLbl.querySelector('.cap').textContent = ''; });
@@ -155,33 +179,34 @@ function wire() {
   on('agent_done', p => { const A = AG[p.agent]; if (!A) return; A.flash = 1; burst(A.pos, COL.green, 26); comet(A.pos, CORE.position, A.col, 1.2, () => { coreState.flash = .8; AU.ping(880, .05); }); });
   on('mission_done', v => { coreState.color = v.health === 'clean' ? COL.green.clone() : v.health === 'issues' ? COL.amber.clone() : COL.red.clone(); coreState.flash = 1; coreState.energy = .35; AU.chord(v.health === 'clean' ? [261.6, 329.6, 392, 523.3] : [220, 261.6, 329.6, 415.3], .05, 5); });
   on('mode', ({ mode }) => { if (mode === 'live') { coreState.color = COL.violet.clone(); coreLbl.querySelector('.ses').textContent = ''; coreLbl.querySelector('.cap').textContent = ''; } });
-  on('focus', ({ agent }) => { const A = AG[agent]; if (!A) return; const out = A.pos.clone().setY(0).normalize(); camTo({ px: A.pos.x + out.x * 150, py: A.pos.y + 70, pz: A.pos.z + out.z * 150 + 60, tx: A.pos.x, ty: A.pos.y - 4, tz: A.pos.z }, 2.2);
+  on('focus', ({ agent }) => { const A = AG[agent]; if (!A) return; cam.flyTo({ target: [A.pos.x, A.pos.y - 4, A.pos.z], dist: 200, yaw: Math.atan2(A.pos.x, A.pos.z), pitch: .45 }, true);
     M.order.forEach(x => AG[x] && AG[x].el.classList.toggle('dim', x !== agent)); AU.ping(1500, .04); });
-  on('home', () => { M.order.forEach(k => AG[k] && AG[k].el.classList.remove('dim')); camTo(HOME, 2.2); });
+  on('home', () => { M.order.forEach(k => AG[k] && AG[k].el.classList.remove('dim')); cam.flyHome(); });
 }
 
-/* ---------- pointer ---------- */
-const ray = new THREE.Raycaster(), mouse = new THREE.Vector2(-9, -9); let drag = null;
-function pointer() {
-  stage.addEventListener('pointerdown', e => { drag = { x: e.clientX, y: e.clientY, yaw: userYaw, pitch: userPitch, moved: false }; });
-  addEventListener('pointerup', () => { if (drag && !drag.moved) { const h = hits(); const S = h && Object.values(SHARDS).find(s => s.o === h.object); if (S) C.openIncident(S.inc.id); } drag = null; });
-  addEventListener('pointermove', e => { mouse.x = e.clientX / innerWidth * 2 - 1; mouse.y = -(e.clientY / innerHeight) * 2 + 1;
-    if (drag) { const dx = e.clientX - drag.x, dy = e.clientY - drag.y; if (Math.abs(dx) + Math.abs(dy) > 4) drag.moved = true; userYaw = drag.yaw + dx * .004; userPitch = U.clamp(drag.pitch + dy * .002, -.25, .35); }
-    const h = hits(); if (!h) { tip.style.display = 'none'; stage.style.cursor = ''; return; } stage.style.cursor = 'pointer';
-    const S = Object.values(SHARDS).find(s => s.o === h.object), L = SLOTS.find(s => s.tip === h.object);
-    tip.innerHTML = S ? `<b>#${U.esc(S.inc.id)} · ${U.esc(S.inc.severity)}</b><br>${U.esc(S.inc.title)}<br><span style="color:#FF9AA5">${S.uncovered ? 'No agent yet' : 'Agent on it'}</span>`
-      : `<b>${U.esc(L.a.name)}</b><br>Scheduled ${String(Math.floor(L.s.h)).padStart(2, '0')}:${L.s.h % 1 ? '30' : '00'} ${U.esc(M.profile.tz_name)}${L.s.days ? ' · ' + L.s.days.map(d => ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'][d]).join(', ') : ''}<br><span style="color:var(--ink3)">Run now and skip arrive in Phase 3</span>`;
-    tip.style.display = 'block'; tip.style.left = (e.clientX + 14) + 'px'; tip.style.top = (e.clientY + 14) + 'px'; });
-}
-function hits() { if (!camera) return null; ray.setFromCamera(mouse, camera); return ray.intersectObjects([...Object.values(SHARDS).map(s => s.o), ...SLOTS.map(s => s.tip)], false)[0]; }
+/* ---------- pointer: hover explains, click opens ---------- */
+const ray = new THREE.Raycaster(), mouse = new THREE.Vector2(-9, -9);
+function hit() { if (!camera) return null; ray.setFromCamera(mouse, camera); const objs = [...PICK.map(p => p.obj), ...SLOTS.map(s => s.tip)]; const h = ray.intersectObjects(objs, false)[0]; if (!h) return null;
+  return PICK.find(p => p.obj === h.object) || { kind: 'slot', L: SLOTS.find(s => s.tip === h.object) }; }
+function pointer() { const dom = renderer.domElement;
+  dom.addEventListener('pointerup', e => { if (cam.moved || e.button !== 0) return; const p = hit(); if (!p) return;
+    if (p.kind === 'inc') C.openIncident(p.id); else if (p.kind === 'run') C.openSession(p.run.session); else if (p.kind === 'agent') C.focus(p.k); });
+  dom.addEventListener('pointermove', e => { mouse.x = e.clientX / innerWidth * 2 - 1; mouse.y = -(e.clientY / innerHeight) * 2 + 1; if (e.buttons) { tip.style.display = 'none'; dom.style.cursor = 'grabbing'; return; }
+    const p = hit(); dom.style.cursor = p ? 'pointer' : 'grab'; if (!p) { tip.style.display = 'none'; return; } let h = '';
+    if (p.kind === 'inc') { const S = SHARDS[p.id], ag = W.agentOf(S.inc); h = `<b>#${U.esc(S.inc.id)} · ${U.esc(S.inc.severity)}</b><br>${U.esc(S.inc.title)}<br><span style="color:${(W.incident[ag.k] || W.incident.none)[0]}">${U.esc(ag.label)}</span><br><i>Click to open</i>`; }
+    else if (p.kind === 'run') h = `<b>${U.esc(M.agents[p.k].short)}: run ${p.idx} of the last ${W.facts(M.agents[p.k]).hist.length} (1 = newest)</b><br>${U.esc(W.outcomeText[p.run.h] || p.run.h)} · ${U.esc(U.dayLbl(U.parseT(p.run.t)))} ${U.hhmm(U.parseT(p.run.t))}<br><i>Click to open the report</i>`;
+    else if (p.kind === 'agent') h = `<b>${U.esc(M.agents[p.k].name)}</b><br>The ring shows its last 10 runs: green completed, amber results to review, red didn't complete, blue running.<br><i>Click to focus</i>`;
+    else { const L = p.L; h = `<b>${U.esc(L.a.name)}</b><br>Scheduled ${String(Math.floor(L.s.h)).padStart(2, '0')}:${String(Math.round((L.s.h % 1) * 60)).padStart(2, '0')} ${U.esc(M.profile.tz_name)}${L.s.days ? ' · ' + L.s.days.map(d => ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'][d]).join(', ') : ''}`; }
+    tip.innerHTML = h; tip.style.display = 'block'; tip.style.left = (e.clientX + 14) + 'px'; tip.style.top = (e.clientY + 14) + 'px'; });
+  dom.addEventListener('pointerleave', () => { tip.style.display = 'none'; }); }
 
 /* ---------- frame ---------- */
 const proj = new V3(), scr = {};
 function toScreen(p) { proj.copy(p).project(camera); scr.x = (proj.x * .5 + .5) * innerWidth; scr.y = (-proj.y * .5 + .5) * innerHeight; scr.vis = proj.z < 1; return scr; }
 function place(el, p, disp = 'block') { toScreen(p); el.style.left = scr.x + 'px'; el.style.top = scr.y + 'px'; el.style.display = scr.vis ? disp : 'none'; }
+let declT = 0;
 function frame(dt) { T += dt;
-  drift += dt * (U.reduced ? 0 : .035); const yaw = Math.sin(drift) * .12 + userYaw; const ox = rig.px - rig.tx, oz = rig.pz - rig.tz, oy = rig.py - rig.ty, cy = Math.cos(yaw), sy = Math.sin(yaw); const f = M.focused ? 1 : FIT;
-  camera.position.set(rig.tx + (ox * cy - oz * sy) * f, rig.ty + oy * (1 + userPitch) * f, rig.tz + (ox * sy + oz * cy) * f); camera.lookAt(rig.tx, rig.ty, rig.tz);
+  cam.update(dt, U.reduced);
   coreState.flash = Math.max(0, coreState.flash - dt * .9); const en = coreState.energy + coreState.flash * .8;
   coreRings.forEach((r, i) => { r.rotation.x += dt * (.2 + i * .15) * (1 + en * 2); r.rotation.y += dt * (.3 - i * .1) * (1 + en * 2); r.material.opacity = .3 + en * .4; });
   coreW1.rotation.y += dt * .4 * (1 + en); coreW1.rotation.x += dt * .15; coreW2.rotation.y -= dt * .2 * (1 + en);
@@ -193,7 +218,10 @@ function frame(dt) { T += dt;
     A.link.material.opacity = w ? .35 + Math.sin(T * 5) * .12 : (b ? .25 : 0); A.link.material.color.copy(c);
     A.halo.scale.setScalar(40 + A.energy * 30 + A.flash * 40 + (b ? Math.sin(T * 14) * 6 : 0)); A.halo.material.opacity = .25 + A.energy * .4 + A.flash * .3; A.icon.position.y = Math.sin(T * 1.6 + A.pos.x) * 1.2;
     if (w && Math.random() < dt * .9) comet(CORE.position, A.pos, A.col, 1.1);
-    const up = A.pos.z < -40; A.el.classList.toggle('up', up); place(A.el, A.g.position.clone().add(new V3(0, up ? 16 : -20, 0)), 'flex'); });
+    const behind = camera.position.clone().sub(A.pos).setY(0).dot(A.pos.clone().setY(0)) < 0; A.el.classList.toggle('up', behind); place(A.el, A.g.position.clone().add(new V3(0, behind ? 22 : -26, 0)), 'flex');
+    A.runs.children.forEach(m => { if (m.userData.pulse) m.material.color.set(W.outcome.running).multiplyScalar(.6 + Math.abs(Math.sin(T * 3)) * .4); }); });
+  if ((declT -= dt) < 0) { declT = .25; W.declutter([{ el: coreLbl, pri: 100, nudge: true }, ...M.order.filter(k => AG[k]).map(k => ({ el: AG[k].el, pri: M.agents[k].st === 'working' ? 90 : 50 + W.facts(M.agents[k]).runs7, nudge: true })),
+    ...Object.values(SHARDS).map(S => ({ el: S.el, pri: S.k === 'none' ? 40 : 20 })), ...DIALLBL.map(L => ({ el: L.el, pri: 5 }))]); }
   place(coreLbl, CORE.position.clone().add(new V3(0, -48, 0)));
   tfMeta.forEach((m, i) => { const fl = TEAMFLOW[m.team]; if (!fl) { TF.p[i * 3 + 1] = -9999; return; } m.u = (m.u + dt * m.sp) % 1; const a = (fl.lo + (fl.hi - fl.lo) * m.u) * Math.PI / 180;
     TF.p[i * 3] = Math.cos(a) * R; TF.p[i * 3 + 1] = fl.y + Math.sin(m.u * 40 + i) * 1.2; TF.p[i * 3 + 2] = Math.sin(a) * R; const k = .6 + .4 * Math.sin(m.u * Math.PI); TF.c[i * 3] = fl.col.r * k; TF.c[i * 3 + 1] = fl.col.g * k; TF.c[i * 3 + 2] = fl.col.b * k; });
@@ -208,13 +236,14 @@ function frame(dt) { T += dt;
   const hNow = U.localHours(); nowHand.rotation.y = -ang(hNow); const dow = U.localDate(Date.now()).getUTCDay();
   SLOTS.forEach(S => { const today = !S.s.days || S.s.days.includes(dow); const upcoming = today && S.s.h > hNow, due = upcoming && S.s.h - hNow < 1; S.tip.material.opacity = today ? (upcoming ? .95 : .3) : .12; S.stem.material.opacity = today ? (upcoming ? .8 : .25) : .1; S.tip.scale.setScalar(14 + (due ? Math.sin(T * 6) * 5 + 6 : 0)); });
   DIALLBL.forEach(L => { if (L.now) L.p.copy(onDial(hNow, DIAL_R + 46)).setY(FLOOR_Y); place(L.el, L.p); });
-  Object.values(SHARDS).forEach(S => { S.ph += dt; S.m.position.y = S.base.y + Math.sin(S.ph * .8) * 4; S.o.rotation.y += dt * .6; S.o.rotation.x += dt * .3; S.h.material.opacity = S.uncovered ? .3 + Math.abs(Math.sin(S.ph * 2.4)) * .5 : .25; place(S.el, S.m.position); });
+  Object.values(SHARDS).forEach(S => { S.ph += dt; S.m.position.y = S.base.y + Math.sin(S.ph * .8) * 4; S.o.rotation.y += dt * .6; S.o.rotation.x += dt * .3; S.h.material.opacity = S.k === 'none' ? .3 + Math.abs(Math.sin(S.ph * 2.4)) * .5 : .25;
+    if (S.beam) S.beam.material.dashOffset = (S.beam.material.dashOffset || 0) - dt * 20; place(S.el, S.m.position.clone().add(new V3(0, 14, 0))); });
   renderer.render(scene, camera); }
 
 window.Cockpit.registerTheme({
   id: 'holo', name: 'Hologram (3D)', voice: { rate: 1.03, pitch: .92 },
   colorOf: k => k === 'orchestrator' ? '#B794FF' : ({ blue: '#4C9BFF', red: '#FF6B7A', green: '#34D399' }[(M.agents[k] || {}).team] || '#A8AEC8'),
-  init(ctx) { ({ Cockpit: C, M, U, on, stage, labels } = ctx); buildScene(); buildAgents(); wire(); pointer(); },
+  init(ctx) { ({ Cockpit: C, M, U, on, stage, labels } = ctx); W = window.World; buildScene(); buildAgents(); wire(); pointer(); },
   frame
 });
 })();
