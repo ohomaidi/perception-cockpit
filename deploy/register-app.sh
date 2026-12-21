@@ -2,10 +2,11 @@
 # Creates the Perception Cockpit app registration in the customer tenant, with every permission the cockpit uses.
 # Run by an admin with the Azure CLI signed in to the customer tenant (az login --tenant <tenant>).
 #
-#   ./deploy/register-app.sh                          create the app, print CLIENT_ID and a client secret for the Deploy form
+#   ./deploy/register-app.sh                          create (or reuse) the app, grant admin consent if allowed,
+#                                                     print CLIENT_ID and a new client secret for the Deploy form
 #   ./deploy/register-app.sh --add-redirects <client-id> https://<cockpit-host>
 #                                                     after deployment: allow sign-in at the cockpit's address
-# Then a Global Administrator grants admin consent (the setup wizard links to it).
+# Easiest of all: deploy/install.sh runs this, the deployment and the sign-in setup in one go.
 set -euo pipefail
 
 GRAPH=00000003-0000-0000-c000-000000000000
@@ -55,23 +56,40 @@ cat > "$MANIFEST" <<JSON
 ]
 JSON
 
-echo "Creating the app registration..."
-APP=$(az ad app create --display-name "Perception Cockpit" --sign-in-audience AzureADMyOrg \
-      --required-resource-accesses "@$MANIFEST" --public-client-redirect-uris "http://localhost" \
-      --enable-id-token-issuance true --query appId -o tsv)
+APP=$(az ad app list --display-name "Perception Cockpit" --query "[0].appId" -o tsv 2>/dev/null || true)
+if [[ -n "$APP" ]]; then
+  echo "Reusing the existing Perception Cockpit app registration ($APP)..."
+  az ad app update --id "$APP" --required-resource-accesses "@$MANIFEST"
+else
+  echo "Creating the app registration..."
+  APP=$(az ad app create --display-name "Perception Cockpit" --sign-in-audience AzureADMyOrg \
+        --required-resource-accesses "@$MANIFEST" --public-client-redirect-uris "http://localhost" \
+        --enable-id-token-issuance true --query appId -o tsv)
+fi
 rm -f "$MANIFEST"
-az ad sp create --id "$APP" >/dev/null
-SECRET=$(az ad app credential reset --id "$APP" --display-name "cockpit" --years 1 --query password -o tsv)
+az ad sp show --id "$APP" >/dev/null 2>&1 || az ad sp create --id "$APP" >/dev/null
+SECRET=$(az ad app credential reset --id "$APP" --append --display-name "cockpit" --years 1 --query password -o tsv 2>/dev/null)
 TENANT=$(az account show --query tenantId -o tsv)
+CONSENT="https://login.microsoftonline.com/$TENANT/adminconsent?client_id=$APP"
+
+# Admin consent now, if the signed-in admin may grant it (Global Administrator or Privileged Role Administrator).
+CONSENTED=no
+sleep 20   # a new service principal takes a moment to be visible to the consent API
+if az ad app permission admin-consent --id "$APP" >/dev/null 2>&1; then CONSENTED=yes; fi
+
+if [[ -n "${REGISTER_OUT:-}" ]]; then   # used by install.sh: hand the values over in a private file, not on screen
+  umask 077; printf 'CLIENT_ID=%s\nCLIENT_SECRET=%s\nTENANT=%s\nCONSENTED=%s\nCONSENT_URL=%s\n' \
+    "$APP" "$SECRET" "$TENANT" "$CONSENTED" "$CONSENT" > "$REGISTER_OUT"
+  exit 0
+fi
 
 cat <<EOF
 
-App registration created.
+App registration ready.
   Tenant ID      $TENANT
   Client ID      $APP
   Client secret  $SECRET
 Paste the client ID and secret into the Deploy to Azure form. The secret is shown only once and is stored only in Key Vault.
-
-Admin consent (Global Administrator):
-  https://login.microsoftonline.com/$TENANT/adminconsent?client_id=$APP
 EOF
+if [[ "$CONSENTED" == yes ]]; then echo "Admin consent granted."; else
+  echo; echo "Admin consent (a Global Administrator opens this link):"; echo "  $CONSENT"; fi

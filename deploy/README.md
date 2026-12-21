@@ -2,7 +2,7 @@
 
 [![Deploy to Azure](https://aka.ms/deploytoazurebutton)](https://portal.azure.com/#create/Microsoft.Template/uri/https%3A%2F%2Fraw.githubusercontent.com%2Fohomaidi%2Fperception-cockpit%2Fmain%2Fdeploy%2Fazuredeploy.json)
 
-One cockpit per customer tenant, deployed into the customer's own subscription.
+One cockpit per customer tenant, deployed into the customer's own subscription. **Use the one-command installer below**; the button is the manual alternative.
 
 ## What gets deployed
 
@@ -19,29 +19,43 @@ Rough cost: a few dollars a day for the infrastructure. Perception sessions use 
 
 For a guided first run with checks at every step, see [TEST_RUNBOOK.md](TEST_RUNBOOK.md).
 
-## Steps
+## Deploy (one command)
 
-0. **Prepare the subscription** (once per subscription; needs Owner or Contributor):
-   ```bash
-   ./deploy/prepare-subscription.sh <subscription-id>
-   ```
-   It registers the resource providers and the `Microsoft.Network/AllowBringYourOwnPublicIpAddress` feature. Without them the deployment fails part-way, at the Container Apps environment.
-1. **Create the app registration.** An admin with the Azure CLI signed in to the customer tenant runs:
-   ```bash
-   ./deploy/register-app.sh
-   ```
-   It prints the client ID, a client secret (shown once) and the admin-consent link.
-2. **Deploy.** Click **Deploy to Azure** above. Choose the subscription, a new resource group and the region (UAE North keeps data in the UAE). Paste the client ID and secret.
-3. **Allow sign-in at the new address.** The deployment's outputs give the exact command:
-   ```bash
-   ./deploy/register-app.sh --add-redirects <client-id> https://<cockpit-host>
-   ```
-4. **Grant admin consent.** A Global Administrator opens the consent link.
-5. **Open the cockpit URL.** The setup wizard opens on first run:
-   - **Connect.** A Security Administrator who can run Perception signs in once. Then one click completes each agent's Defender role and device access.
-   - **Questions.** About 60 questions on the SOC, alert volumes, threat intelligence, exposure, identity, websites and budget.
-   - **Review the plan.** Every schedule, why it exists, and what it costs per month. Untick anything you don't want.
-   - **Apply.** Start in dry run (decisions logged, nothing started), then switch to live when the customer is ready.
+In the customer tenant, open **Azure Cloud Shell** (Bash) as an admin who can create app registrations and has Owner or Contributor on the subscription, and run:
+
+```bash
+bash <(curl -fsSL https://raw.githubusercontent.com/ohomaidi/perception-cockpit/main/deploy/install.sh)
+```
+
+It does everything, in this order, and is safe to re-run:
+
+1. Prepares the subscription (resource providers and the network feature the Container Apps environment needs).
+2. Creates the **Perception Cockpit** app registration in that tenant with every permission and a client secret, and grants admin consent when the signed-in admin may (Global Administrator or Privileged Role Administrator). Otherwise it prints the consent link for one.
+3. Deploys the template. The secret goes only to Key Vault and never appears on screen.
+4. Allows sign-in at the cockpit's new address.
+5. Prints the cockpit URL.
+
+Options: `--location <region>` (default `uaenorth`, keeps data in the UAE), `--resource-group <rg>` (default `rg-perception-cockpit`), `--subscription <id>`, `--image <image:tag>`.
+
+Then open the cockpit URL. The setup wizard starts on first sign-in:
+- **Connect.** A Security Administrator who can run Perception signs in once. Then one click completes each agent's Defender role and device access.
+- **Questions.** About 60 questions on the SOC, alert volumes, threat intelligence, exposure, identity, websites and budget.
+- **Review the plan.** Every schedule, why it exists, and what it costs per month. Untick anything you don't want.
+- **Apply.** Start in dry run (decisions logged, nothing started), then switch to live when the customer is ready.
+
+Perception must already be set up in the tenant; the installer stops with a clear message if it is not.
+
+## Deploy to Azure button (manual alternative)
+
+The button above opens the same template as a portal form. The form cannot create the app registration, so first run, in Cloud Shell in the same tenant:
+
+```bash
+bash <(curl -fsSL https://raw.githubusercontent.com/ohomaidi/perception-cockpit/main/deploy/register-app.sh)
+```
+
+It prints the **Client Id** and **Client Secret** for the form, and grants admin consent if you may (or prints the link). After the deployment, its **Outputs** tab gives the command that allows sign-in at the new address. Then open the cockpit URL.
+
+The app registration must be in the tenant you deploy into. A client ID from another tenant does not work.
 
 ## Who can sign in
 
