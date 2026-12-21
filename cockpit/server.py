@@ -276,6 +276,9 @@ def make_handler(store, collector, watchdog, actions=None):
                 if p == "/api/health":
                     return self._json({"collector": collector.status, "watchdog": watchdog.status,
                                        "cursor": store.max_cursor()})
+                if p == "/api/bootstrap":
+                    from . import bootstrap
+                    return self._json(bootstrap.status())
                 if p == "/api/setup":
                     from . import setup_api
                     return self._json({**setup_api.status(collector.mcp), "questionnaire": json.loads((config.ROOT / "cockpit" / "onboarding" / "questionnaire.json").read_text()),
@@ -407,6 +410,20 @@ def make_handler(store, collector, watchdog, actions=None):
 
         def do_POST(self):
             u = urllib.parse.urlparse(self.path)
+            if u.path.startswith("/api/bootstrap/"):
+                # First run on Azure, before the cockpit has an app registration (so before sign-in exists).
+                # Only an account in this tenant can finish the device-code sign-in, and pasted values are
+                # proven against this tenant first; once the app has its identity these routes close.
+                from . import bootstrap
+                if not bootstrap.needed() or self.headers.get("X-Cockpit") != "1":
+                    return self._json({"error": "forbidden"}, 403)
+                n = int(self.headers.get("Content-Length") or 0)
+                body = json.loads(self.rfile.read(n) or b"{}") if n else {}
+                if u.path == "/api/bootstrap/start":
+                    return self._json(bootstrap.start())
+                if u.path == "/api/bootstrap/manual":
+                    return self._json(bootstrap.manual(str(body.get("client_id", "")), str(body.get("secret", ""))))
+                return self._json({"error": "not found"}, 404)
             if not self._allowed():
                 return self._json({"error": "forbidden"}, 403)
             n = int(self.headers.get("Content-Length") or 0)

@@ -3,10 +3,11 @@
 # Run by an admin with the Azure CLI signed in to the customer tenant (az login --tenant <tenant>).
 #
 #   ./deploy/register-app.sh                          create (or reuse) the app, grant admin consent if allowed,
-#                                                     print CLIENT_ID and a new client secret for the Deploy form
+#                                                     print CLIENT_ID and a new client secret for the cockpit's first page
 #   ./deploy/register-app.sh --add-redirects <client-id> https://<cockpit-host>
 #                                                     after deployment: allow sign-in at the cockpit's address
-# Easiest of all: deploy/install.sh runs this, the deployment and the sign-in setup in one go.
+# Normally not needed: the cockpit creates its own app registration on first run (cockpit/bootstrap.py).
+# Use this only when the tenant blocks device-code sign-in, then paste the values into the first page.
 set -euo pipefail
 
 GRAPH=00000003-0000-0000-c000-000000000000
@@ -77,19 +78,13 @@ CONSENTED=no
 sleep 20   # a new service principal takes a moment to be visible to the consent API
 if az ad app permission admin-consent --id "$APP" >/dev/null 2>&1; then CONSENTED=yes; fi
 
-if [[ -n "${REGISTER_OUT:-}" ]]; then   # used by install.sh: hand the values over in a private file, not on screen
-  umask 077; printf 'CLIENT_ID=%s\nCLIENT_SECRET=%s\nTENANT=%s\nCONSENTED=%s\nCONSENT_URL=%s\n' \
-    "$APP" "$SECRET" "$TENANT" "$CONSENTED" "$CONSENT" > "$REGISTER_OUT"
-  exit 0
-fi
-
 cat <<EOF
 
 App registration ready.
   Tenant ID      $TENANT
   Client ID      $APP
   Client secret  $SECRET
-Paste the client ID and secret into the Deploy to Azure form. The secret is shown only once and is stored only in Key Vault.
+Paste the client ID and secret into the cockpit's first page (My tenant blocks device-code sign-in). The secret is shown only once and is stored only in Key Vault.
 EOF
 if [[ "$CONSENTED" == yes ]]; then echo "Admin consent granted."; else
   echo; echo "Admin consent (a Global Administrator opens this link):"; echo "  $CONSENT"; fi

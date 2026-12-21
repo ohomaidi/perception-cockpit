@@ -20,18 +20,6 @@
         "description": "Short prefix for resource names (lowercase letters and digits)."
       }
     },
-    "clientId": {
-      "type": "string",
-      "metadata": {
-        "description": "Application (client) ID of the Perception Cockpit app registration in YOUR tenant. Simplest: skip this form and run deploy/install.sh in Cloud Shell, which creates it and deploys everything. Otherwise run deploy/register-app.sh in Cloud Shell first; it prints this value."
-      }
-    },
-    "clientSecret": {
-      "type": "securestring",
-      "metadata": {
-        "description": "Client secret of that app registration (deploy/register-app.sh prints it once). Stored only in Key Vault."
-      }
-    },
     "containerImage": {
       "type": "string",
       "defaultValue": "ghcr.io/ohomaidi/perception-cockpit:latest"
@@ -93,6 +81,7 @@
     "stName": "[concat(variables('prefix'), 'st', variables('sfx'))]",
     "shareName": "cockpit",
     "kvSecretsOfficer": "b86a8fe4-44ce-4948-aee5-eccb2c155cd7",
+    "contributor": "b24988ac-6180-42a0-ab88-20f7382dd24c",
     "fileZone": "[concat('privatelink.file.', environment().suffixes.storage)]",
     "cfRanges": [
       "173.245.48.0/20",
@@ -312,7 +301,7 @@
         "[resourceId('Microsoft.KeyVault/vaults', variables('kvName'))]"
       ],
       "properties": {
-        "value": "[parameters('clientSecret')]"
+        "value": "unset"
       }
     },
     {
@@ -393,6 +382,19 @@
       ],
       "properties": {
         "roleDefinitionId": "[subscriptionResourceId('Microsoft.Authorization/roleDefinitions', variables('kvSecretsOfficer'))]",
+        "principalId": "[reference(resourceId('Microsoft.ManagedIdentity/userAssignedIdentities', variables('uamiName')), '2023-01-31').principalId]",
+        "principalType": "ServicePrincipal"
+      }
+    },
+    {
+      "type": "Microsoft.Authorization/roleAssignments",
+      "apiVersion": "2022-04-01",
+      "name": "[guid(resourceGroup().id, resourceId('Microsoft.ManagedIdentity/userAssignedIdentities', variables('uamiName')), variables('contributor'))]",
+      "dependsOn": [
+        "[resourceId('Microsoft.ManagedIdentity/userAssignedIdentities', variables('uamiName'))]"
+      ],
+      "properties": {
+        "roleDefinitionId": "[subscriptionResourceId('Microsoft.Authorization/roleDefinitions', variables('contributor'))]",
         "principalId": "[reference(resourceId('Microsoft.ManagedIdentity/userAssignedIdentities', variables('uamiName')), '2023-01-31').principalId]",
         "principalType": "ServicePrincipal"
       }
@@ -481,7 +483,7 @@
           "secrets": [
             {
               "name": "client-secret",
-              "value": "[parameters('clientSecret')]"
+              "value": "unset"
             }
           ]
         },
@@ -501,7 +503,7 @@
                 },
                 {
                   "name": "CLIENT_ID",
-                  "value": "[parameters('clientId')]"
+                  "value": "unset"
                 },
                 {
                   "name": "CLIENT_SECRET",
@@ -517,7 +519,15 @@
                 },
                 {
                   "name": "COCKPIT_TRUST_EASYAUTH",
-                  "value": "[if(equals(parameters('signIn'), 'entra'), '1', '0')]"
+                  "value": "0"
+                },
+                {
+                  "name": "COCKPIT_SIGNIN",
+                  "value": "[parameters('signIn')]"
+                },
+                {
+                  "name": "COCKPIT_ARM_APP_ID",
+                  "value": "[resourceId('Microsoft.App/containerApps', variables('appName'))]"
                 },
                 {
                   "name": "COCKPIT_CF_ACCESS_TEAM",
@@ -584,46 +594,6 @@
           }
         }
       }
-    },
-    {
-      "type": "Microsoft.App/containerApps/authConfigs",
-      "apiVersion": "2024-10-02-preview",
-      "name": "[concat(variables('appName'), '/current')]",
-      "condition": "[equals(parameters('signIn'), 'entra')]",
-      "dependsOn": [
-        "[resourceId('Microsoft.App/containerApps', variables('appName'))]"
-      ],
-      "properties": {
-        "platform": {
-          "enabled": true
-        },
-        "globalValidation": {
-          "requireAuthentication": true,
-          "unauthenticatedClientAction": "RedirectToLoginPage",
-          "excludedPaths": [
-            "/api/health"
-          ]
-        },
-        "identityProviders": {
-          "azureActiveDirectory": {
-            "enabled": true,
-            "registration": {
-              "clientId": "[parameters('clientId')]",
-              "clientSecretSettingName": "client-secret",
-              "openIdIssuer": "[concat(environment().authentication.loginEndpoint, subscription().tenantId, '/v2.0')]"
-            },
-            "validation": {
-              "allowedAudiences": [
-                "[parameters('clientId')]",
-                "[concat('api://', parameters('clientId'))]"
-              ]
-            }
-          }
-        },
-        "login": {
-          "preserveUrlFragmentsForLogins": true
-        }
-      }
     }
   ],
   "outputs": {
@@ -631,16 +601,9 @@
       "type": "string",
       "value": "[concat('https://', reference(resourceId('Microsoft.App/containerApps', variables('appName')), '2024-10-02-preview').configuration.ingress.fqdn)]"
     },
-    "redirectUris": {
-      "type": "array",
-      "value": [
-        "[concat('https://', reference(resourceId('Microsoft.App/containerApps', variables('appName')), '2024-10-02-preview').configuration.ingress.fqdn, '/.auth/login/aad/callback')]",
-        "[concat('https://', reference(resourceId('Microsoft.App/containerApps', variables('appName')), '2024-10-02-preview').configuration.ingress.fqdn, '/')]"
-      ]
-    },
     "nextStep": {
       "type": "string",
-      "value": "[concat('Run: ./deploy/register-app.sh --add-redirects ', parameters('clientId'), ' https://', reference(resourceId('Microsoft.App/containerApps', variables('appName')), '2024-10-02-preview').configuration.ingress.fqdn, '  then open the cockpit URL to start the setup wizard.')]"
+      "value": "Open cockpitUrl. On first visit the cockpit creates its own app registration (one admin sign-in), then the setup wizard starts."
     },
     "keyVaultName": {
       "type": "string",

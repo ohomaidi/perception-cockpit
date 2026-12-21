@@ -9,13 +9,9 @@ Standard-library Python, no dependencies. Runs on a laptop or on Azure Container
 
 ## Deploy to your tenant
 
-Open **Azure Cloud Shell** (Bash) at [shell.azure.com](https://shell.azure.com), signed in to your own tenant as an admin, and run:
+[![Deploy to Azure](https://aka.ms/deploytoazurebutton)](https://portal.azure.com/#create/Microsoft.Template/uri/https%3A%2F%2Fraw.githubusercontent.com%2Fohomaidi%2Fperception-cockpit%2Fmain%2Fdeploy%2Fazuredeploy.json)
 
-```bash
-bash <(curl -fsSL https://raw.githubusercontent.com/ohomaidi/perception-cockpit/main/deploy/install.sh)
-```
-
-One command does everything: the app registration in your tenant, permissions and admin consent, the Azure resources, and sign-in. It ends by printing your cockpit's address. Details and options: [deploy/README.md](deploy/README.md).
+Click **Deploy to Azure**, pick a subscription, a new resource group and a region (UAE North keeps data in the UAE), then **Review + create**. When it finishes, open the **cockpitUrl** from the deployment's Outputs. On first visit the cockpit asks one admin to sign in, creates its own app registration with every permission and admin consent, and turns on sign-in. Then the setup wizard starts. Details: [deploy/README.md](deploy/README.md).
 
 ## Run locally
 ```bash

@@ -168,7 +168,50 @@ document.addEventListener('input', e => { if (e.target.closest('#seMount')) retu
   if (d.times) A[d.times] = t.value.split(',').map(x => x.trim()).filter(Boolean);
   if (d.cell) A[d.cell] = { ...(A[d.cell] || {}), [d.row]: Number(t.value || 0) };
   if (d.tcell) { const rows = [...(A[d.tcell] || [])]; rows[+d.i] = { ...rows[+d.i], [d.c]: t.type === 'checkbox' ? t.checked : t.value }; A[d.tcell] = rows; } });
-load();
+// ---------- first run on Azure: the cockpit creates its own app registration ----------
+let BOOT = null, bootTimer = null;
+function renderBoot() { const b = BOOT || {}, log = (b.log || []).map(l => `<div class="h">✓ ${esc(l)}</div>`).join('');
+  $('#exitSetup').style.display = 'none'; $('.bar').style.display = 'none';
+  $('#steps').innerHTML = '<button class="step on"><i>1</i>Create the app registration</button><button class="step"><i>2</i>Connect</button><button class="step"><i>3</i>About your SOC</button><button class="step"><i>4</i>Review and apply</button>';
+  $('#appnav').innerHTML = '';
+  let body;
+  if (b.phase === 'waiting') body = `<div class="q"><div class="t">Sign in as an admin of this tenant</div>
+      <div class="h">Open <a href="${esc(b.verification_uri)}" target="_blank" rel="noopener" style="color:var(--accent)">${esc(b.verification_uri)}</a> and enter this code. Accept the permissions it asks for (they let this one-time setup create the app registration and grant its consent).</div>
+      <div style="font:700 34px ui-monospace,Menlo,monospace;letter-spacing:4px;margin:16px 0">${esc(b.user_code)}</div>
+      <button class="btn sm" id="copyCode">Copy code</button> <a class="btn sm primary" href="${esc(b.verification_uri)}" target="_blank" rel="noopener">Open sign-in page</a>
+      <div class="h" style="margin-top:12px">Waiting for you to finish signing in…</div></div>`;
+  else if (b.phase === 'working') body = `<div class="q"><div class="t">Setting up…</div>${log}<div class="h">Working…</div></div>`;
+  else if (b.phase === 'restarting') body = `<div class="q"><div class="t">Almost done</div>${log}<div class="h">The cockpit is restarting with its own sign-in. This page will reload and ask you to sign in with your work account.</div>
+      ${b.consent_url ? `<div class="banner bad" style="margin-top:12px"><b>One step for a Global Administrator:</b> your account could not grant admin consent. Ask one to open <a href="${esc(b.consent_url)}" target="_blank" rel="noopener" style="color:inherit">this consent link</a>.</div>` : ''}</div>`;
+  else body = `${b.phase === 'failed' ? `<div class="banner bad"><b>That did not finish.</b> ${esc(b.error)}</div>${log ? `<div class="q">${log}</div>` : ''}` : ''}
+    <div class="q" style="display:flex;gap:14px;align-items:center"><div style="flex:1"><div class="t">Create it for me (recommended)</div>
+      <div class="h">You sign in once as an admin of this tenant. The cockpit then creates its app registration with every permission it needs, grants admin consent, keeps the secret in Key Vault and turns on sign-in. Takes about two minutes. Best done by a Global Administrator (or a Privileged Role Administrator); with lesser rights it still works and gives you a consent link for one.</div></div>
+      <button class="btn primary" id="bootStart">${b.phase === 'failed' ? 'Try again' : 'Create for me'}</button></div>
+    <details class="q"><summary class="t" style="cursor:pointer">My tenant blocks device-code sign-in</summary>
+      <div class="h" style="margin:8px 0">An admin runs <code>deploy/register-app.sh</code> from the project on GitHub in Azure Cloud Shell, then <code>deploy/register-app.sh --add-redirects &lt;client-id&gt; ${esc(location.origin)}</code>. Paste the client ID and secret it printed here.</div>
+      <input id="mId" placeholder="Client ID" style="width:100%;margin:4px 0;padding:10px;border-radius:8px;border:1px solid var(--line);background:var(--panel2);color:var(--ink)">
+      <input id="mSecret" type="password" placeholder="Client secret" style="width:100%;margin:4px 0;padding:10px;border-radius:8px;border:1px solid var(--line);background:var(--panel2);color:var(--ink)">
+      <button class="btn" id="bootManual" style="margin-top:6px">Use these</button> <span class="h" id="mMsg"></span></details>`;
+  $('#page').innerHTML = `<h1>Create the cockpit's app registration</h1><p class="why">Everything in Azure is deployed. One step before setup: the cockpit needs its own identity in your tenant, to read incidents and run Perception, and to put Microsoft Entra sign-in in front of every page.</p>${body}`;
+  clearTimeout(bootTimer);
+  if (['waiting', 'working'].includes(b.phase)) bootTimer = setTimeout(pollBoot, 3000);
+  if (b.phase === 'restarting') bootTimer = setTimeout(waitRestart, 8000); }
+async function pollBoot() { try { BOOT = await fetch('/api/bootstrap').then(r => r.json()); } catch (e) { return waitRestart(); }
+  if (!BOOT.needed && BOOT.phase !== 'restarting') return location.reload(); renderBoot(); }
+async function waitRestart() { try { const r = await fetch('/api/bootstrap', { redirect: 'manual' });
+    if (r.type === 'opaqueredirect' || r.status === 401 || r.status === 302) return location.reload();
+    const d = await r.json(); if (!d.needed) return location.reload(); } catch (e) { }
+  bootTimer = setTimeout(waitRestart, 5000); }
+document.addEventListener('click', async e => { const t = e.target.closest('#bootStart,#bootManual,#copyCode'); if (!t) return;
+  if (t.id === 'copyCode') { navigator.clipboard.writeText(BOOT.user_code); t.textContent = 'Copied'; return; }
+  if (t.id === 'bootStart') { t.disabled = true; t.textContent = 'Starting…'; BOOT = await post('/api/bootstrap/start', {});
+    if (BOOT.error && !BOOT.phase) BOOT = { phase: 'failed', error: BOOT.error }; return renderBoot(); }
+  if (t.id === 'bootManual') { t.disabled = true; $('#mMsg').textContent = 'Checking…'; const r = await post('/api/bootstrap/manual', { client_id: $('#mId').value, secret: $('#mSecret').value });
+    if (r.error) { t.disabled = false; $('#mMsg').textContent = r.error; return; } BOOT = r; return renderBoot(); } });
+
+(async () => { try { BOOT = await fetch('/api/bootstrap').then(r => r.json()); } catch (e) { BOOT = null; }
+  if (BOOT && (BOOT.needed || BOOT.phase === 'restarting')) return renderBoot();
+  load(); })();
 </script>
 </body>
 </html>

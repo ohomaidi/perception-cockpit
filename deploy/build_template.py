@@ -19,10 +19,6 @@ params = {
                  "metadata": {"description": "Region. UAE North keeps data in the UAE."}},
     "namePrefix": {"type": "string", "defaultValue": "pcockpit", "maxLength": 10,
                    "metadata": {"description": "Short prefix for resource names (lowercase letters and digits)."}},
-    "clientId": {"type": "string",
-                 "metadata": {"description": "Application (client) ID of the Perception Cockpit app registration in YOUR tenant. Simplest: skip this form and run deploy/install.sh in Cloud Shell, which creates it and deploys everything. Otherwise run deploy/register-app.sh in Cloud Shell first; it prints this value."}},
-    "clientSecret": {"type": "securestring",
-                     "metadata": {"description": "Client secret of that app registration (deploy/register-app.sh prints it once). Stored only in Key Vault."}},
     "containerImage": {"type": "string", "defaultValue": "ghcr.io/ohomaidi/perception-cockpit:latest"},
     "internalOnly": {"type": "bool", "defaultValue": False,
                      "metadata": {"description": "true = reachable only from your network (VPN / ExpressRoute). Cannot be changed later."}},
@@ -47,6 +43,7 @@ variables = {
     "stName": "[concat(variables('prefix'), 'st', variables('sfx'))]",
     "shareName": "cockpit",
     "kvSecretsOfficer": "b86a8fe4-44ce-4948-aee5-eccb2c155cd7",
+    "contributor": "b24988ac-6180-42a0-ab88-20f7382dd24c",
     "fileZone": "[concat('privatelink.file.', environment().suffixes.storage)]",
     "cfRanges": ["173.245.48.0/20", "103.21.244.0/22", "103.22.200.0/22", "103.31.4.0/22", "141.101.64.0/18", "108.162.192.0/18",
                  "190.93.240.0/20", "188.114.96.0/20", "197.234.240.0/22", "198.41.128.0/17", "162.158.0.0/15", "104.16.0.0/13",
@@ -114,11 +111,17 @@ resources = [
                     "enablePurgeProtection": True, "publicNetworkAccess": "Disabled",
                     "networkAcls": {"bypass": "AzureServices", "defaultAction": "Deny"}}},
     {"type": "Microsoft.KeyVault/vaults/secrets", "apiVersion": "2023-07-01", "name": "[concat(variables('kvName'), '/client-secret')]",
-     "dependsOn": [KV], "properties": {"value": P("clientSecret")}},
+     "dependsOn": [KV], "properties": {"value": "unset"}},   # replaced by the cockpit on first run
     *private_endpoint("kv", KV, "vault", "kvZone"),
     {"type": "Microsoft.Authorization/roleAssignments", "apiVersion": "2022-04-01", "scope": f"[concat('Microsoft.KeyVault/vaults/', variables('kvName'))]",
      "name": f"[guid({KV[1:-1]}, {UAMI[1:-1]}, variables('kvSecretsOfficer'))]", "dependsOn": [KV, UAMI],
      "properties": {"roleDefinitionId": "[subscriptionResourceId('Microsoft.Authorization/roleDefinitions', variables('kvSecretsOfficer'))]",
+                    "principalId": f"[reference({UAMI[1:-1]}, '2023-01-31').principalId]", "principalType": "ServicePrincipal"}},
+    # The cockpit's identity switches on its own sign-in on first run: it writes the container app's auth config
+    # and a new revision with its client ID. Contributor on this resource group only (the cockpit's own resources).
+    {"type": "Microsoft.Authorization/roleAssignments", "apiVersion": "2022-04-01",
+     "name": f"[guid(resourceGroup().id, {UAMI[1:-1]}, variables('contributor'))]", "dependsOn": [UAMI],
+     "properties": {"roleDefinitionId": "[subscriptionResourceId('Microsoft.Authorization/roleDefinitions', variables('contributor'))]",
                     "principalId": f"[reference({UAMI[1:-1]}, '2023-01-31').principalId]", "principalType": "ServicePrincipal"}},
     # ---- Container Apps environment + NFS mount
     {"type": "Microsoft.App/managedEnvironments", "apiVersion": "2024-10-02-preview", "name": V("envName"), "location": P("location"),
@@ -150,17 +153,19 @@ resources = [
                          "ipSecurityRestrictions": "[if(equals(parameters('signIn'), 'cloudflareAccess'), variables('cfRules').cfRules, json('[]'))]"},
              # The client secret is passed as an encrypted Container Apps secret, not a Key Vault reference: with the vault
              # private-only, the first revision hung in provisioning while resolving the reference (see deploy/LESSONS.md).
-             "secrets": [{"name": "client-secret", "value": P("clientSecret")}]},
+             "secrets": [{"name": "client-secret", "value": "unset"}]},   # replaced by the cockpit on first run
          "template": {
              "containers": [{
                  "name": "cockpit", "image": P("containerImage"), "resources": {"cpu": "[json('0.5')]", "memory": "1Gi"},
                  "env": [
                      {"name": "TENANT_ID", "value": "[subscription().tenantId]"},
-                     {"name": "CLIENT_ID", "value": P("clientId")},
+                     {"name": "CLIENT_ID", "value": "unset"},                       # set by the cockpit on first run (cockpit/bootstrap.py)
                      {"name": "CLIENT_SECRET", "secretRef": "client-secret"},
                      {"name": "COCKPIT_AUTH", "value": "app"},
                      {"name": "COCKPIT_BIND", "value": "0.0.0.0"},
-                     {"name": "COCKPIT_TRUST_EASYAUTH", "value": "[if(equals(parameters('signIn'), 'entra'), '1', '0')]"},
+                     {"name": "COCKPIT_TRUST_EASYAUTH", "value": "0"},             # turned on with sign-in, on first run
+                     {"name": "COCKPIT_SIGNIN", "value": P("signIn")},
+                     {"name": "COCKPIT_ARM_APP_ID", "value": "[resourceId('Microsoft.App/containerApps', variables('appName'))]"},
                      {"name": "COCKPIT_CF_ACCESS_TEAM", "value": "[if(equals(parameters('signIn'), 'cloudflareAccess'), parameters('cloudflareTeam'), '')]"},
                      {"name": "COCKPIT_CF_ACCESS_AUD", "value": "[if(equals(parameters('signIn'), 'cloudflareAccess'), parameters('cloudflareAud'), '')]"},
                      {"name": "COCKPIT_DATA_DIR", "value": "/data"},
@@ -172,26 +177,11 @@ resources = [
              "volumes": [{"name": "data", "storageType": "EmptyDir"},
                          {"name": "share", "storageType": "NfsAzureFile", "storageName": "cockpitdata"}],
              "scale": {"minReplicas": 1, "maxReplicas": 1}}}},
-    # ---- sign-in in front of everything: Entra ID, this tenant only
-    {"type": "Microsoft.App/containerApps/authConfigs", "apiVersion": "2024-10-02-preview", "name": "[concat(variables('appName'), '/current')]",
-     "condition": "[equals(parameters('signIn'), 'entra')]",
-     "dependsOn": [APP],
-     "properties": {"platform": {"enabled": True},
-                    "globalValidation": {"requireAuthentication": True, "unauthenticatedClientAction": "RedirectToLoginPage",
-                                         "excludedPaths": ["/api/health"]},
-                    "identityProviders": {"azureActiveDirectory": {"enabled": True, "registration": {
-                        "clientId": P("clientId"), "clientSecretSettingName": "client-secret",
-                        "openIdIssuer": "[concat(environment().authentication.loginEndpoint, subscription().tenantId, '/v2.0')]"},
-                        "validation": {"allowedAudiences": [P("clientId"), "[concat('api://', parameters('clientId'))]"]}}},
-                    "login": {"preserveUrlFragmentsForLogins": True}}},
 ]
 
 outputs = {
     "cockpitUrl": {"type": "string", "value": f"[concat('https://', reference({APP[1:-1]}, '2024-10-02-preview').configuration.ingress.fqdn)]"},
-    "redirectUris": {"type": "array", "value": [
-        f"[concat('https://', reference({APP[1:-1]}, '2024-10-02-preview').configuration.ingress.fqdn, '/.auth/login/aad/callback')]",
-        f"[concat('https://', reference({APP[1:-1]}, '2024-10-02-preview').configuration.ingress.fqdn, '/')]"]},
-    "nextStep": {"type": "string", "value": f"[concat('Run: ./deploy/register-app.sh --add-redirects ', parameters('clientId'), ' https://', reference({APP[1:-1]}, '2024-10-02-preview').configuration.ingress.fqdn, '  then open the cockpit URL to start the setup wizard.')]"},
+    "nextStep": {"type": "string", "value": "Open cockpitUrl. On first visit the cockpit creates its own app registration (one admin sign-in), then the setup wizard starts."},
     "keyVaultName": {"type": "string", "value": V("kvName")},
 }
 

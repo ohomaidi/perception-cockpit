@@ -27,8 +27,8 @@ _KEYS = ("TENANT_ID", "CLIENT_ID", "CLIENT_SECRET", "PERCEPTION_MCP_URL", "PERCE
 ENV = {**_load_env(ROOT / ".env"), **{k: v for k, v in os.environ.items() if k.startswith("COCKPIT_") or k in _KEYS}}
 
 TENANT_ID = ENV.get("TENANT_ID", "")
-CLIENT_ID = ENV.get("CLIENT_ID", "")
-CLIENT_SECRET = ENV.get("CLIENT_SECRET", "")
+CLIENT_ID = "" if ENV.get("CLIENT_ID") == "unset" else ENV.get("CLIENT_ID", "")   # "unset" until the cockpit creates its app (bootstrap.py)
+CLIENT_SECRET = "" if ENV.get("CLIENT_SECRET") == "unset" else ENV.get("CLIENT_SECRET", "")
 MCP_URL = ENV.get("PERCEPTION_MCP_URL", "https://perception.microsoft.com/mcp")
 PERCEPTION_SCOPE = ENV.get("PERCEPTION_SCOPE", "https://api.securitycopilot.microsoft.com/Perception.Operate.All")
 GRAPH_SCOPE = ENV.get("GRAPH_SCOPE", "https://graph.microsoft.com/.default")
