@@ -1,4 +1,6 @@
 [
  {"id": "holo", "name": "Hologram (3D)"},
- {"id": "radar", "name": "Radar (2D)"}
+ {"id": "radar", "name": "Radar (2D)"},
+ {"id": "heist", "name": "Heist City (3D)"},
+ {"id": "blocks", "name": "Blocks (3D voxel)"}
 ]

@@ -1,0 +1,30 @@
+/* Blocks theme: voxel island. Square corners, bevelled panels, chunky monospace labels. Style only: no real game fonts, textures or art. */
+body[data-theme="blocks"]{--bg:#2B3A55;--ink:#FFFFFF;--ink2:#D6D6D6;--ink3:#A0A0A0;--accent:#7CFF6B;--accent-2:#3C8DFF;--line:rgba(255,255,255,.28);--corner:#ffffff;
+ --panel:rgba(28,28,30,.9);--panel-2:rgba(255,255,255,.06);--glass-blur:0px;--radius:0px;--needs-bg:rgba(60,40,0,.9);--needs-line:rgba(255,176,32,.7);--pp-fg:#102010;
+ --font:"Menlo","SF Mono","Consolas","Courier New",monospace;--pix:"Menlo","SF Mono","Consolas","Courier New",monospace}
+body[data-theme="blocks"] #stage canvas{position:absolute;inset:0;width:100%;height:100%;display:block;image-rendering:pixelated}
+body[data-theme="blocks"] .panel{box-shadow:inset 2px 2px 0 rgba(255,255,255,.18),inset -2px -2px 0 rgba(0,0,0,.45);border-width:2px}
+body[data-theme="blocks"] #brand .t,body[data-theme="blocks"] .pt,body[data-theme="blocks"] .kpi b,body[data-theme="blocks"] #cap .t{text-shadow:2px 2px 0 #3A3A3A;letter-spacing:.04em}
+body[data-theme="blocks"] .kpi b{font-family:var(--pix);font-weight:700}
+body[data-theme="blocks"] .agl{position:absolute;transform:translate(-50%,0);display:flex;flex-direction:column;align-items:center;gap:3px;text-align:center;width:210px;transition:opacity .4s}
+body[data-theme="blocks"] .agl.up{transform:translate(-50%,-100%)}
+body[data-theme="blocks"] .agl .nm{pointer-events:auto;cursor:pointer;font:700 13px var(--pix);color:#fff;background:rgba(0,0,0,.55);border:0;padding:3px 7px;text-shadow:2px 2px 0 #3A3A3A}
+body[data-theme="blocks"] .agl .hu{font:12px var(--pix);color:#E0E0E0;text-shadow:1px 1px 0 #000;display:none}
+body[data-theme="blocks"] .agl.working .hu,body[data-theme="blocks"] .agl.blocked .hu,body[data-theme="blocks"] .agl:hover .hu{display:block}
+body[data-theme="blocks"] .agl .st{font:700 11px var(--pix);letter-spacing:.08em;text-transform:uppercase;text-shadow:1px 1px 0 #000}body[data-theme="blocks"] .agl .st:empty{display:none}
+body[data-theme="blocks"] .agl .cap{display:none;margin-top:4px;max-width:230px;font:12px/1.4 var(--pix);padding:6px 9px;background:rgba(16,6,24,.92);border:2px solid #4A2A8A;outline:2px solid rgba(0,0,0,.6);text-align:left;color:#fff}
+body[data-theme="blocks"] .agl .cap .ac{display:block;margin-top:3px;font-size:10px;color:#A8A8A8;text-transform:uppercase}
+body[data-theme="blocks"] .agl.working .cap,body[data-theme="blocks"] .agl.blocked .cap{display:block}body[data-theme="blocks"] .agl.blocked .cap{border-color:#B07A10}
+body[data-theme="blocks"] .agl.dim{opacity:.5}
+.bcLbl{position:absolute;transform:translate(-50%,0);text-align:center;width:340px;font-family:var(--pix)}
+.bcLbl .nm{display:inline-block;font:700 12px var(--pix);color:#E8D8FF;background:rgba(0,0,0,.55);padding:3px 8px;text-shadow:2px 2px 0 #3A3A3A}
+.bcLbl .cap{margin-top:5px;font:13px var(--pix);color:#fff;text-shadow:2px 2px 0 #222;min-height:18px}
+.bcLbl .ses{margin-top:3px;font:11px var(--pix);color:#E0E0E0;text-shadow:1px 1px 0 #000}
+.oreLbl{position:absolute;transform:translate(-50%,-100%);font:700 12px var(--pix);color:#fff;background:rgba(0,0,0,.55);padding:2px 6px;text-shadow:1px 1px 0 #000;white-space:nowrap}.oreLbl.hunted{opacity:.65}
+#blocksTip{position:fixed;padding:8px 10px;background:rgba(16,6,24,.95);border:2px solid #4A2A8A;font:12px/1.4 var(--pix);pointer-events:none;display:none;z-index:6;max-width:270px;color:#fff}#blocksTip span{color:#FFB020}
+#blocksBanner{position:fixed;left:0;right:var(--drawer);top:34%;text-align:center;pointer-events:none;z-index:4;opacity:0;transition:opacity .4s}
+#blocksBanner.on{opacity:1}
+#blocksBanner .b1{display:inline-block;font:700 clamp(28px,4vw,52px) var(--pix);color:#fff;text-shadow:4px 4px 0 #3A3A3A;padding:8px 18px;background:rgba(0,0,0,.35)}
+#blocksBanner.good .b1{color:#7CFF6B}#blocksBanner.warn .b1{color:#FFD040}#blocksBanner.bad .b1{color:#FF5050}
+#blocksBanner .b2{margin-top:8px;font:14px var(--pix);color:#fff;text-shadow:2px 2px 0 #000}
+body[data-theme="blocks"] .agl .cap:has(.tx:empty):has(.ac:empty){display:none!important}

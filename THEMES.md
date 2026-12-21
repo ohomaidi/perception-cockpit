@@ -68,4 +68,4 @@ Pick a theme with `?theme=<id>`, the picker in the top bar, the **T** key, or `t
 - Game-style themes are styles only: no real game names, logos, characters, music or artwork.
 - Labels must stay readable: agent short name at minimum, the human role and step when working.
 
-Reference implementations: `themes/holo` (three.js 3D, about 220 lines) and `themes/radar` (2D canvas, about 90 lines).
+Reference implementations: `themes/holo` (three.js 3D, about 220 lines), `themes/radar` (2D canvas, about 90 lines), `themes/heist` (neon city at night: safehouses, cars for hand-offs, wanted stars for incidents) and `themes/blocks` (voxel island: builds, thrown blocks, ore for incidents, sky follows local time).
