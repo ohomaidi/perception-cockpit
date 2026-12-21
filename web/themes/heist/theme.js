@@ -39,7 +39,8 @@ const AU = { ctx: null, on: true,
 
 /* ---------- scene ---------- */
 let renderer, scene, camera, GLOW, WIN, crown, crownHalo, hqLbl, tip, banner, PT, pMeta, pNext = 0, skyTex, skyCtx;
-const AG = {}, CARS = [], INC = {}, ROADS = {}, PICK = [];
+const AG = {}, CARS = [], INC = {}, ROADS = {}, PICK = [], SCRL = [];
+const domLbl = (cls, text, color) => { const e = document.createElement('div'); e.className = cls; e.textContent = text; e.style.color = color; labels.appendChild(e); return e; };
 const hq = { flash: 0 };
 const posOf = k => { const a = ANG[k] * Math.PI / 180; return new V3(Math.cos(a) * R, 0, Math.sin(a) * R); };
 const sprite = (c, s, op = 1) => { const m = new THREE.Sprite(new THREE.SpriteMaterial({ map: GLOW, color: c, transparent: true, opacity: op, depthWrite: false, blending: BLEND })); m.scale.set(s, s, 1); return m; };
@@ -56,21 +57,21 @@ function sky(h) { const night = ['#05030F', '#120A2E', '#1E0F3A'], dusk = ['#120
 function buildScene() {
   const canvas = document.createElement('canvas'); stage.appendChild(canvas);
   renderer = new THREE.WebGLRenderer({ canvas, antialias: true }); renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
-  scene = new THREE.Scene(); camera = new THREE.PerspectiveCamera(46, 1, .5, 6000);
+  scene = new THREE.Scene(); camera = new THREE.PerspectiveCamera(46, 1, 4, 6000);
   skyTex = canvasTex(4, 512, () => { }); skyCtx = skyTex._ctx; scene.background = skyTex; scene.fog = new THREE.Fog(0x3A1250, 800, 2200);
   GLOW = canvasTex(128, 128, x => { const g = x.createRadialGradient(64, 64, 0, 64, 64, 64); g.addColorStop(0, 'rgba(255,255,255,1)'); g.addColorStop(.2, 'rgba(255,255,255,.8)'); g.addColorStop(.5, 'rgba(255,255,255,.18)'); g.addColorStop(1, 'rgba(255,255,255,0)'); x.fillStyle = g; x.fillRect(0, 0, 128, 128); });
   WIN = canvasTex(32, 16, (x, w, h) => { x.fillStyle = '#3a3a3a'; x.fillRect(0, 0, w, h); for (let i = 2; i < w; i += 5) { x.fillStyle = '#fff'; x.fillRect(i, 4, 3, 8); } }); WIN.wrapS = THREE.RepeatWrapping; WIN.repeat.set(4, 1);
   const ground = new THREE.Mesh(new THREE.PlaneGeometry(5000, 5000), new THREE.MeshBasicMaterial({ color: 0x0A0714 })); ground.rotation.x = -Math.PI / 2; ground.position.y = -.5; scene.add(ground);
   { const g = new THREE.GridHelper(1400, 70, 0x2a1a44, 0x1a1030); g.position.y = -.3; scene.add(g); }
   Object.entries(SECTOR).forEach(([team, [a0, a1]]) => { const c = TEAMC[team], t0 = a0 * Math.PI / 180, tl = (a1 - a0) * Math.PI / 180;
-    const w = new THREE.Mesh(new THREE.RingGeometry(70, 262, 48, 1, t0, tl), new THREE.MeshBasicMaterial({ color: c, transparent: true, opacity: .07, side: THREE.DoubleSide, depthWrite: false })); w.rotation.x = Math.PI / 2; w.position.y = .1; scene.add(w);
-    const edge = new THREE.Mesh(new THREE.RingGeometry(258, 262, 48, 1, t0, tl), new THREE.MeshBasicMaterial({ color: c, transparent: true, opacity: .5, side: THREE.DoubleSide })); edge.rotation.x = Math.PI / 2; edge.position.y = .2; scene.add(edge);
-    const mid = (a0 + a1) / 2 * Math.PI / 180, lbl = groundText(W.TEAM[team] + ' district', 150, '#' + c.getHexString()); lbl.position.set(Math.cos(mid) * 238, .3, Math.sin(mid) * 238); lbl.rotation.z = -mid - Math.PI / 2; scene.add(lbl); });
+    const w = new THREE.Mesh(new THREE.RingGeometry(70, 262, 48, 1, t0, tl), new THREE.MeshBasicMaterial({ color: c, transparent: true, opacity: .07, side: THREE.DoubleSide, depthWrite: false })); w.rotation.x = Math.PI / 2; w.position.y = .6; scene.add(w);
+    const edge = new THREE.Mesh(new THREE.RingGeometry(258, 262, 48, 1, t0, tl), new THREE.MeshBasicMaterial({ color: c, transparent: true, opacity: .5, side: THREE.DoubleSide })); edge.rotation.x = Math.PI / 2; edge.position.y = .9; scene.add(edge);
+    const mid = (a0 + a1) / 2 * Math.PI / 180; SCRL.push({ el: domLbl('distLbl', W.TEAM[team] + ' district', '#' + c.getHexString()), p: new V3(Math.cos(mid) * 266, 0, Math.sin(mid) * 266) }); });
   { const pts = []; for (let i = 0; i <= 80; i++) { const a = (-20 - i * 140 / 80) * Math.PI / 180; pts.push(new V3(Math.cos(a) * PERIM, .4, Math.sin(a) * PERIM)); }
     scene.add(new THREE.Line(new THREE.BufferGeometry().setFromPoints(pts), new THREE.LineBasicMaterial({ color: COL.yellow, transparent: true, opacity: .45 })));
-    [[0, 'now'], [24, '1 day'], [72, '3 days'], [168, '7 days']].forEach(([h, t]) => { const a = (-20 - Math.min(1, h / 168) * 140) * Math.PI / 180; const l = groundText(t, 60, '#FFE066'); l.position.set(Math.cos(a) * (PERIM + 52), .4, Math.sin(a) * (PERIM + 52)); l.rotation.z = -a - Math.PI / 2; scene.add(l);
+    [[0, 'now'], [24, '1 day'], [72, '3 days'], [168, '7 days']].forEach(([h, t]) => { const a = (-20 - Math.min(1, h / 168) * 140) * Math.PI / 180; SCRL.push({ el: domLbl('clkLbl', t, '#FFE066'), p: new V3(Math.cos(a) * (PERIM - 22), 0, Math.sin(a) * (PERIM - 22)) });
       const tick = new THREE.Mesh(new THREE.BoxGeometry(2, .5, 16), new THREE.MeshBasicMaterial({ color: COL.yellow })); tick.position.set(Math.cos(a) * PERIM, .4, Math.sin(a) * PERIM); tick.lookAt(0, .4, 0); scene.add(tick); });
-    const l = groundText('Incidents · last 7 days', 170, '#FFE066'); l.position.set(0, .4, -PERIM - 75); scene.add(l); }
+    SCRL.push({ el: domLbl('clkLbl title', 'Incidents · last 7 days', '#FFE066'), p: new V3(0, 0, -PERIM + 30) }); }
   const HQ = new THREE.Group(); scene.add(HQ);
   const tower = new THREE.Mesh(new THREE.BoxGeometry(40, 120, 40), new THREE.MeshBasicMaterial({ color: 0x1a1030 })); tower.position.y = 60; HQ.add(tower);
   const edges = new THREE.LineSegments(new THREE.EdgesGeometry(new THREE.BoxGeometry(41, 121, 41)), new THREE.LineBasicMaterial({ color: COL.pink })); edges.position.y = 60; HQ.add(edges);
@@ -181,7 +182,7 @@ function pointer() { const dom = renderer.domElement; dom.style.cursor = 'grab';
 /* ---------- frame ---------- */
 const proj = new V3();
 function place(el, p, disp = 'block') { proj.copy(p).project(camera); el.style.left = ((proj.x * .5 + .5) * innerWidth) + 'px'; el.style.top = ((-proj.y * .5 + .5) * innerHeight) + 'px'; el.style.display = proj.z < 1 && Math.abs(proj.x) < 1.2 && Math.abs(proj.y) < 1.2 ? disp : 'none'; }
-let T = 0, skyT = 0;
+let T = 0, skyT = 0, declT = 0;
 function frame(dt) { T += dt; cam.update(dt, U.reduced); if ((skyT -= dt) < 0) { skyT = 60; sky(U.localHours()); }
   hq.flash = Math.max(0, hq.flash - dt * .9); crown.rotation.z += dt * (.5 + hq.flash * 3); crownHalo.scale.setScalar(110 + hq.flash * 60 + Math.sin(T * 2) * 8);
   M.order.forEach(k => { const A = AG[k]; if (!A) return; const st = M.agents[k].st; A.flash = Math.max(0, A.flash - dt * 1.2); A.siren = Math.max(0, (A.siren || 0) - dt);
@@ -191,7 +192,9 @@ function frame(dt) { T += dt; cam.update(dt, U.reduced); if ((skyT -= dt) < 0) {
     ROADS[k].material.opacity = Math.max(st === 'working' ? .3 : .1, ROADS[k].material.opacity - dt * .3);
     const toCam = camera.position.clone().sub(A.pos).setY(0), behind = toCam.dot(A.pos) < 0 && A.pos.length() > 1; A.el.classList.toggle('up', behind);
     place(A.el, A.pos.clone().setY(behind ? A.h + 30 : -4), 'flex'); });
-  place(hqLbl, new V3(0, -6, 0));
+  place(hqLbl, new V3(0, -6, 0)); SCRL.forEach(L => place(L.el, L.p));
+  if ((declT -= dt) < 0) { declT = .25; W.declutter([{ el: hqLbl, pri: 100, nudge: true }, ...M.order.filter(k => AG[k]).map(k => ({ el: AG[k].el, pri: M.agents[k].st === 'working' ? 90 : 50 + W.facts(M.agents[k]).runs7, nudge: true })),
+    ...Object.values(INC).map(I => ({ el: I.el, pri: I.k === 'none' ? 40 : 20 })), ...SCRL.map(L => ({ el: L.el, pri: 10 }))]); }
   for (let n = CARS.length - 1; n >= 0; n--) { const K = CARS[n]; K.t += dt / K.dur; const u = Math.min(1, K.t), e = u < .5 ? 2 * u * u : 1 - Math.pow(-2 * u + 2, 2) / 2; K.g.position.lerpVectors(K.from, K.to, e); K.g.lookAt(K.to.x, 0, K.to.z);
     K.tail += dt; if (K.tail > .02) { K.tail = 0; const k = pNext = (pNext + 1) % 1200; Object.assign(pMeta[k], { life: .7, x: K.g.position.x, y: 3, z: K.g.position.z, vx: 0, vy: 0, vz: 0, c: K.c, dec: 1.6 }); }
     if (u >= 1) { scene.remove(K.g); CARS.splice(n, 1); K.onArrive && K.onArrive(); } }

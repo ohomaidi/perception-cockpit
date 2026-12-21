@@ -90,8 +90,8 @@ function focusCard(k) { const A = M.agents[k]; const st = A.live || {}; const te
   $('#focus').classList.add('on'); }
 
 /* ---------- readers ---------- */
-function openReader(html) { $('#reader').innerHTML = html; $('#reader').classList.add('on'); $('#scrim').classList.add('on'); }
-const closeReader = () => { $('#reader').classList.remove('on'); $('#scrim').classList.remove('on'); };
+function openReader(html) { $('#reader').classList.remove('wide'); $('#reader').innerHTML = html; $('#reader').classList.add('on'); $('#scrim').classList.add('on'); }
+const closeReader = () => { $('#reader').classList.remove('on', 'wide'); $('#scrim').classList.remove('on'); };
 async function openSession(id) {
   const [d, b] = await Promise.all([fetch('/api/sessions/' + id).then(r => r.json()), fetch('/api/app/results/' + id).then(r => r.json()).catch(() => null)]); const s = d.session;
   const v = b && b.verdict, vc = v ? (/true/i.test(v.label) ? 'tp' : /false|benign/i.test(v.label) ? 'fp' : 'other') : '';
@@ -121,7 +121,35 @@ function openIncident(id) { const i = ((M.state && M.state.incidents) || []).fin
   ${agentTag(i).replace('margin-left:auto;', '')}</div>
   <div class="muted" style="font-size:13px;margin-top:10px">${{ none: 'No agent has looked at this yet.', working: 'An agent is investigating this now. The report appears here when it is done.', needs_you: 'The agent paused and needs an answer from you in Defender.', report: 'The agent finished. Read its report, then close or act on the incident in Defender: the agent does not close incidents.', failed: 'The agent stopped before it finished. Run it again, or investigate in Defender.' }[(i.agent || {}).k || (c ? 'working' : 'none')]}</div>
   <div style="display:flex;gap:8px;margin-top:16px">${(i.agent || {}).sid ? `<button class="btn primary" data-ses="${esc(i.agent.sid)}">${i.agent.k === 'working' ? 'Follow the agent' : i.agent.k === 'needs_you' ? 'See what it needs' : "Read the agent's report"}</button>` : ''}<button class="btn ${(i.agent || {}).sid ? '' : 'primary'}" data-investigate="${esc(i.id)}">${(i.agent || {}).sid ? 'Investigate again' : 'Investigate now'}</button>${i.url ? `<a class="btn" href="${esc(i.url)}" target="_blank" rel="noopener">Open in Defender</a>` : ''}</div>`); }
-Object.assign(C, { openSession, openIncident, closeReader, caption });
+
+/* ---------- data view: the same facts the scene draws, as tables (printable) ---------- */
+const OUTC = { clean: ['#3DDC84', 'Completed'], issues: ['#FFB020', 'Results to review'], failed: ['#FF4D5E', "Didn't complete"], running: ['#4DA3FF', 'Running'] };
+function dataView() { const c = (M.state && M.state.counters) || {}, unc = U.uncovered(), all = U.activeIncidents(), incs = U.shownIncidents(), W_ = window.World;
+  const tone = W_ ? W_.tone(M, U) : 'ok', toneTxt = { ok: 'Every incident has an agent and nothing waits on a person.', attention: 'Some incidents have no agent.', urgent: 'A person is needed: an agent is waiting or a high incident has no agent.' }[tone];
+  const f = M.incFilter || {}, filtered = f.sev !== 'all' || f.st !== 'all' || f.age !== 'all';
+  const ageOf = i => { const h = (Date.now() - Date.parse(i.created_at)) / 36e5; return h < 1 ? Math.max(1, Math.round(h * 60)) + ' min' : h < 48 ? Math.round(h) + ' h' : Math.round(h / 24) + ' d'; };
+  const agentRows = M.order.map(k => { const A = M.agents[k], l = A.live || {}, hist = (l.history || []).slice(0, 10), nx = W_ ? W_.nextRun(A, U) : null;
+    const st = A.st === 'working' ? 'Working' : A.st === 'blocked' ? 'Blocked' : A.st === 'done' ? 'Report in' : 'Idle';
+    const ok = hist.filter(r => r.h === 'clean').length, bad = hist.filter(r => r.h === 'failed').length;
+    return `<tr><td><b>${esc(A.name)}</b><div class="dv-s">${esc((M.teams[A.team] || {}).name || A.team)}</div></td><td>${st}</td><td class="n">${l.runs_7d || 0}</td>
+      <td>${hist.length ? `<div class="dv-runs">${hist.map(r => `<span class="dv-run" data-ses="${esc(r.session)}" title="${esc((OUTC[r.h] || ['', r.h])[1])} · ${esc(U.dayLbl(U.parseT(r.t)))} ${U.hhmm(U.parseT(r.t))}" style="background:${(OUTC[r.h] || ['#888'])[0]}"></span>`).join('')}</div><div class="dv-s">${ok} completed · ${bad} didn't complete${hist.length - ok - bad ? ' · ' + (hist.length - ok - bad) + ' other' : ''}</div>` : '<span class="dv-s">No runs yet</span>'}</td>
+      <td class="n">${l.open_steps || 0}</td><td>${nx ? esc(nx) : '<span class="dv-s">Not scheduled</span>'}</td></tr>`; }).join('');
+  const incRows = incs.map(i => { const a = W_ ? W_.agentOf(i) : { k: 'none', label: '' }, col = W_ ? (W_.incident[a.k] || W_.incident.none)[0] : '#888';
+    return `<tr data-inc="${esc(i.id)}" class="dv-click"><td class="n">#${esc(i.id)}</td><td>${esc(i.title)}</td><td><span class="pill p-${esc(String(i.severity || '').toLowerCase())}">${esc(i.severity)}</span></td><td>${ageOf(i)}</td><td><span class="dv-dot" style="background:${col}"></span>${esc(a.label)}</td></tr>`; }).join('');
+  openReader(`<button class="btn x" data-close>Close</button><div class="rd-k">Data view · ${esc(M.profile.account || '')} · ${new Date().toLocaleString(undefined, { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })}</div>
+  <div class="rd-t">What the agents are doing</div>
+  <div class="rd-acts"><button class="btn" data-dvprint>Export PDF</button><a class="btn" href="/#/today">Open Today in the app</a></div>
+  <div class="dv-kpis"><div><b>${c.running || 0}</b><span>agent runs in progress</span></div><div><b>${c.needs_input || 0}</b><span>waiting for you</span></div><div><b>${unc.length}</b><span>incidents with no agent</span></div><div><b>${all.length}</b><span>active incidents</span></div></div>
+  <div class="rd-v ${tone === 'ok' ? 'fp' : tone === 'urgent' ? 'tp' : 'other'}"><span>${toneTxt}</span></div>
+  <div class="rd-h">Agents</div><div class="tblw"><table class="dv"><tr><th>Agent</th><th>Now</th><th class="n">Runs this week</th><th>Last 10 runs (newest on the right)</th><th class="n">Open steps</th><th>Next run</th></tr>${agentRows}</table></div>
+  <div class="dv-legend">${Object.values(OUTC).map(([c2, t]) => `<span><span class="dv-run" style="background:${c2}"></span>${t}</span>`).join('')}<span>Click a square to open that run's report.</span></div>
+  <div class="rd-h">Incidents${filtered ? ` · filtered: showing ${incs.length} of ${all.length}` : ''}</div>
+  ${incs.length ? `<div class="tblw"><table class="dv"><tr><th class="n">ID</th><th>Incident</th><th>Severity</th><th>Age</th><th>Agents</th></tr>${incRows}</table></div>` : '<div class="dv-s">No incidents match.</div>'}`);
+  $('#reader').classList.add('wide'); }
+document.addEventListener('click', e => { if (e.target.closest('#dataBtn')) { e.preventDefault(); dataView(); } if (e.target.closest('[data-dvprint]')) { document.body.classList.add('printing-reader'); window.print(); setTimeout(() => document.body.classList.remove('printing-reader'), 500); } });
+addEventListener('keydown', e => { if (/input|textarea|select/i.test(e.target.tagName)) return; if ((e.key === 'd' || e.key === 'D') && !e.metaKey && !e.ctrlKey) dataView(); });
+
+Object.assign(C, { openSession, openIncident, closeReader, caption, dataView });
 
 /* ---------- input ---------- */
 document.addEventListener('click', e => {

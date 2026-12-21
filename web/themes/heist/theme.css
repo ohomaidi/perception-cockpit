@@ -36,3 +36,8 @@ body[data-theme="heist"] .agl .facts{font-size:11px;color:#FFE9F5;text-shadow:1p
 .wantedLbl .ag{display:block;font:600 11px var(--font,system-ui);letter-spacing:0;text-shadow:1px 1px 0 #000,0 0 6px #000}
 body[data-theme="heist"] #stage canvas{touch-action:none}
 .wantedLbl .dotk{display:inline-block;width:8px;height:8px;border-radius:50%;margin-right:4px;vertical-align:1px;box-shadow:0 0 6px currentColor}.wantedLbl small{font-size:10px;opacity:.75}.wantedLbl .stars{font-size:12px!important}
+.distLbl,.clkLbl{position:absolute;transform:translate(-50%,-50%);font:italic 400 15px Impact,"Arial Narrow Bold",sans-serif;letter-spacing:.08em;text-transform:uppercase;text-shadow:2px 2px 0 #000,0 0 8px #000;white-space:nowrap;opacity:.85;pointer-events:none}
+.clkLbl{font-size:11px;opacity:.9}.clkLbl.title{font-size:14px}
+body[data-theme="heist"] .agl.compact .facts,body[data-theme="heist"] .agl.compact .hu{display:none}body[data-theme="heist"] .agl.compact:hover .facts{display:block}
+.faded{opacity:.22!important}body[data-theme="heist"] .agl.faded:hover{opacity:1!important}
+body[data-theme="heist"] .agl{width:max-content!important;max-width:320px}

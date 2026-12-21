@@ -32,3 +32,5 @@ body[data-theme="blocks"] .agl .facts{font:10.5px var(--pix);color:#fff;text-sha
 .bcLbl .sum{margin-top:4px;font:11.5px var(--pix);color:#fff;text-shadow:1px 1px 0 #222;white-space:nowrap}
 .oreLbl .dotk{display:inline-block;width:8px;height:8px;margin-right:4px;vertical-align:0}.oreLbl small{font-size:10px;opacity:.8}
 body[data-theme="blocks"] #stage canvas{touch-action:none}
+body[data-theme="blocks"] .agl.compact .facts,body[data-theme="blocks"] .agl.compact .hu{display:none}body[data-theme="blocks"] .agl.compact:hover .facts{display:block}body[data-theme="blocks"] .agl.faded:hover{opacity:1!important}
+body[data-theme="blocks"] .agl{width:max-content!important;max-width:320px}

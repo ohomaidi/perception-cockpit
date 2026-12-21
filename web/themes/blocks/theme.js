@@ -201,7 +201,7 @@ function sky(h) { let i = 0; while (i < SKY.length - 2 && h >= SKY[i + 1][0]) i+
 /* ---------- frame ---------- */
 const proj = new V3();
 function place(el, p, disp = 'block') { proj.copy(p).project(camera); el.style.left = ((proj.x * .5 + .5) * innerWidth) + 'px'; el.style.top = ((-proj.y * .5 + .5) * innerHeight) + 'px'; el.style.display = proj.z < 1 && Math.abs(proj.x) < 1.2 && Math.abs(proj.y) < 1.2 ? disp : 'none'; }
-let T = 0;
+let T = 0, declT = 0;
 function frame(dt) { T += dt; AU.ambient(dt); cam.update(dt, U.reduced); sky(U.localHours()); CLOUDS.forEach(c => { c.position.x += dt * (U.reduced ? 0 : 6); if (c.position.x > 700) c.position.x = -700; });
   core.flash = Math.max(0, core.flash - dt * .9); beam.material.color.lerp(core.color, dt * 2); beamCore.material.color.lerp(core.color, dt * 2);
   beam.material.opacity = .12 + Math.min(3, core.running) * .15 + core.flash * .3; beam.scale.x = beam.scale.z = 1 + (core.running ? .4 : 0) + Math.sin(T * 3) * .05;
@@ -211,6 +211,7 @@ function frame(dt) { T += dt; AU.ambient(dt); cam.update(dt, U.reduced); sky(U.l
     if (w && Math.random() < dt * 3) puff(A.top, A.col, 1, 14);
     const behind = camera.position.clone().sub(A.pos).setY(0).dot(A.pos.clone().setY(0)) < 0; A.el.classList.toggle('up', behind); place(A.el, A.pos.clone().add(new V3(0, behind ? A.h + 30 : -4, 0)), 'flex'); });
   place(bcLbl, new V3(0, 2 * S, 0));
+  if ((declT -= dt) < 0) { declT = .25; W.declutter([{ el: bcLbl, pri: 100, nudge: true }, ...M.order.filter(k => AG[k]).map(k => ({ el: AG[k].el, pri: M.agents[k].st === 'working' ? 90 : 50 + W.facts(M.agents[k]).runs7, nudge: true })), ...Object.values(ORES).map(O => ({ el: O.el, pri: O.k === 'none' ? 40 : 20 }))]); }
   for (let n = ITEMS.length - 1; n >= 0; n--) { const I = ITEMS[n]; I.t += dt / I.dur; const u = Math.min(1, I.t); I.m.position.lerpVectors(I.from, I.to, u); I.m.position.y += Math.sin(u * Math.PI) * 50; I.m.rotation.x += dt * 6; I.m.rotation.y += dt * 5;
     I.tail += dt; if (I.tail > .03) { I.tail = 0; const k = pNext = (pNext + 1) % 1000; Object.assign(pMeta[k], { life: .6, x: I.m.position.x, y: I.m.position.y, z: I.m.position.z, vx: 0, vy: -4, vz: 0, c: I.c, dec: 1.6, g: 0 }); }
     if (u >= 1) { scene.remove(I.m); ITEMS.splice(n, 1); I.onArrive && I.onArrive(); } }
