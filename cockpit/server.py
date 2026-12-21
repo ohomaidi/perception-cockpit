@@ -18,7 +18,7 @@ import urllib.parse
 from datetime import datetime, timezone
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
-from . import config
+from . import config, metrics
 
 ASSET_VERSION = os.environ.get("COCKPIT_VERSION") or str(int(time.time()))  # stamps script URLs per build
 
@@ -149,6 +149,7 @@ def state(store, collector, watchdog):
             "incidents_uncovered": sum(1 for i in active if not i["covered_by"]),
         },
         "health": {"collector": collector.status, "watchdog": watchdog.status},
+        "metrics": metrics.summary(store),
     }
 
 

@@ -21,6 +21,17 @@ def _iso(dt):
     return dt.strftime("%Y-%m-%dT%H:%M:%SZ")
 
 
+def _times(inc):
+    """The clock points the response-time metrics need: first malicious activity in any alert, and when it was resolved."""
+    al = inc.get("alerts") or []
+    first = min([a.get("firstActivityDateTime") for a in al if a.get("firstActivityDateTime")] or [None], key=lambda x: x or "")
+    resolved = None
+    if inc.get("status") == "resolved":
+        rs = [a.get("resolvedDateTime") for a in al if a.get("resolvedDateTime")]
+        resolved = max(rs) if rs else inc.get("lastUpdateDateTime")
+    return {"first_activity": first, "resolved_at": resolved}
+
+
 def _parse(ts):
     """Graph timestamps are UTC with up to 7 fractional digits; Python 3.9 can't parse those directly."""
     return datetime.strptime(ts[:19], "%Y-%m-%dT%H:%M:%S").replace(tzinfo=timezone.utc)
@@ -124,7 +135,7 @@ class Watchdog:
                          (iid, inc.get("displayName"), inc.get("severity"), inc.get("status"),
                           inc.get("classification"), inc.get("createdDateTime"), inc.get("lastUpdateDateTime"),
                           json.dumps(alert_ids), json.dumps(covered), inc.get("incidentWebUrl"),
-                          json.dumps({k: inc.get(k) for k in ("determination", "assignedTo", "tags")})))
+                          json.dumps({**{k: inc.get(k) for k in ("determination", "assignedTo", "tags")}, **_times(inc)})))
             base = {"session": None, "incident": iid, "title": inc.get("displayName"),
                     "severity": inc.get("severity"), "url": inc.get("incidentWebUrl")}
             evs = []

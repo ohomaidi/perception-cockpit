@@ -54,7 +54,8 @@ const lam = t => new THREE.MeshLambertMaterial({ map: t });
 
 /* ---------- scene ---------- */
 let renderer, scene, camera, hemi, sun, sunS, moonS, STARS, CLOUDS = [], beam, beamCore, bcLbl, tip, banner, PT, pMeta, pNext = 0, BOX;
-const AG = {}, ITEMS = [], ORES = {}, PICK = [];
+const AG = {}, ITEMS = [], ORES = {}, PICK = [], SCRL = [];
+const domLbl = (cls, text, color) => { const e = document.createElement('div'); e.className = cls; e.textContent = text; e.style.color = color; labels.appendChild(e); return e; };
 const core = { flash: 0, color: VIOLET.clone(), running: 0 }, H = {};
 const angDeg = (i, j) => (Math.atan2(j, i) * 180 / Math.PI + 360) % 360;
 function biomeOf(i, j) { const a = angDeg(i, j); for (const [t, [a0, a1]] of Object.entries(BIOME)) if ((a >= a0 && a <= a1) || (a + 360 >= a0 && a + 360 <= a1)) return t; return null; }
@@ -89,9 +90,9 @@ function buildScene() {
   instanced(BOX, new THREE.MeshLambertMaterial({ map: T_.leaves, transparent: true, opacity: .95 }), L.leaves);
   const wm = instanced(new THREE.BoxGeometry(S, S * .8, S), new THREE.MeshLambertMaterial({ map: T_.water, transparent: true, opacity: .78 }), L.water); if (wm) wm.position.y = -S * .1;
   { const sea = new THREE.Mesh(new THREE.PlaneGeometry(4000, 4000), new THREE.MeshLambertMaterial({ color: 0x3466C8 })); sea.rotation.x = -Math.PI / 2; sea.position.y = S * .65; scene.add(sea); }
-  Object.entries(BIOME).forEach(([t, [a0, a1]]) => { const m = (a0 + a1) / 2 * Math.PI / 180, s = sign(W.TEAM[t], TEAMHEX[t]); s.position.set(Math.cos(m) * 12.4 * S, 5.2 * S, Math.sin(m) * 12.4 * S); scene.add(s); });
-  { const sg = sign('Incidents · last 7 days', '#FFE066'); sg.position.set(0, 9 * S, -24 * S); scene.add(sg);
-    [[0, 'now'], [72, '3 days'], [168, '7 days']].forEach(([h, t]) => { const a = (-20 - Math.min(1, h / 168) * 140) * Math.PI / 180, s = sign(t, '#FFE066'); s.scale.set(32, 6, 1); s.position.set(Math.cos(a) * 21 * S, 2 * S, Math.sin(a) * 21 * S); scene.add(s); }); }
+  Object.entries(BIOME).forEach(([t, [a0, a1]]) => { const m = (a0 + a1) / 2 * Math.PI / 180; SCRL.push({ el: domLbl('bioLbl', W.TEAM[t], TEAMHEX[t]), p: new V3(Math.cos(m) * 12.6 * S, 1.5 * S, Math.sin(m) * 12.6 * S) }); });
+  SCRL.push({ el: domLbl('bioLbl clk', 'Incidents · last 7 days', '#FFE066'), p: new V3(0, 1 * S, -16.5 * S) });
+  [[0, 'now'], [72, '3 days'], [168, '7 days']].forEach(([h, t]) => { const a = (-20 - Math.min(1, h / 168) * 140) * Math.PI / 180; SCRL.push({ el: domLbl('bioLbl clk', t, '#FFE066'), p: new V3(Math.cos(a) * 17 * S, 1 * S, Math.sin(a) * 17 * S) }); });
   const base = []; for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) base.push([a, 3, b]); instanced(BOX, lam(T_.iron), base);
   beamCore = new THREE.Mesh(BOX, new THREE.MeshBasicMaterial({ map: T_.lamp, color: VIOLET })); beamCore.position.set(0, 4 * S + S / 2, 0); scene.add(beamCore); PICK.push({ obj: beamCore, kind: 'hq' });
   beam = new THREE.Mesh(new THREE.BoxGeometry(S * .55, 900, S * .55), new THREE.MeshBasicMaterial({ color: VIOLET, transparent: true, opacity: .5, depthWrite: false, blending: THREE.AdditiveBlending })); beam.position.set(0, 5 * S + 450, 0); scene.add(beam);
@@ -210,8 +211,8 @@ function frame(dt) { T += dt; AU.ambient(dt); cam.update(dt, U.reduced); sky(U.l
     A.item.visible = w || st === 'blocked'; if (A.item.visible) { A.item.rotation.y += dt * 4; A.item.position.y = A.h + 12 + Math.sin(T * 2) * 2; A.item.material.color.copy(A.anger > 0 || st === 'blocked' ? (Math.floor(T * 6) % 2 ? RED : AMBER) : A.col); }
     if (w && Math.random() < dt * 3) puff(A.top, A.col, 1, 14);
     const behind = camera.position.clone().sub(A.pos).setY(0).dot(A.pos.clone().setY(0)) < 0; A.el.classList.toggle('up', behind); place(A.el, A.pos.clone().add(new V3(0, behind ? A.h + 30 : -4, 0)), 'flex'); });
-  place(bcLbl, new V3(0, 2 * S, 0));
-  if ((declT -= dt) < 0) { declT = .25; W.declutter([{ el: bcLbl, pri: 100, nudge: true }, ...M.order.filter(k => AG[k]).map(k => ({ el: AG[k].el, pri: M.agents[k].st === 'working' ? 90 : 50 + W.facts(M.agents[k]).runs7, nudge: true })), ...Object.values(ORES).map(O => ({ el: O.el, pri: O.k === 'none' ? 40 : 20 }))]); }
+  place(bcLbl, new V3(0, 2 * S, 0)); SCRL.forEach(L => place(L.el, L.p));
+  if ((declT -= dt) < 0) { declT = .25; W.declutter([{ el: bcLbl, pri: 100, nudge: true }, ...M.order.filter(k => AG[k]).map(k => ({ el: AG[k].el, pri: M.agents[k].st === 'working' ? 90 : 50 + W.facts(M.agents[k]).runs7, nudge: true })), ...Object.values(ORES).map(O => ({ el: O.el, pri: O.k === 'none' ? 40 : 20 })), ...SCRL.map(L => ({ el: L.el, pri: 10 }))]); }
   for (let n = ITEMS.length - 1; n >= 0; n--) { const I = ITEMS[n]; I.t += dt / I.dur; const u = Math.min(1, I.t); I.m.position.lerpVectors(I.from, I.to, u); I.m.position.y += Math.sin(u * Math.PI) * 50; I.m.rotation.x += dt * 6; I.m.rotation.y += dt * 5;
     I.tail += dt; if (I.tail > .03) { I.tail = 0; const k = pNext = (pNext + 1) % 1000; Object.assign(pMeta[k], { life: .6, x: I.m.position.x, y: I.m.position.y, z: I.m.position.z, vx: 0, vy: -4, vz: 0, c: I.c, dec: 1.6, g: 0 }); }
     if (u >= 1) { scene.remove(I.m); ITEMS.splice(n, 1); I.onArrive && I.onArrive(); } }

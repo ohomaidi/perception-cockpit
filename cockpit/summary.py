@@ -102,6 +102,7 @@ def weekly(store, end=None, days=7):
         "detections": [{"name": d["name"], "group": d["group"], "techniques": d["techniques"], "source": d["source"], "session": d["session"]} for d in dets],
         "open_by_owner": [{"owner": k, "count": len(v), "top": [x["title"] for x in v[:3]]} for k, v in sorted(by_owner.items(), key=lambda kv: -len(kv[1]))],
         "decisions": decisions,
+        "response": __import__("cockpit.metrics", fromlist=["summary"]).summary(store, days, now=end),
         "activity": [{"playbook": pb, "runs": sum(1 for b in done if b["playbook"] == pb), "ok": sum(1 for b in ok if b["playbook"] == pb),
                       "failed": sum(1 for b in failed if b["playbook"] == pb), "open_actions": sum(1 for a in act_open for b in done if b["playbook"] == pb and a["session_id"] == b["id"])}
                      for pb in sorted({b["playbook"] for b in done}, key=lambda x: -sum(1 for b in done if b["playbook"] == x))],

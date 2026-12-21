@@ -50,7 +50,7 @@ TRUST_EASYAUTH = ENV.get("COCKPIT_TRUST_EASYAUTH", "0") == "1"   # Azure Contain
 SESSION_POLL_S = int(ENV.get("COCKPIT_SESSION_POLL_S", "15"))
 INCIDENT_POLL_S = int(ENV.get("COCKPIT_INCIDENT_POLL_S", "60"))
 UNCOVERED_AFTER_MIN = int(ENV.get("COCKPIT_UNCOVERED_AFTER_MIN", "15"))
-INCIDENT_LOOKBACK_DAYS = int(ENV.get("COCKPIT_INCIDENT_LOOKBACK_DAYS", "7"))
+INCIDENT_LOOKBACK_DAYS = int(ENV.get("COCKPIT_INCIDENT_LOOKBACK_DAYS", "14"))  # two weeks, so response times can compare to the week before
 
 ROSTER = json.loads((ROOT / "cockpit" / "roster.json").read_text())
 

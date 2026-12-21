@@ -34,3 +34,5 @@ body[data-theme="blocks"] .agl .facts{font:10.5px var(--pix);color:#fff;text-sha
 body[data-theme="blocks"] #stage canvas{touch-action:none}
 body[data-theme="blocks"] .agl.compact .facts,body[data-theme="blocks"] .agl.compact .hu{display:none}body[data-theme="blocks"] .agl.compact:hover .facts{display:block}body[data-theme="blocks"] .agl.faded:hover{opacity:1!important}
 body[data-theme="blocks"] .agl{width:max-content!important;max-width:320px}
+.bioLbl{position:absolute;transform:translate(-50%,-50%);font:700 13px var(--pix,Menlo,monospace);background:rgba(0,0,0,.5);padding:2px 8px;text-shadow:1px 1px 0 #000;white-space:nowrap;pointer-events:none}.bioLbl.clk{font-size:11px}
+body[data-theme="blocks"] .kpi span{font-size:11px;white-space:normal;max-width:120px;line-height:1.15}body[data-theme="blocks"] .kpi{padding:8px 10px;gap:7px}

@@ -172,3 +172,9 @@ body.wall #verdict{left:50%}
  body.printing-reader #reader *{color:#111!important}body.printing-reader #reader .btn,body.printing-reader #reader .rd-acts{display:none!important}body.printing-reader #reader .dv-run,body.printing-reader #reader .dv-dot{-webkit-print-color-adjust:exact;print-color-adjust:exact}
  body.printing-reader #reader table.dv td,body.printing-reader #reader table.dv th,body.printing-reader #reader .dv-kpis div,body.printing-reader #reader .rd-v{border-color:#bbb!important;background:#fff!important}body.printing-reader #reader tr{break-inside:avoid}}
 .faded{opacity:.22!important}
+#rtChip{position:fixed;left:16px;top:calc(var(--top) + 6px);z-index:4;display:flex;align-items:center;gap:14px;padding:7px 12px;cursor:pointer;color:var(--ink);font:12px var(--font)}
+#rtChip .rt-i{display:inline-flex;gap:6px;align-items:baseline}#rtChip .rt-i b{font-size:10.5px;letter-spacing:.12em;color:var(--ink3)}#rtChip .rt-i span{font-weight:700;font-size:14px;font-variant-numeric:tabular-nums}
+#rtChip .rt-w{font-size:10.5px;color:var(--ink3)}#rtChip:hover{border-color:var(--accent)}
+#reader .rt3{grid-template-columns:repeat(3,1fr)}#reader .rt3 div{display:flex;flex-direction:column;gap:3px}#reader .rt-k{font-size:11px!important;font-weight:700;letter-spacing:.06em;color:var(--ink3)!important}
+#reader .rt-tr{font-size:11.5px!important;font-weight:600}#reader .rt-tr.good{color:var(--green)!important}#reader .rt-tr.bad{color:var(--red)!important}#reader .rt-def{font-size:11px!important;color:var(--ink3)!important;margin-top:4px}
+@media print{#rtChip{display:none!important}}

@@ -122,6 +122,22 @@ function openIncident(id) { const i = ((M.state && M.state.incidents) || []).fin
   <div class="muted" style="font-size:13px;margin-top:10px">${{ none: 'No agent has looked at this yet.', working: 'An agent is investigating this now. The report appears here when it is done.', needs_you: 'The agent paused and needs an answer from you in Defender.', report: 'The agent finished. Read its report, then close or act on the incident in Defender: the agent does not close incidents.', failed: 'The agent stopped before it finished. Run it again, or investigate in Defender.' }[(i.agent || {}).k || (c ? 'working' : 'none')]}</div>
   <div style="display:flex;gap:8px;margin-top:16px">${(i.agent || {}).sid ? `<button class="btn primary" data-ses="${esc(i.agent.sid)}">${i.agent.k === 'working' ? 'Follow the agent' : i.agent.k === 'needs_you' ? 'See what it needs' : "Read the agent's report"}</button>` : ''}<button class="btn ${(i.agent || {}).sid ? '' : 'primary'}" data-investigate="${esc(i.id)}">${(i.agent || {}).sid ? 'Investigate again' : 'Investigate now'}</button>${i.url ? `<a class="btn" href="${esc(i.url)}" target="_blank" rel="noopener">Open in Defender</a>` : ''}</div>`); }
 
+
+/* ---------- response times (MTTD, MTTA, MTTR) ---------- */
+const RT = [['mttd', 'MTTD', 'Mean time to detect', 'First malicious activity in the alerts until Defender opened the incident.'],
+  ['mtta', 'MTTA', 'Mean time to acknowledge', 'Incident opened until an agent picked it up (watchdog or by hand).'],
+  ['mttr', 'MTTR', 'Mean time to resolve', 'Incident opened until it was resolved in Defender.']];
+const fmtMin = m => m == null ? '–' : m < 1 ? '<1 min' : m < 60 ? Math.round(m) + ' min' : m < 2880 ? (m / 60).toFixed(1) + ' h' : (m / 1440).toFixed(1) + ' d';
+function rtTrend(x) { if (x.avg_min == null || x.prev_avg_min == null) return ''; const d = x.avg_min - x.prev_avg_min; if (Math.abs(d) < .05 * x.prev_avg_min) return '<span class="rt-tr same">→ same as week before</span>';
+  return `<span class="rt-tr ${d < 0 ? 'good' : 'bad'}">${d < 0 ? '↓' : '↑'} from ${fmtMin(x.prev_avg_min)}</span>`; }
+function renderRT() { const m = M.state && M.state.metrics; let el = $('#rtChip'); if (!m) return;
+  if (!el) { el = document.createElement('button'); el.id = 'rtChip'; el.className = 'panel'; el.title = 'Response times over the last 7 days. Click for the Data view.'; el.onclick = () => dataView(); document.body.appendChild(el); }
+  el.innerHTML = RT.map(([k, s]) => `<span class="rt-i"><b>${s}</b><span>${fmtMin(m[k].avg_min)}</span></span>`).join('') + `<span class="rt-w">last ${m.days} days</span>`; }
+function rtSection() { const m = M.state && M.state.metrics; if (!m) return '';
+  return `<div class="rd-h">Response times · last ${m.days} days · ${m.incidents} incident${m.incidents === 1 ? '' : 's'} opened</div><div class="dv-kpis rt3">${RT.map(([k, s, long, def]) => { const x = m[k];
+    return `<div><span class="rt-k">${s} · ${long}</span><b>${fmtMin(x.avg_min)}</b><span>${x.n ? `median ${fmtMin(x.median_min)} · ${x.n} incident${x.n === 1 ? '' : 's'}` : k === 'mttr' ? 'No incident resolved in this window' : 'No data in this window'}</span>${rtTrend(x)}<span class="rt-def">${def}</span></div>`; }).join('')}</div>`; }
+on('state', () => renderRT());
+
 /* ---------- data view: the same facts the scene draws, as tables (printable) ---------- */
 const OUTC = { clean: ['#3DDC84', 'Completed'], issues: ['#FFB020', 'Results to review'], failed: ['#FF4D5E', "Didn't complete"], running: ['#4DA3FF', 'Running'] };
 function dataView() { const c = (M.state && M.state.counters) || {}, unc = U.uncovered(), all = U.activeIncidents(), incs = U.shownIncidents(), W_ = window.World;
@@ -132,7 +148,7 @@ function dataView() { const c = (M.state && M.state.counters) || {}, unc = U.unc
     const st = A.st === 'working' ? 'Working' : A.st === 'blocked' ? 'Blocked' : A.st === 'done' ? 'Report in' : 'Idle';
     const ok = hist.filter(r => r.h === 'clean').length, bad = hist.filter(r => r.h === 'failed').length;
     return `<tr><td><b>${esc(A.name)}</b><div class="dv-s">${esc((M.teams[A.team] || {}).name || A.team)}</div></td><td>${st}</td><td class="n">${l.runs_7d || 0}</td>
-      <td>${hist.length ? `<div class="dv-runs">${hist.map(r => `<span class="dv-run" data-ses="${esc(r.session)}" title="${esc((OUTC[r.h] || ['', r.h])[1])} · ${esc(U.dayLbl(U.parseT(r.t)))} ${U.hhmm(U.parseT(r.t))}" style="background:${(OUTC[r.h] || ['#888'])[0]}"></span>`).join('')}</div><div class="dv-s">${ok} completed · ${bad} didn't complete${hist.length - ok - bad ? ' · ' + (hist.length - ok - bad) + ' other' : ''}</div>` : '<span class="dv-s">No runs yet</span>'}</td>
+      <td>${hist.length ? `<div class="dv-runs">${hist.map(r => `<span class="dv-run" data-ses="${esc(r.session)}" title="${esc((OUTC[r.h] || ['', r.h])[1])} · ${esc(U.dayLbl(U.parseT(r.t)))} ${U.hhmm(U.parseT(r.t))}" style="background:${(OUTC[r.h] || ['#888'])[0]}"></span>`).join('')}</div><div class="dv-s">${[[ok, 'completed'], [hist.filter(r => r.h === 'issues').length, 'results to review'], [bad, "didn't complete"], [hist.filter(r => r.h === 'running').length, 'running']].filter(([n]) => n).map(([n, t]) => n + ' ' + t).join(' · ')}</div>` : '<span class="dv-s">No runs yet</span>'}</td>
       <td class="n">${l.open_steps || 0}</td><td>${nx ? esc(nx) : '<span class="dv-s">Not scheduled</span>'}</td></tr>`; }).join('');
   const incRows = incs.map(i => { const a = W_ ? W_.agentOf(i) : { k: 'none', label: '' }, col = W_ ? (W_.incident[a.k] || W_.incident.none)[0] : '#888';
     return `<tr data-inc="${esc(i.id)}" class="dv-click"><td class="n">#${esc(i.id)}</td><td>${esc(i.title)}</td><td><span class="pill p-${esc(String(i.severity || '').toLowerCase())}">${esc(i.severity)}</span></td><td>${ageOf(i)}</td><td><span class="dv-dot" style="background:${col}"></span>${esc(a.label)}</td></tr>`; }).join('');
@@ -141,6 +157,7 @@ function dataView() { const c = (M.state && M.state.counters) || {}, unc = U.unc
   <div class="rd-acts"><button class="btn" data-dvprint>Export PDF</button><a class="btn" href="/#/today">Open Today in the app</a></div>
   <div class="dv-kpis"><div><b>${c.running || 0}</b><span>agent runs in progress</span></div><div><b>${c.needs_input || 0}</b><span>waiting for you</span></div><div><b>${unc.length}</b><span>incidents with no agent</span></div><div><b>${all.length}</b><span>active incidents</span></div></div>
   <div class="rd-v ${tone === 'ok' ? 'fp' : tone === 'urgent' ? 'tp' : 'other'}"><span>${toneTxt}</span></div>
+  ${rtSection()}
   <div class="rd-h">Agents</div><div class="tblw"><table class="dv"><tr><th>Agent</th><th>Now</th><th class="n">Runs this week</th><th>Last 10 runs (newest on the right)</th><th class="n">Open steps</th><th>Next run</th></tr>${agentRows}</table></div>
   <div class="dv-legend">${Object.values(OUTC).map(([c2, t]) => `<span><span class="dv-run" style="background:${c2}"></span>${t}</span>`).join('')}<span>Click a square to open that run's report.</span></div>
   <div class="rd-h">Incidents${filtered ? ` · filtered: showing ${incs.length} of ${all.length}` : ''}</div>
