@@ -10,40 +10,27 @@ A guided first run of the Deploy to Azure path, the setup wizard and the questio
 | Microsoft 365 E5 or E7 (or Defender XDR with Defender Threat Intelligence) | Actor, tool and CVE runs use threat intelligence through Microsoft Graph |
 | A **Global Administrator** for about 5 minutes | Creating the app registration and granting admin consent |
 | A **Security Administrator** who can run Perception | Signs in to Perception once in the wizard; scheduled sessions run under this person |
-| **Owner** (or Contributor + User Access Administrator) on an Azure subscription | The template creates resources and one role assignment |
-| Azure CLI on the admin's machine (`az login --tenant <tenant-id>`) | Runs `register-app.sh` |
+| **Owner** (or Contributor + User Access Administrator) on an Azure subscription | The template creates resources and two role assignments for the cockpit's own identity |
 
 ## Steps and what "working" looks like
 
-0. **Prepare the subscription.**
-   ```bash
-   ./deploy/prepare-subscription.sh <subscription-id>
-   ```
-   ✔ Ends with "Ready". ✘ Skipping it makes the deployment fail with `ManagedEnvironmentOperationFailedDueToSubscriptionNotRegisteredForFeature`.
+1. **Deploy.** Click **Deploy to Azure** in [README.md](README.md). Pick the subscription, a new resource group and the region. Leave the rest. **Review + create.**
+   ✔ Succeeds in 10–20 minutes. The **Outputs** tab shows `cockpitUrl`.
+   ✘ Fails at the Container Apps environment with `ManagedEnvironmentOperationFailedDueToSubscriptionNotRegisteredForFeature`: run `./deploy/prepare-subscription.sh <subscription-id>` in Cloud Shell, let it finish, delete the resource group and deploy again.
+   ✘ Anything else: copy the failing resource's error from **Deployment details**.
 
-1. **Create the app registration.**
-   ```bash
-   ./deploy/register-app.sh
-   ```
-   ✔ Prints a tenant ID, a client ID, a client secret and an admin-consent link.
-   ✘ "Perception (Security Copilot API) is not in this tenant yet": Perception isn't set up, so stop here.
+2. **Open `cockpitUrl`: Create the app registration.** The first page shows **Create for me**. Click it, open the sign-in page, enter the code, sign in as a Global Administrator and accept the permissions.
+   ✔ The page lists: created the app registration, created its secret, granted admin consent, switched on sign-in, restarting. About a minute later it reloads and asks you to sign in.
+   ✘ "Perception (Security Copilot) is not set up in this tenant yet": stop here.
+   ✘ "Could not read this container app in Azure": the cockpit's new role is still applying. Wait five minutes and click **Try again**.
+   ✘ The tenant blocks device-code sign-in: use **My tenant blocks device-code sign-in** on the same page.
 
-2. **Grant admin consent** (Global Administrator): open the printed link and accept.
-   ✔ Entra → App registrations → Perception Cockpit → API permissions shows every line as **Granted**.
+3. **Check in Entra:** App registrations → **Perception Cockpit (<app name>)** → API permissions shows every line as **Granted**.
 
-3. **Deploy.** Use the **Deploy to Azure** button in [README.md](README.md): pick a new resource group and region, and paste the client ID and secret.
-   ✔ The deployment succeeds in 10–20 minutes. The **Outputs** tab shows `cockpitUrl` and `nextStep`.
-   ✘ If it fails, copy the failing resource's error message from the deployment's **Deployment details**.
-
-4. **Allow sign-in at the cockpit's address.** Run the command from `nextStep`:
-   ```bash
-   ./deploy/register-app.sh --add-redirects <client-id> https://<cockpit-host>
-   ```
-
-5. **Open `cockpitUrl`.** Sign in with a tenant account.
+4. **Sign in at `cockpitUrl`.** Sign in with a tenant account.
    ✔ The setup wizard opens on **Connect**.
 
-6. **Connect step.**
+5. **Connect step.**
    - **Sign in to Perception:** the Security Administrator signs in.
    - **Sign in and fix:** completes agent roles and device-access group membership. It only adds; nothing is removed.
    - **Run checks again.** ✔ All five checks are green:
@@ -53,13 +40,13 @@ A guided first run of the Deploy to Azure path, the setup wizard and the questio
      - Agent permissions
      - Threat intelligence
 
-7. **Questionnaire.** Answer for the real SOC: team sizes, incident volume, tracked actors, subscriptions (use **List my subscriptions**), websites only if verified and inside agreed test windows, and the monthly budget.
+6. **Questionnaire.** Answer for the real SOC: team sizes, incident volume, tracked actors, subscriptions (use **List my subscriptions**), websites only if verified and inside agreed test windows, and the monthly budget.
 
-8. **Review the plan.** Check each schedule's reason, the days and times, and the monthly estimate against the budget. Untick anything unwanted.
+7. **Review the plan.** Check each schedule's reason, the days and times, and the monthly estimate against the budget. Untick anything unwanted.
 
-9. **Apply in dry run.** ✔ The cockpit opens. **⋯ → Automation** says dry run. Within a few minutes the log shows the scheduler's and watchdog's decisions, and nothing is started.
+8. **Apply in dry run.** ✔ The cockpit opens. **⋯ → Automation** says dry run. Within a few minutes the log shows the scheduler's and watchdog's decisions, and nothing is started.
 
-10. **One live check (optional).** Pick an incident in the cockpit and click **Investigate now**.
+9. **One live check (optional).** Pick an incident in the cockpit and click **Investigate now**.
     ✔ A session appears in Perception, under the Security Administrator's name, and on the cockpit.
 
 ## What to send back
