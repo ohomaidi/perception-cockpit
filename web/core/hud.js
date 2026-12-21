@@ -180,7 +180,7 @@ document.addEventListener('click', e => {
 $('#scrim').onclick = closeReader;
 function toggleMenu(v) { const on = v ?? !$('#menu').classList.contains('on'); $('#menu').classList.toggle('on', on); $('#menuBtn').setAttribute('aria-expanded', on); }
 $('#menuBtn').onclick = () => toggleMenu();
-$('#optSound').onchange = e => C.setSetting('sound', e.target.checked); $('#optVoice').onchange = e => C.setSetting('voice', e.target.checked);
+
 $('#optWall').onchange = e => C.setSetting('wall', e.target.checked); $('#wallBtn').onclick = () => C.setSetting('wall', !M.settings.wall);
 $('#themeSel').onchange = e => C.switchTheme(e.target.value);
 $('#pp').onclick = () => C.togglePlay(); $('#ses').onchange = e => C.startReplay(e.target.value); $('#goLive').onclick = () => C.goLive();
@@ -191,7 +191,7 @@ $('#bar').onclick = e => { const r = e.currentTarget.getBoundingClientRect(); C.
 $('#brief').onclick = () => C.brief();
 $('#enter').onclick = () => { $('#boot').style.opacity = 0; setTimeout(() => $('#boot').remove(), 1300); C.enter(); };
 addEventListener('keydown', e => { if (/SELECT|INPUT|TEXTAREA/.test(e.target.tagName)) return; const k = e.key.toLowerCase();
-  if (e.code === 'Space') { e.preventDefault(); C.togglePlay(); } else if (k === 'm') C.setSetting('sound', !M.settings.sound); else if (k === 'v') C.setSetting('voice', !M.settings.voice);
+  if (e.code === 'Space') { e.preventDefault(); C.togglePlay(); }
   else if (k === 'b') C.brief(); else if (k === 'w') C.setSetting('wall', !M.settings.wall); else if (k === 't') cycleTheme();
   else if (k === 'escape') { if ($('#reader').classList.contains('on')) closeReader(); else if (M.focused) C.home(); else toggleMenu(false); } });
 function cycleTheme() { if (THEMES.length < 2) return; const i = THEMES.findIndex(t => t.id === M.themeId); C.switchTheme(THEMES[(i + 1) % THEMES.length].id); }
@@ -227,7 +227,7 @@ on('mission_done', v => { const hl = { clean: 'CLEAN', issues: 'ISSUES', failed_
   V.classList.remove('on'); void V.offsetWidth; V.classList.add('on'); clearTimeout(V._t); V._t = setTimeout(() => V.classList.remove('on'), 16000);
   V.querySelector('[data-close-verdict]').onclick = () => V.classList.remove('on'); caption('Mission complete', v.headline.split(/[;.]/)[0]); });
 on('focus', p => { if (M.settings.wall) C.setSetting('wall', false); focusCard(p.agent); }); on('home', () => $('#focus').classList.remove('on'));
-on('settings', s => { $('#optSound').checked = s.sound; $('#optVoice').checked = s.voice; applyLayout(); });
+on('settings', () => applyLayout());
 const SRC = { manual: 'You', watchdog: 'Watchdog', scheduler: 'Scheduler' };
 function actionText(a) { return a.status === 'started' ? `${SRC[a.source] || a.source} started ${a.playbook}` : a.status === 'dry_run' ? `Dry run: would start ${a.playbook}` :
   a.status === 'duplicate' ? `${a.playbook} already started for this` : `${a.playbook} not started: ${a.detail || a.status}`; }

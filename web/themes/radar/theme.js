@@ -64,7 +64,7 @@ function draw(dt) { T += dt; sweep = (sweep + dt * 70) % 360;
   g.restore(); }
 
 function wire() {
-  on('enter', () => { try { ctxA = new (window.AudioContext || window.webkitAudioContext)(); } catch (e) { } snd(660, .3, .05); });
+  on('enter', () => { });
   on('settings', s => { sOn = s.sound; }); on('layout', resize);
   on('mission_start', () => { Object.keys(typed).forEach(k => delete typed[k]); snd(330, .5, .06, 'triangle'); });
   on('handoff', p => fx('tracer', { agent: p.to, col: TEAM[M.agents[p.to].team] }));

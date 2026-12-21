@@ -27,17 +27,15 @@
   <button id="mode" title="Switch between live and replay"><span class="d"></span><span id="modeTxt">LIVE</span><span class="clk" id="modeClk"></span></button>
   <div id="clock"><b id="clk">--:--</b><span id="hand"></span></div>
   <button class="dvBtn" id="dataBtn" title="See this as data (D)">▤ Data view</button>
-  <button class="ib" id="brief" title="Brief me (B)" aria-label="Spoken briefing"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3zM19 10v2a7 7 0 0 1-14 0v-2M12 19v3"/></svg></button>
+  <button class="ib" id="brief" title="Briefing (B)" aria-label="Briefing"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3zM19 10v2a7 7 0 0 1-14 0v-2M12 19v3"/></svg></button>
   <button class="ib" id="wallBtn" title="Wall mode (W)" aria-label="Wall mode"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M3 4h18v13H3zM8 21h8M12 17v4"/></svg></button>
   <button class="ib" id="menuBtn" title="Settings" aria-label="Settings" aria-expanded="false"><svg width="17" height="17" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="5" cy="12" r="1.8"/><circle cx="12" cy="12" r="1.8"/><circle cx="19" cy="12" r="1.8"/></svg></button>
   <div id="menu" class="panel" role="menu">
    <a class="row" href="/schedule" style="display:block;color:var(--accent);text-decoration:none;font-weight:600">Schedule: what runs and when →</a>
    <label>Theme <select id="themeSel" aria-label="Theme"></select></label>
-   <label>Sound <input type="checkbox" id="optSound" checked></label>
-   <label>Voice <input type="checkbox" id="optVoice" checked></label>
    <label>Wall mode <input type="checkbox" id="optWall"></label>
    <div class="row" style="display:block;font-size:12px;color:var(--ink2);line-height:1.6" id="autoState">Automation status loading…</div>
-   <div class="keys"><kbd>Space</kbd> play or pause replay · <kbd>B</kbd> brief me · <kbd>W</kbd> wall mode · <kbd>T</kbd> next theme · <kbd>M</kbd> sound · <kbd>V</kbd> voice · <kbd>Esc</kbd> back</div>
+   <div class="keys"><kbd>Space</kbd> play or pause replay · <kbd>B</kbd> briefing · <kbd>W</kbd> wall mode · <kbd>T</kbd> next theme · <kbd>Esc</kbd> back</div>
   </div>
  </div>
 </header>

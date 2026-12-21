@@ -21,7 +21,7 @@ const SECTOR = { blue: [-168, -36], red: [-10, 60], green: [84, 192] };
 
 /* ---------- sound ---------- */
 const AU = { ctx: null, on: true,
-  init() { if (this.ctx) return; try { const c = this.ctx = new (window.AudioContext || window.webkitAudioContext)(); this.master = c.createGain(); this.master.gain.value = 0; this.master.connect(c.destination);
+  init() { return; /* the Live view is silent */ if (this.ctx) return; try { const c = this.ctx = new (window.AudioContext || window.webkitAudioContext)(); this.master = c.createGain(); this.master.gain.value = 0; this.master.connect(c.destination);
     const comp = c.createDynamicsCompressor(); comp.connect(this.master); this.out = comp; const lp = c.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 700; const pg = c.createGain(); pg.gain.value = .05; lp.connect(pg); pg.connect(comp);
     [55, 110, 164.8, 220, 261.6].forEach((f, i) => { const o = c.createOscillator(); o.type = i ? 'sawtooth' : 'triangle'; o.frequency.value = f; o.detune.value = U.rand(-10, 10); const g = c.createGain(); g.gain.value = [.9, .35, .25, .2, .12][i]; o.connect(g); g.connect(lp); o.start(); });
     const lfo = c.createOscillator(); lfo.frequency.value = .08; const lg = c.createGain(); lg.gain.value = 380; lfo.connect(lg); lg.connect(lp.frequency); lfo.start();

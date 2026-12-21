@@ -8,7 +8,7 @@ const TEAMC = { blue: COL.blue, red: COL.red, green: COL.green, core: COL.violet
 
 /* ---------- sound (from the story kit) ---------- */
 const AU = { ctx: null, on: true,
-  init() { if (this.ctx) return; try { const c = this.ctx = new (window.AudioContext || window.webkitAudioContext)();
+  init() { return; /* the Live view is silent */ if (this.ctx) return; try { const c = this.ctx = new (window.AudioContext || window.webkitAudioContext)();
     this.master = c.createGain(); this.master.gain.value = 0; this.master.connect(c.destination); const comp = c.createDynamicsCompressor(); comp.connect(this.master); this.out = comp;
     const d = c.createDelay(1.5); d.delayTime.value = .42; const fb = c.createGain(); fb.gain.value = .35; const dl = c.createBiquadFilter(); dl.type = 'lowpass'; dl.frequency.value = 1800; d.connect(fb); fb.connect(dl); dl.connect(d); d.connect(comp); this.fx = d;
     const pf = c.createBiquadFilter(); pf.type = 'lowpass'; pf.frequency.value = 420; const pg = c.createGain(); pg.gain.value = .09; pf.connect(pg); pg.connect(comp);

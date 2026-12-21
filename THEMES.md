@@ -4,9 +4,9 @@ The cockpit has three layers. A theme only touches the last one.
 
 | Layer | Files | Owns |
 |---|---|---|
-| Event engine | `web/core/engine.js` | data from the collector, agent state, replay and live stream, voice, briefing text. Emits events. Knows nothing about looks |
+| Event engine | `web/core/engine.js` | data from the collector, agent state, replay and live stream, briefing text. Emits events. Knows nothing about looks |
 | Shared HUD | `web/core/hud.js`, `web/core/hud.css` | panels (Incoming, Mission log, Needs you, Findings, Agent focus), transport bar, readers, verdict card, boot screen, keys |
-| Theme | `web/themes/<id>/theme.js` + `theme.css` | the world in `#stage` and `#labels`, its sound, its voice tuning, and the HUD skin |
+| Theme | `web/themes/<id>/theme.js` + `theme.css` | the world in `#stage` and `#labels` and the HUD skin |
 
 Pick a theme with `?theme=<id>`, the picker in the top bar, the **T** key, or `theme_id` in the account profile (`cockpit/profile.json`). Register it in `web/themes/themes.json`.
 
@@ -17,7 +17,6 @@ Pick a theme with `?theme=<id>`, the picker in the top bar, the **T** key, or `t
   let C, M, U, on, stage, labels;
   window.Cockpit.registerTheme({
     id: 'mytheme', name: 'My theme',
-    voice: { rate: 1.0, pitch: 1.0, prefer: /Daniel/i },          // optional
     colorOf: key => '#fff',                                         // colour for an agent key (HUD log dots, focus card)
     init(ctx) { ({ Cockpit: C, M, U, on, stage, labels } = ctx);  // build your world into stage
       on('handoff', p => { /* animate core -> p.to */ });
@@ -41,7 +40,7 @@ Pick a theme with `?theme=<id>`, the picker in the top bar, the **T** key, or `t
 
 | Event | Payload | Meaning |
 |---|---|---|
-| `enter` | | user entered; audio may start now |
+| `enter` | | user entered the Live view |
 | `state` | `/api/state` | incidents, sessions or counters refreshed |
 | `mode` | `{mode}` | live or replay |
 | `mission_start` | `{session, title, playbook, t, mode}` | a session started |
@@ -57,7 +56,7 @@ Pick a theme with `?theme=<id>`, the picker in the top bar, the **T** key, or `t
 | `mission_done` | `{session, health, headline, bullets, url, mode}` | session finished; health `clean issues failed_inside failed` |
 | `focus` / `home` | `{agent}` / | user focused an agent / went back |
 | `layout` | `{wall}` | wall mode toggled; refit your stage |
-| `settings` | `{sound, voice, wall}` | sound or voice toggled |
+| `settings` | `{wall}` | wall mode toggled |
 | `frame` | `dt` | every animation frame (also `theme.frame`) |
 
 ## Rules
@@ -65,6 +64,7 @@ Pick a theme with `?theme=<id>`, the picker in the top bar, the **T** key, or `t
 - Never fake activity: every movement maps to one of the events above. Idle means idle.
 - Replay must always look like replay (the HUD labels it; do not hide `#mode`).
 - Respect `U.reduced` (reduced motion) and `M.fastForward`.
+- The Live view is silent: themes make no sound and no speech.
 - Game-style themes are styles only: no real game names, logos, characters, music or artwork.
 - Labels must stay readable: agent short name at minimum, the human role and step when working.
 

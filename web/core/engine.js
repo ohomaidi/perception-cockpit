@@ -11,7 +11,7 @@ const M = {
   state: null, profile: { tz_name: 'UTC', tz_offset_h: 0, handovers: [], account: '' },
   teams: {}, agents: {}, order: [], mission: {}, needs: [],
   mode: 'live', focused: null, fastForward: false,
-  settings: { sound: true, voice: true, wall: false },
+  settings: { sound: false, voice: false, wall: false },  // the Live view is silent: no speech, music or effects
   replay: { evs: [], i: 0, clock: 0, speed: 60, playing: false, sid: null, t0: 0, t1: 0 },
   theme: null, themeId: null, layout: { top: 76, right: 412, bottom: 0, left: 0, wall: false }
 };
@@ -57,11 +57,11 @@ function emit(k, p) { for (const f of (BUS[k] || [])) { try { f(p, M); } catch (
 const VO = { v: null, last: 0,
   pick() { if (!('speechSynthesis' in window)) return; const vs = speechSynthesis.getVoices(); const pref = (M.theme && M.theme.voice && M.theme.voice.prefer) || /Daniel|Arthur|UK English Male/i;
     this.v = vs.find(v => pref.test(v.name)) || vs.find(v => v.lang === (M.profile.locale || 'en-GB')) || vs.find(v => /^en/.test(v.lang)) || null; },
-  say(text, prio = 1) { if (!M.settings.voice || !M.settings.sound || M.fastForward || !('speechSynthesis' in window)) return; const n = performance.now();
+  say(text, prio = 1) { return; if (!M.settings.voice || !M.settings.sound || M.fastForward || !('speechSynthesis' in window)) return; const n = performance.now();
     if (prio < 2 && (speechSynthesis.speaking || n - this.last < 3500)) return; if (prio >= 2) speechSynthesis.cancel(); if (!this.v) this.pick();
     const u = new SpeechSynthesisUtterance(text); const tv = (M.theme && M.theme.voice) || {}; if (this.v) u.voice = this.v; u.rate = tv.rate || 1.03; u.pitch = tv.pitch || .92; u.volume = .95;
     this.last = n; speechSynthesis.speak(u); emit('speech', { text }); } };
-if ('speechSynthesis' in window) speechSynthesis.onvoiceschanged = () => VO.pick();
+
 
 /* ---------- data ---------- */
 const api = p => fetch(p, { cache: 'no-store' }).then(r => r.json());
@@ -118,14 +118,14 @@ function liveLine() { const w = M.order.filter(k => M.agents[k].st === 'working'
 /* ---------- interactions ---------- */
 function focus(k) { if (!M.agents[k] || k === 'orchestrator') return; M.focused = k; emit('focus', { agent: k }); }
 function home() { M.focused = null; emit('home', {}); }
-function setSetting(k, v) { M.settings[k] = v; if (k === 'voice' || k === 'sound') { if (!v && 'speechSynthesis' in window) speechSynthesis.cancel(); } emit('settings', { ...M.settings }); }
+function setSetting(k, v) { if (k === 'sound' || k === 'voice') v = false; M.settings[k] = v; if (k === 'voice' || k === 'sound') { if (!v && 'speechSynthesis' in window) speechSynthesis.cancel(); } emit('settings', { ...M.settings }); }
 function brief() { if (!M.state) return; const incs = U.activeIncidents(), unc = U.uncovered(); const top = incs.find(i => (i.severity || '').toLowerCase() === 'high') || incs[0];
   const last = (M.state.sessions || [])[0]; const nh = U.nextHandover();
   const txt = [`It is ${U.hhmm(Date.now())}.`, incs.length ? `${incs.length} active incidents, ${unc.length ? unc.length + ' without an agent' : 'all covered by agents'}.` : 'No active incidents.',
     top ? `Highest priority: incident ${top.id}, ${top.title}, ${top.severity} severity.` : '',
     last ? `Last mission: ${last.playbook}, ${last.health === 'clean' ? 'done' : last.health === 'issues' ? 'results to review' : "didn't complete"}. ${U.headline(last.summary_head).split(/[;.]/)[0]}.` : '',
     nh ? `Next handover at ${nh.lbl}.` : ''].filter(Boolean).join(' ');
-  emit('brief', { text: txt }); const was = M.settings.voice; M.settings.voice = true; VO.say(txt, 3); M.settings.voice = was; }
+  emit('brief', { text: txt }); }
 
 /* ---------- themes ---------- */
 let themeReady = null;

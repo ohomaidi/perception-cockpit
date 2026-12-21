@@ -21,7 +21,7 @@ const col = h => new THREE.Color(h);
 
 /* ---------- sound ---------- */
 const AU = { ctx: null, on: true, next: 0,
-  init() { if (this.ctx) return; try { const c = this.ctx = new (window.AudioContext || window.webkitAudioContext)(); this.master = c.createGain(); this.master.gain.value = 0; this.master.connect(c.destination);
+  init() { return; /* the Live view is silent */ if (this.ctx) return; try { const c = this.ctx = new (window.AudioContext || window.webkitAudioContext)(); this.master = c.createGain(); this.master.gain.value = 0; this.master.connect(c.destination);
     const d = c.createDelay(1); d.delayTime.value = .33; const fb = c.createGain(); fb.gain.value = .3; d.connect(fb); fb.connect(d); d.connect(this.master); this.out = c.createGain(); this.out.connect(this.master); this.out.connect(d);
     this.noise = c.createBuffer(1, c.sampleRate / 2, c.sampleRate); const n = this.noise.getChannelData(0); for (let i = 0; i < n.length; i++) n[i] = Math.random() * 2 - 1;
     this.master.gain.linearRampToValueAtTime(this.on ? .9 : 0, c.currentTime + 2); } catch (e) { this.ctx = null; } },
