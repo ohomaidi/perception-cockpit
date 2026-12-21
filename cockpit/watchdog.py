@@ -29,7 +29,22 @@ def _times(inc):
     if inc.get("status") == "resolved":
         rs = [a.get("resolvedDateTime") for a in al if a.get("resolvedDateTime")]
         resolved = max(rs) if rs else inc.get("lastUpdateDateTime")
-    return {"first_activity": first, "resolved_at": resolved}
+    return {"first_activity": first, "resolved_at": resolved, "assets": _assets(al)}
+
+
+def _assets(alerts):
+    """Names of the endpoints, identities and workloads in an incident's alert evidence (for highlighting in reports)."""
+    out = {}
+    for a in alerts:
+        for e in a.get("evidence") or []:
+            t = (e.get("@odata.type") or "").rsplit(".", 1)[-1]
+            ua = e.get("userAccount") or {}
+            for name, kind in ((e.get("deviceDnsName") or e.get("hostName"), "device"), (ua.get("userPrincipalName"), "identity"),
+                               (ua.get("accountName") if t == "userEvidence" else None, "identity"), (e.get("resourceName"), "workload"),
+                               (e.get("mailboxPrimaryAddress"), "identity"), (e.get("ipAddress"), "ip"), (e.get("displayName") if t in ("cloudApplicationEvidence", "servicePrincipalEvidence") else None, "workload")):
+                if name and len(str(name)) >= 3:
+                    out[str(name)] = kind
+    return [{"n": k, "t": v} for k, v in list(out.items())[:40]]
 
 
 def _parse(ts):

@@ -35,5 +35,32 @@ function render(src) { const L = clean(src).split('\n'), out = []; let i = 0;
     if (p.length > 1 && p.every(x => /^\*\*[^*]+:?\*\*:?\s*/.test(x.trim()))) out.push('<dl class="kv">' + p.map(x => { const mm = x.trim().match(/^\*\*([^*]+?):?\*\*:?\s*(.*)$/); return `<dt>${inline(mm[1])}</dt><dd>${inline(mm[2])}</dd>`; }).join('') + '</dl>');
     else out.push('<p>' + inline(p.join(' ')) + '</p>'); }
   return out.join('\n'); }
-window.MD = { render, inline, esc };
+
+/* ---------- highlighting: asset names (light blue), crown jewels (crown), critical steps (red !) ---------- */
+let CAT = null;
+function assets() { if (!CAT) CAT = fetch('/api/app/assets').then(r => r.json()).catch(() => ({ assets: [] })); return CAT; }
+const KINDS = { device: 'Endpoint', identity: 'Identity', workload: 'Workload', ip: 'IP address' };
+const reEsc = s => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+const URGENT = /\b(immediately|urgent(ly)?|critical(ly)?|as soon as possible|asap|without delay|right away|before (any|further|anything)|first priority|top priority)\b/i;
+function matcher(cat) { if (cat._re) return cat._re; const by = {};
+  (cat.assets || []).forEach(a => { by[a.n.toLowerCase()] = a; });
+  const names = Object.keys(by).sort((a, b) => b.length - a.length).slice(0, 2500).map(reEsc);
+  const parts = ['([\\w.+-]+@[\\w-]+(?:\\.[\\w-]+)+)', '(\\b(?:\\d{1,3}\\.){3}\\d{1,3}\\b)'];
+  if (names.length) parts.push('(?<![\\w.@-])(' + names.join('|') + ')(?![\\w-])');
+  cat._re = { re: new RegExp(parts.join('|'), 'gi'), by }; return cat._re; }
+function mark(root, cat) { if (!root || !cat) return; const { re, by } = matcher(cat);
+  const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT, { acceptNode: n => n.nodeValue.trim() && !n.parentElement.closest('.asset,script,style,select,option,textarea,.no-mark') ? NodeFilter.FILTER_ACCEPT : NodeFilter.FILTER_REJECT });
+  const nodes = []; while (walker.nextNode()) nodes.push(walker.currentNode);
+  nodes.forEach(n => { const t = n.nodeValue; re.lastIndex = 0; if (!re.test(t)) return; re.lastIndex = 0; const frag = document.createDocumentFragment(); let last = 0, m;
+    while ((m = re.exec(t))) { const txt = m[0], a = by[txt.toLowerCase()], kind = a ? a.t : m[1] ? 'identity' : m[2] ? 'ip' : 'workload', crown = a && a.crown;
+      frag.appendChild(document.createTextNode(t.slice(last, m.index)));
+      const sp = document.createElement('span'); sp.className = 'asset a-' + kind + (crown ? ' crown' : ''); sp.title = (crown ? 'Crown jewel · ' : '') + (KINDS[kind] || 'Asset') + (a && a.level != null ? ' · criticality level ' + a.level : '');
+      sp.textContent = (crown ? '👑 ' : '') + txt; frag.appendChild(sp); last = m.index + txt.length; }
+    frag.appendChild(document.createTextNode(t.slice(last))); n.parentNode.replaceChild(frag, n); }); }
+// in an agent's full report, list items, paragraphs and table rows that the agent marks urgent get a red !
+function markCritical(root) { if (!root) return; root.querySelectorAll('li, p, tr').forEach(el => { if (el.classList.contains('crit') || el.querySelector('li, p, tr')) return;
+  if (URGENT.test(el.textContent)) { el.classList.add('crit'); const b = document.createElement('span'); b.className = 'bang'; b.textContent = '!'; b.title = 'Critical: the agent marked this as urgent';
+    (el.tagName === 'TR' ? el.firstElementChild || el : el).prepend(b); } }); }
+function decorate(root) { return assets().then(c => { mark(root, c); return c; }); }
+window.MD = { render, inline, esc, assets, mark, markCritical, decorate };
 })();

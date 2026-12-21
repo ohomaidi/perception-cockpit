@@ -94,6 +94,12 @@ details.rep summary::-webkit-details-marker{display:none}details.rep summary .s{
 .tbl td{padding:9px 12px;border-bottom:1px solid var(--line)}.tbl tr:last-child td{border-bottom:0}.tbl .n{text-align:right;width:110px}.tbl tr[data-go]{cursor:pointer}.tbl tr[data-go]:hover td{background:var(--panel2)}
 .qry{margin-top:10px;white-space:pre-wrap;font-family:var(--mono);font-size:12px;background:#070A14;border:1px solid var(--line);border-radius:10px;padding:10px}
 #printhead{display:none}
+.asset{color:#9AD8FF;background:rgba(120,200,255,.13);border-radius:4px;padding:0 4px;white-space:nowrap}
+.asset.crown{color:#BFE6FF;background:rgba(120,200,255,.18);box-shadow:inset 0 -2px 0 #F5C542;font-weight:700}
+.bang{display:inline-flex;align-items:center;justify-content:center;width:18px;height:18px;border-radius:50%;background:#FF3B4E;color:#fff;font-weight:800;font-size:12px;margin-right:7px;vertical-align:1px;flex:none}
+.todo.crit{border-color:rgba(255,59,78,.55);background:linear-gradient(90deg,rgba(255,59,78,.08),var(--panel) 40%)}.whyc{font-size:12px;color:#FF8A94;margin-top:4px;font-weight:600}
+.md .crit{color:var(--ink)}.legend{display:flex;gap:16px;flex-wrap:wrap;font-size:12px;color:var(--ink3);margin:6px 0 14px}.legend>span{display:inline-flex;align-items:center;gap:4px}
+
 .md dl.kv{display:grid;grid-template-columns:max-content 1fr;gap:4px 14px;margin:8px 0}.md dl.kv dt{color:var(--ink3);font-weight:600}.md dl.kv dd{margin:0}
 .md .tblw{overflow-x:auto}.md .h-graph{font-size:12px;font-weight:700;color:var(--ink3);text-transform:uppercase;letter-spacing:.08em;margin:12px 0 6px}
 .flowg{display:flex;flex-direction:column;gap:6px;margin:6px 0 12px}.flow{display:flex;align-items:center;gap:8px;flex-wrap:wrap}.flow .nd{padding:4px 10px;border-radius:8px;background:var(--panel2);border:1px solid var(--line);font-weight:600;font-size:12.5px}
@@ -119,7 +125,9 @@ details.rep summary::-webkit-details-marker{display:none}details.rep summary .s{
  .todo.hid{display:flex!important}.md{color:#111!important}.md th{background:#eee!important}.md td,.md th{border-color:#bbb!important}.md pre,.qry{background:#f6f6f6!important;color:#111!important}
  details.rep:not([open]){display:none}details.rep summary{color:#111}
  .tbl th,.tbl td{border-color:#ccc!important;color:#111!important}.bar2{background:#eee!important}.dec .ask{color:#7a4b00!important}.problem{color:#7a0010!important}
- .status{border-left-width:4px!important}.need .bar{display:none}}
+ .status{border-left-width:4px!important}.need .bar{display:none}
+ .asset{color:#0B4F8A!important;background:#E2F1FF!important;-webkit-print-color-adjust:exact;print-color-adjust:exact}.asset.crown{box-shadow:inset 0 -2px 0 #C99A00}
+ .bang{background:#E0102A!important;color:#fff!important;-webkit-print-color-adjust:exact;print-color-adjust:exact}.todo.crit{border-left:3px solid #E0102A!important}.whyc{color:#B00018!important}}
 @media (max-width:900px){.shell{grid-template-columns:1fr}nav{display:none}.grid2,.grid3,.tasks{grid-template-columns:1fr}.page,.top{padding-left:16px;padding-right:16px}}
 </style>
 </head>
@@ -195,7 +203,7 @@ async function pageToday() { setTitle('Today', 'Today'); const d = await get('/a
   $('#page').innerHTML = `<div class="status ${d.status.tone}"><div class="big">${esc(d.status.text)}</div><div class="small muted">${nx} <a class="noprint" href="#/schedule">Open the schedule</a></div></div>
     ${d.needs.length ? `<div class="h2">Needs you</div>${d.needs.map(needCard).join('')}` : ''}
     <div class="h2">Agents at work</div>${d.working.map(workRow).join('') || '<div class="empty">No agent is running right now. Use “Run an agent” to start one.</div>'}
-    <div class="h2">Came back recently <a class="small noprint" href="#/results" style="margin-left:8px;text-transform:none;letter-spacing:0">All results</a></div>${d.since.map(resultRow).join('') || '<div class="empty">Nothing has come back yet.</div>'}`; }
+    <div class="h2">Came back recently <a class="small noprint" href="#/results" style="margin-left:8px;text-transform:none;letter-spacing:0">All results</a></div>${d.since.map(resultRow).join('') || '<div class="empty">Nothing has come back yet.</div>'}`;  MD.decorate($('#page')); }
 
 async function pageResults() { setTitle('Results', 'Results'); const d = await get(`/api/app/results?category=${resCat}&q=${encodeURIComponent(resQ)}`);
   const groups = []; d.results.forEach(r => { const k = dayLabel(r.finished || r.started); let g = groups.find(x => x.k === k); if (!g) groups.push(g = { k, items: [] }); g.items.push(r); });
@@ -203,7 +211,7 @@ async function pageResults() { setTitle('Results', 'Results'); const d = await g
     <div class="chips">${CATS.map(([k, t]) => `<button class="chip ${resCat === k ? 'on' : ''}" data-cat="${k}">${t}</button>`).join('')}</div>
     <div class="toolbar"><input type="search" placeholder="Search results" value="${esc(resQ)}" id="resQ"></div>
     ${groups.map(g => `<div class="dayh">${esc(g.k)}</div>${g.items.map(resultRow).join('')}`).join('') || '<div class="empty">No results match.</div>'}`;
-  const q = $('#resQ'); if (resQ) { q.focus(); q.setSelectionRange(resQ.length, resQ.length); } }
+  const q = $('#resQ'); if (resQ) { q.focus(); q.setSelectionRange(resQ.length, resQ.length); }  MD.decorate($('#page')); }
 
 async function pageBrief(id) { setTitle('Result'); const b = await get('/api/app/results/' + id); if (b.error) { $('#page').textContent = 'Not found.'; return; } PDF_TITLE = b.title; PDF_OWN = true; fillPrinthead();
   const v = b.verdict, vc = v ? (v.label.toLowerCase().includes('true') ? 'tp' : /false|benign/i.test(v.label) ? 'fp' : 'other') : '';
@@ -216,8 +224,8 @@ async function pageBrief(id) { setTitle('Result'); const b = await get('/api/app
     ${b.running ? '<div class="verdict other"><b>Still running</b><span>The agents are working on this. The verdict and the steps appear here when they finish.</span></div>' : ''}
     ${v ? `<div class="verdict ${vc}"><div><b>${esc(v.label)}</b>${v.confidence ? `<div class="small muted">${esc(v.confidence)} confidence</div>` : ''}</div><div>${vtext}</div></div>` : ''}
     ${b.problem ? `<div class="problem"><b>Didn't complete.</b> ${esc(b.problem)}</div>` : ''}
-    <div class="headline">${esc(b.headline)}</div>
-    ${b.actions.length ? `<div class="h2">What to do · ${open ? open + ' open' : 'all done'}</div>${b.actions.map(a => todoItem({ id: a.todo, title: a.title, detail: a.detail, owner: a.owner, status: a.todo_status })).join('')}` : ''}
+    <div class="headline">${esc(b.headline)}</div><div class="legend noprint-not"><span><span class="asset a-device">asset name</span></span><span><span class="asset crown">👑 crown jewel</span></span><span><span class="bang">!</span>critical step, do first</span></div>
+    ${b.actions.length ? `<div class="h2">What to do · ${open ? open + ' open' : 'all done'}</div>${b.actions.map(a => todoItem({ id: a.todo, title: a.title, detail: a.detail, owner: a.owner, status: a.todo_status, critical: a.critical })).join('')}` : ''}
     ${(b.detections || []).length ? `<div class="h2">Detections drafted for you (${b.detections.length})</div>${b.detections.map((x, i) => `<div class="card"><div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap"><b style="flex:1;min-width:240px">${esc(x.name)}</b>${x.group ? `<span class="pill ${/ready/i.test(x.group) ? 'v-fp' : 'p-act'}">${esc(x.group)}</span>` : ''}${x.techniques.map(t => `<span class="owner">${esc(t)}</span>`).join('')}</div>
       <div class="small muted" style="margin:6px 0 10px">${x.frequency ? 'Runs ' + esc(x.frequency.toLowerCase()) + ' once saved. ' : ''}Nothing is deployed until an engineer saves it.</div>
       <div class="noprint" style="display:flex;gap:8px;flex-wrap:wrap">${x.wizard_url ? `<a class="btn sm primary" href="${esc(x.wizard_url)}" target="_blank" rel="noopener">Review and deploy in Defender</a>` : ''}${x.query ? `<button class="btn sm" data-q="${i}">Show query</button><button class="btn sm ghost" data-copy="${i}">Copy query</button>` : ''}</div>
@@ -226,24 +234,25 @@ async function pageBrief(id) { setTitle('Result'); const b = await get('/api/app
     ${b.risks.length ? `<div class="h2">Risks to keep in mind</div><div class="card"><ul class="fl">${b.risks.map(f => `<li><b>${esc(f.title)}</b>${f.detail ? '. ' + esc(f.detail) : ''}</li>`).join('')}</ul></div>` : ''}
     ${b.reports.length ? `<div class="h2">Full agent reports <span class="hint noprint">open one to include it in the PDF</span></div>${b.reports.map(r => `<details class="rep" data-sid="${b.id}" data-path="${esc(r.path)}"><summary>${esc(r.label)}<span class="s">${esc(r.agent)}</span></summary><div class="md">Loading…</div></details>`).join('')}` : ''}
   </div>`;
-  document.querySelectorAll('details.rep').forEach(d => d.addEventListener('toggle', async () => { if (!d.open || d._l) return; d._l = 1; const r = await get(`/api/sessions/${d.dataset.sid}/output?path=${encodeURIComponent(d.dataset.path)}`); d.querySelector('.md').innerHTML = md(r.text || 'Open this one in Defender.'); })); }
+  MD.decorate($('#page'));
+  document.querySelectorAll('details.rep').forEach(d => d.addEventListener('toggle', async () => { if (!d.open || d._l) return; d._l = 1; const r = await get(`/api/sessions/${d.dataset.sid}/output?path=${encodeURIComponent(d.dataset.path)}`); const box = d.querySelector('.md'); box.innerHTML = md(r.text || 'Open this one in Defender.'); MD.markCritical(box); MD.decorate(box); })); }
 
 function todoItem(a, extra) { const done = a.status !== 'open';
-  return `<div class="todo ${done ? 'done' : ''} ${extra && extra.hid ? 'hid' : ''}" ${extra && extra.bucket ? `data-b="${extra.bucket}"` : ''}>
+  return `<div class="todo ${done ? 'done' : ''} ${a.critical && !done ? 'crit' : ''} ${extra && extra.hid ? 'hid' : ''}" ${extra && extra.bucket ? `data-b="${extra.bucket}"` : ''}>
     ${done ? `<button class="chk on" data-todo="${a.id}" data-st="open" title="Reopen">✓</button>` : `<button class="chk" data-todo="${a.id}" data-st="done" title="Mark done">✓</button>`}
-    <div class="grow"><div class="tt">${esc(a.title)}</div>${a.detail ? `<div class="dd">${esc(a.detail)}</div>` : ''}
+    <div class="grow"><div class="tt">${a.critical && !done ? `<span class="bang" title="Critical: ${esc(a.critical)}">!</span>` : ''}${esc(a.title)}</div>${a.detail ? `<div class="dd">${esc(a.detail)}</div>` : ''}${a.critical && !done ? `<div class="whyc">Critical: ${esc(a.critical)}</div>` : ''}
     <div class="tmeta"><span class="owner">${esc(a.owner)}</span>${a.source ? `<span>from <a href="#/results/${a.session_id}">${esc(a.source)}</a></span>` : ''}${a.created_at ? `<span>${when(a.created_at)}</span>` : ''}${a.also ? `<span>also in ${a.also} other report${a.also > 1 ? 's' : ''}</span>` : ''}${done ? `<span>${a.status === 'done' ? 'done' : 'not needed'}</span>` : ''}</div></div>
     ${done ? '' : `<button class="btn sm ghost" data-todo="${a.id}" data-st="dismissed">Not needed</button>`}</div>`; }
 
 let todoOwner = '';
 async function pageTodo() { setTitle('To do', 'To-do list' + (todoOwner ? ' · ' + todoOwner : '')); const d = await get(`/api/app/todo?status=${todoStatus}&owner=${encodeURIComponent(todoOwner)}`);
   const tabs = [['open', 'Open'], ['done', 'Done'], ['dismissed', 'Not needed']], total = d.owners.reduce((a, o) => a + o.n, 0);
-  $('#page').innerHTML = `<p class="muted" style="margin-top:0">The steps the agents recommended, most urgent first. The same step from several reports is shown once; ticking it settles every copy.</p>
+  $('#page').innerHTML = `<p class="muted" style="margin-top:0">The steps the agents recommended, most urgent first. The same step from several reports is shown once; ticking it settles every copy.</p><div class="legend noprint-not"><span><span class="asset a-device">asset name</span></span><span><span class="asset crown">👑 crown jewel</span></span><span><span class="bang">!</span>critical step, do first</span></div>
     <div class="chips">${tabs.map(([k, t]) => `<button class="chip ${todoStatus === k ? 'on' : ''}" data-tst="${k}">${t} · ${d.counts[k] || 0}</button>`).join('')}</div>
     <div class="chips owners"><span class="small muted" style="align-self:center;margin-right:4px">Team</span><button class="chip ${!todoOwner ? 'on' : ''}" data-own="">Everyone · ${total}</button>${d.owners.map(o => `<button class="chip ${todoOwner === o.owner ? 'on' : ''}" data-own="${esc(o.owner)}">${esc(o.owner)} · ${o.n}</button>`).join('')}</div>
     ${d.buckets.map(b => `<div class="bucket"><div class="bh"><b>${esc(b.label)}</b><span class="pill ${b.key === 'now' ? 'p-fail' : b.key === 'week' ? 'p-act' : 'p-done'}">${b.items.length}</span><span class="hint">${esc(b.hint)}</span></div>
       ${b.items.map((a, i) => todoItem(a, { hid: todoStatus === 'open' && i >= 6, bucket: b.key })).join('')}
-      ${todoStatus === 'open' && b.items.length > 6 ? `<button class="btn sm ghost more" data-more="${b.key}">Show ${b.items.length - 6} more</button>` : ''}</div>`).join('') || `<div class="empty">${todoStatus === 'open' ? 'Nothing open. Well done.' : 'Nothing here.'}</div>`}`; }
+      ${todoStatus === 'open' && b.items.length > 6 ? `<button class="btn sm ghost more" data-more="${b.key}">Show ${b.items.length - 6} more</button>` : ''}</div>`).join('') || `<div class="empty">${todoStatus === 'open' ? 'Nothing open. Well done.' : 'Nothing here.'}</div>`}`;  MD.decorate($('#page')); }
 
 /* ---------- weekly summary ---------- */
 let sumWeek = 0;
@@ -269,7 +278,7 @@ async function pageSummary() { const w = await get('/api/app/summary?weeks_ago='
     <div class="h2">What the agents did</div>${(w.activity || []).length ? `<table class="tbl"><tr><th>Work</th><th class="n">Runs</th><th class="n">Completed</th><th class="n">Didn't complete</th><th class="n">Steps still open</th></tr>${w.activity.map(a => `<tr><td>${esc(a.playbook)}</td><td class="n">${a.runs}</td><td class="n">${a.ok}</td><td class="n">${a.failed ? `<span style="color:var(--red)">${a.failed}</span>` : 0}</td><td class="n">${a.open_actions}</td></tr>`).join('')}</table>` : '<div class="empty">No agent work this week.</div>'}
     <div class="h2">Open steps by team</div>${w.open_by_owner.length ? `<table class="tbl"><tr><th>Team</th><th class="n">Open</th><th>Top item</th></tr>${w.open_by_owner.map(o => `<tr><td>${esc(o.owner)}</td><td class="n">${o.count}</td><td class="small">${esc(o.top[0] || '')}</td></tr>`).join('')}</table>` : '<div class="empty">Nothing open.</div>'}
     <div class="grid2" style="margin-top:14px"><div class="stat"><b>${k.next_week_runs ?? '–'}</b><span>scheduled runs next week</span></div><div class="stat"><b>~$${Number(k.cost_usd).toLocaleString()}</b><span>this week (planning estimate)${k.budget_usd ? ' · budget $' + Number(k.budget_usd).toLocaleString() + ' a month' : ''}</span></div></div>
-    <p class="small muted" style="margin-top:18px">${esc(w.assumptions)}${k.didnt_complete ? ` ${k.didnt_complete} runs didn't complete and aren't counted.` : ''}</p></div>`; }
+    <p class="small muted" style="margin-top:18px">${esc(w.assumptions)}${k.didnt_complete ? ` ${k.didnt_complete} runs didn't complete and aren't counted.` : ''}</p></div>`;  MD.decorate($('#page')); }
 
 /* ---------- PDF ---------- */
 function exportPdf() { const acct = $('#acct').textContent || '', dt = new Date(); fillPrinthead();

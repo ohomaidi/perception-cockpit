@@ -36,6 +36,26 @@ def _bucket(b):
     return "week" if b.get("category") in ("exposure", "identity", "web") else "later"
 
 
+URGENT = re.compile(r"\b(immediately|urgent(ly)?|critical(ly)?|as soon as possible|asap|without delay|right away|before (any|further|anything)|first priority|top priority)\b", re.I)
+# a containment step is one whose title IS the action (starts with the verb), not one that mentions it
+CONTAIN = re.compile(r"^\s*(contain|isolate|revoke|reset|disable|block|quarantine|rotate|remove|terminate|suspend|evict|kill)\b", re.I)
+
+
+def critical_of(store, b, text):
+    """Why a recommended step is critical (shown with a red !), or None."""
+    from . import assets
+    crowns = [a["n"] for a in assets.catalog(store)["assets"] if a.get("crown")]
+    low = text.lower()
+    hit = next((n for n in crowns if n.lower() in low), None)
+    if hit:
+        return f"Touches crown jewel {hit}"
+    if URGENT.search(text):
+        return "The agent marked this as urgent"
+    if b and b.get("verdict") and "true" in b["verdict"]["label"].lower() and CONTAIN.search(text.split(". ")[0]):
+        return "Containment step for a confirmed threat"
+    return None
+
+
 def ack(store, key):
     for k in ([key] if isinstance(key, str) else key)[:50]:
         store.meta("ack:" + str(k)[:120], "1")
@@ -75,6 +95,9 @@ def brief(store, sid):
         pass
     b = briefing.build(s, outs, runs, inc)
     b["running"] = s.get("status") not in ("succeeded", "failed", "cancelled", "canceled") and not s.get("finalized")
+    for a in b["actions"]:
+        a["critical"] = critical_of(store, b, a["title"] + " " + a.get("detail", ""))
+    b["actions"].sort(key=lambda a: not a["critical"])  # critical steps first
     _CACHE[key] = b
     if s.get("finalized"):
         _sync_todo(store, b)
@@ -129,10 +152,10 @@ def todo(store, status="open", owner=None):
             seen[k]["also"] += 1
             continue
         b = brief(store, r["session_id"])
-        r.update(source=b["title"] if b else "", bucket=_bucket(b), also=0)
+        r.update(source=b["title"] if b else "", bucket=_bucket(b), also=0, critical=critical_of(store, b, r["title"] + " " + (r["detail"] or "")))
         seen[k] = r
         items.append(r)
-    buckets = [{"key": k, "label": lbl, "hint": hint, "items": [i for i in items if i["bucket"] == k]} for k, lbl, hint in BUCKETS]
+    buckets = [{"key": k, "label": lbl, "hint": hint, "items": sorted([i for i in items if i["bucket"] == k], key=lambda i: not i["critical"])} for k, lbl, hint in BUCKETS]
     counts = {s_: store.q("SELECT COUNT(*) n FROM todo WHERE status=?", (s_,))[0]["n"] for s_ in ("open", "done", "dismissed")}
     return {"buckets": [b for b in buckets if b["items"]], "owners": [{"owner": k, "n": v} for k, v in sorted(owners.items(), key=lambda kv: -kv[1])],
             "counts": counts, "shown": len(items)}

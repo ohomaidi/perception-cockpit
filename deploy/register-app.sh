@@ -30,6 +30,7 @@ G_RBAC=$(role $GRAPH RoleManagement.Read.Defender)
 G_USERS=$(role $GRAPH User.ReadBasic.All)
 G_GROUPS=$(role $GRAPH GroupMember.Read.All)
 G_TI=$(role $GRAPH ThreatIntelligence.Read.All)
+G_HUNT=$(role $GRAPH ThreatHunting.Read.All)   # read-only advanced hunting: critical assets (crown jewels) from Exposure Management
 D_RBACW=$(scope $GRAPH RoleManagement.ReadWrite.Defender)
 D_GROUP=$(scope $GRAPH GroupMember.ReadWrite.All)
 D_USER=$(scope $GRAPH User.Read)
@@ -47,7 +48,7 @@ MANIFEST=$(mktemp)
 cat > "$MANIFEST" <<JSON
 [
  {"resourceAppId": "$GRAPH", "resourceAccess": [
-   {"id": "$G_INC", "type": "Role"}, {"id": "$G_RBAC", "type": "Role"}, {"id": "$G_USERS", "type": "Role"}, {"id": "$G_GROUPS", "type": "Role"}, {"id": "$G_TI", "type": "Role"},
+   {"id": "$G_INC", "type": "Role"}, {"id": "$G_RBAC", "type": "Role"}, {"id": "$G_USERS", "type": "Role"}, {"id": "$G_GROUPS", "type": "Role"}, {"id": "$G_TI", "type": "Role"}, {"id": "$G_HUNT", "type": "Role"},
    {"id": "$D_RBACW", "type": "Scope"}, {"id": "$D_GROUP", "type": "Scope"}, {"id": "$D_USER", "type": "Scope"},
    {"id": "$D_OFFLINE", "type": "Scope"}, {"id": "$D_OPENID", "type": "Scope"}, {"id": "$D_PROFILE", "type": "Scope"}]},
  {"resourceAppId": "$SECCOPILOT", "resourceAccess": [{"id": "$P_OPERATE", "type": "Scope"}, {"id": "$P_AGENTS", "type": "Scope"}]}

@@ -297,6 +297,9 @@ def make_handler(store, collector, watchdog, actions=None):
                         from datetime import datetime, timedelta, timezone
                         wk = int(qs.get("weeks_ago", "0") or 0)
                         return self._json(summary.weekly(store, end=datetime.now(timezone.utc) - timedelta(days=7 * wk)))
+                    if p == "/api/app/assets":
+                        from . import assets
+                        return self._json(assets.catalog(store))
                     if p == "/api/app/todo":
                         return self._json(app_api.todo(store, qs.get("status", "open"), qs.get("owner") or None))
                     if p == "/api/app/tasks":

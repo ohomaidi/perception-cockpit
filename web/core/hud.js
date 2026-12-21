@@ -106,13 +106,13 @@ async function openSession(id) {
   ${v ? `<div class="rd-v ${vc}"><div><b>${esc(v.label)}</b>${v.confidence ? `<small>${esc(v.confidence)} confidence</small>` : ''}</div><span>${vt}</span></div>` : ''}
   ${b && b.problem ? `<div class="rd-v bad"><b>Didn't complete</b><span>${esc(b.problem)}</span></div>` : ''}
   ${b && b.headline ? `<p class="rd-lead">${esc(b.headline)}</p>` : ''}
-  ${b && b.actions.length ? `<div class="rd-h">What to do · ${b.actions.length}</div><ol class="rd-steps">${b.actions.map(a => `<li class="${a.todo_status !== 'open' ? 'done' : ''}"><b>${esc(a.title)}</b>${a.detail ? `<span>${esc(a.detail)}</span>` : ''}<em>${esc(a.owner)}${a.todo_status !== 'open' ? ' · ' + (a.todo_status === 'done' ? 'done' : 'not needed') : ''}</em></li>`).join('')}</ol>` : ''}
+  ${b && b.actions.length ? `<div class="rd-h">What to do · ${b.actions.length}</div><div class="legend"><span><span class="asset a-device">asset name</span></span><span><span class="asset crown">👑 crown jewel</span></span><span><span class="bang">!</span>critical step, do first</span></div><ol class="rd-steps">${b.actions.map(a => `<li class="${a.todo_status !== 'open' ? 'done' : ''} ${a.critical && a.todo_status === 'open' ? 'crit' : ''}"><b>${a.critical && a.todo_status === 'open' ? `<span class="bang" title="Critical: ${esc(a.critical)}">!</span>` : ''}${esc(a.title)}</b>${a.critical && a.todo_status === 'open' ? `<span class="whyc">Critical: ${esc(a.critical)}</span>` : ''}${a.detail ? `<span>${esc(a.detail)}</span>` : ''}<em>${esc(a.owner)}${a.todo_status !== 'open' ? ' · ' + (a.todo_status === 'done' ? 'done' : 'not needed') : ''}</em></li>`).join('')}</ol>` : ''}
   ${b && b.findings.length ? `<div class="rd-h">What the agents found</div><ul class="rd-list">${li(b.findings)}</ul>` : ''}
   ${b && b.risks.length ? `<div class="rd-h">Risks to keep in mind</div><ul class="rd-list">${li(b.risks)}</ul>` : ''}
-  ${d.outputs.length ? `<div class="rd-h">Full agent reports</div><div class="rd-tabs">${d.outputs.map((o, i) => `<button class="btn sm" data-out="${esc(o.path)}" data-sid="${id}">${esc(o.path.split('/').pop().replace(/\.md$/, '').replace(/[-_]/g, ' '))}</button>`).join('')}</div><div id="rdTxt" class="md rd-md"><span class="muted">Choose a report to read it here.</span></div>` : ''}`); }
+  ${d.outputs.length ? `<div class="rd-h">Full agent reports</div><div class="rd-tabs">${d.outputs.map((o, i) => `<button class="btn sm" data-out="${esc(o.path)}" data-sid="${id}">${esc(o.path.split('/').pop().replace(/\.md$/, '').replace(/[-_]/g, ' '))}</button>`).join('')}</div><div id="rdTxt" class="md rd-md"><span class="muted">Choose a report to read it here.</span></div>` : ''}`); MD.decorate($('#reader')); }
 async function readOut(id, path) { const d = await fetch('/api/sessions/' + id + '/output?path=' + encodeURIComponent(path)).then(r => r.json());
   document.querySelectorAll('.rd-tabs .btn').forEach(x => x.classList.toggle('on', x.dataset.out === path));
-  $('#rdTxt').innerHTML = d.text ? MD.render(d.text) : '<span class="muted">This output can only be opened in Defender.</span>'; }
+  $('#rdTxt').innerHTML = d.text ? MD.render(d.text) : '<span class="muted">This output can only be opened in Defender.</span>'; MD.markCritical($('#rdTxt')); MD.decorate($('#rdTxt')); }
 function openIncident(id) { const i = ((M.state && M.state.incidents) || []).find(x => String(x.id) === String(id)); if (!i) return; const c = (i.covered_by || []).length;
   openReader(`<button class="btn x" data-close>Close</button><div class="muted" style="font-size:11px;font-weight:700;letter-spacing:.18em">INCIDENT #${esc(i.id)}</div>
   <div style="font-size:20px;font-weight:700;margin:6px 0 10px">${esc(i.title)}</div>
@@ -162,7 +162,7 @@ function dataView() { const c = (M.state && M.state.counters) || {}, unc = U.unc
   <div class="dv-legend">${Object.values(OUTC).map(([c2, t]) => `<span><span class="dv-run" style="background:${c2}"></span>${t}</span>`).join('')}<span>Click a square to open that run's report.</span></div>
   <div class="rd-h">Incidents${filtered ? ` · filtered: showing ${incs.length} of ${all.length}` : ''}</div>
   ${incs.length ? `<div class="tblw"><table class="dv"><tr><th class="n">ID</th><th>Incident</th><th>Severity</th><th>Age</th><th>Agents</th></tr>${incRows}</table></div>` : '<div class="dv-s">No incidents match.</div>'}`);
-  $('#reader').classList.add('wide'); }
+  $('#reader').classList.add('wide'); MD.decorate($('#reader')); }
 document.addEventListener('click', e => { if (e.target.closest('#dataBtn')) { e.preventDefault(); dataView(); } if (e.target.closest('[data-dvprint]')) { document.body.classList.add('printing-reader'); window.print(); setTimeout(() => document.body.classList.remove('printing-reader'), 500); } });
 addEventListener('keydown', e => { if (/input|textarea|select/i.test(e.target.tagName)) return; if ((e.key === 'd' || e.key === 'D') && !e.metaKey && !e.ctrlKey) dataView(); });
 
