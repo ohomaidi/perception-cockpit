@@ -7,7 +7,20 @@ const DAY = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
 const colOf = k => (M.theme && M.theme.colorOf && M.theme.colorOf(k)) || '#A8AEC8';
 const nameOf = k => (M.agents[k] ? M.agents[k].name : k);
 let ONB = null, THEMES = [], tab = 'needs', userPickedTab = false, AUTO = null;
-const RUNNABLE = ['posture', 'recon', 'threat_intel', 'detection'];
+let TASKS = null;  // the app's 'Run an agent' tasks, with Perception's readiness
+const loadTasks = () => TASKS ? Promise.resolve(TASKS) : fetch('/api/app/tasks').then(r => r.json()).then(d => (TASKS = d.tasks || [])).catch(() => []);
+const NEED = { incident: 'pick an incident', alert: 'enter an alert', threat: 'pick a threat', article: 'pick an article', subscription: 'pick a subscription', identity: 'pick an identity', domain: 'pick a website' };
+function runButtons(A) { const pbs = A.live && A.live.playbooks || A.playbooks || [A.playbook];
+  const ts = pbs.map(pb => (TASKS || []).find(t => t.playbook === pb)).filter(Boolean);
+  if (!TASKS) return '<span class="muted" style="font-size:12px">Loading…</span>';
+  if (!ts.length) return '<span class="muted" style="font-size:12px">No playbook starts this agent directly.</span>';
+  return ts.map(t => !t.ready ? `<button class="btn" disabled title="${esc(t.why_not || 'Not ready in Perception')}">${esc(t.title)}</button>`
+    : t.pick ? `<a class="btn" href="/?run=${esc(t.id)}#/today" title="Opens the run dialog to ${NEED[t.pick] || 'choose what to run it on'}">${esc(t.title)} →</a>`
+    : `<button class="btn primary" data-runtask="${esc(t.id)}">${esc(t.title)}</button>`).join(''); }
+document.addEventListener('click', async e => { const b = e.target.closest('[data-runtask]'); if (!b || !b.closest('#focus')) return; e.preventDefault(); b.disabled = true; const was = b.textContent; b.textContent = 'Starting…';
+  const r = await fetch('/api/app/run', { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Cockpit': '1' }, body: JSON.stringify({ task: b.dataset.runtask }) }).then(x => x.json()).catch(() => ({ status: 'error' }));
+  caption(r.status === 'started' ? 'Started' : r.status === 'dry_run' ? 'Dry run' : 'Not started', r.status === 'started' ? was + ' is running.' : r.status === 'dry_run' ? 'Logged, not started. Go live on the Schedule page.' : (r.detail || r.status));
+  b.textContent = was; b.disabled = false; });
 
 /* ---------- layout: tell themes how much of the screen the HUD covers ---------- */
 function applyLayout() { const wall = M.settings.wall; document.body.classList.toggle('wall', wall); $('#optWall').checked = wall;
@@ -84,10 +97,10 @@ function idleLine() { const n = nextRun(), u = U.uncovered().length; const parts
 function focusCard(k) { const A = M.agents[k]; const st = A.live || {}; const team = (M.teams[A.team] || {}).name || A.team;
   $('#focus').innerHTML = `<div style="display:flex;justify-content:space-between;align-items:center"><span class="team" style="color:${colOf(k)}">${esc(team).toUpperCase()}</span><button class="lnk" data-home>Close</button></div>
   <div class="n">${esc(A.name)}</div><div class="muted" style="font-size:12.5px">Works with the ${esc((A.human || '').toLowerCase())}</div>
-  <div class="kv"><span>Now</span><span>${esc(A.st)}${A.step ? ': ' + esc(A.step) : ''}</span><span>Playbook</span><span>${esc(A.playbook || 'n/a')}</span><span>Schedule</span><span>${esc(A.schedule || 'n/a')}</span>
+  <div class="kv"><span>Now</span><span>${esc(A.st)}${A.step ? ': ' + esc(A.step) : ''}</span><span>Playbooks</span><span>${esc(((A.live && A.live.playbooks) || [A.playbook]).filter(Boolean).join(', ') || 'n/a')}</span><span>Schedule</span><span>${esc(A.schedule || 'n/a')}</span>
   <span>Runs</span><span>${st.runs_total ?? 0}${st.started_at ? ' · last ' + U.dayLbl(U.parseT(st.started_at)) + ' ' + U.hhmm(U.parseT(st.started_at)) : ''}</span>${A.tools ? `<span>Tool calls</span><span>${A.tools} this session</span>` : ''}</div>
-  <div class="row">${RUNNABLE.includes(k) ? `<button class="btn primary" data-run="${k}">Run now</button>` : `<button class="btn" disabled title="${k === 'triage' || k === 'investigation' ? 'Runs on alerts and incidents' : 'Needs an approved target'}">Run now</button>`}${st.session ? `<button class="btn" data-ses="${st.session}">Last session</button>` : ''}</div>`;
-  $('#focus').classList.add('on'); }
+  <div class="muted" style="font-size:11.5px;margin:12px 0 6px;letter-spacing:.06em">RUN NOW</div><div class="row runrow">${runButtons(A)}${st.session ? `<button class="btn" data-ses="${st.session}">Last session</button>` : ''}</div>`;
+  $('#focus').classList.add('on'); if (!TASKS) loadTasks().then(() => { if (M.focused === k) focusCard(k); }); }
 
 /* ---------- readers ---------- */
 function openReader(html) { $('#reader').classList.remove('wide'); $('#reader').innerHTML = html; $('#reader').classList.add('on'); $('#scrim').classList.add('on'); }

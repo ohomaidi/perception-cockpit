@@ -42,7 +42,9 @@ def plan_slots():
         plan = {"schedules": schedule.legacy_schedules(schedule.finish(json.loads(json.dumps(plan))))}
     by_pb = {}
     for a in config.ROSTER["agents"]:
-        by_pb.setdefault(a.get("playbook"), a["key"])
+        for pb in (a.get("playbooks") or [a.get("playbook")]):
+            if pb and pb not in by_pb and (pb == a.get("playbook") or not any(x.get("playbook") == pb for x in config.ROSTER["agents"])):
+                by_pb[pb] = a["key"]
     out = {}
     for e in plan.get("schedules", []):
         k = by_pb.get(e["playbook"])
@@ -66,7 +68,7 @@ def agent_states(store):
         mine = [r for r in runs if r["agent"] == a["key"]]
         live = [r for r in mine if r["status"] not in ("succeeded", "failed")]
         st = {"key": a["key"], "team": a["team"], "name": a["name"], "human": a.get("human"),
-              "schedule": a.get("schedule"), "playbook": a.get("playbook"), "slots": (ps.get(a["key"], []) if ps is not None else a.get("slots", [])),
+              "schedule": a.get("schedule"), "playbook": a.get("playbook"), "playbooks": a.get("playbooks") or [a.get("playbook")], "slots": (ps.get(a["key"], []) if ps is not None else a.get("slots", [])),
               "state": "working" if live else "idle", "runs_total": len(mine)}
         cur = live[0] if live else (mine[0] if mine else None)
         if cur:

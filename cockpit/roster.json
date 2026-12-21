@@ -40,7 +40,10 @@
    "human": "L1 SOC analyst",
    "playbook": "Triage alert",
    "schedule": "24/7 on each eligible alert",
-   "slots": []
+   "slots": [],
+   "playbooks": [
+    "Triage alert"
+   ]
   },
   {
    "key": "investigation",
@@ -53,7 +56,10 @@
    "human": "L2 incident responder",
    "playbook": "Investigate attack",
    "schedule": "Immediately on escalation",
-   "slots": []
+   "slots": [],
+   "playbooks": [
+    "Investigate attack"
+   ]
   },
   {
    "key": "threat_intel",
@@ -78,6 +84,10 @@
     {
      "h": 18
     }
+   ],
+   "playbooks": [
+    "Extract threat intelligence",
+    "Protect against a threat"
    ]
   },
   {
@@ -97,6 +107,9 @@
     {
      "h": 15
     }
+   ],
+   "playbooks": [
+    "Protect against a threat"
    ]
   },
   {
@@ -117,6 +130,11 @@
       4
      ]
     }
+   ],
+   "playbooks": [
+    "Identify attack paths",
+    "Assess identity risks",
+    "Protect against a threat"
    ]
   },
   {
@@ -129,7 +147,11 @@
    "human": "Web penetration tester",
    "playbook": "Run web pen test",
    "schedule": "Only in an approved test window",
-   "slots": []
+   "slots": [],
+   "playbooks": [
+    "Run web pen test",
+    "Protect web app"
+   ]
   },
   {
    "key": "posture",
@@ -145,6 +167,10 @@
     {
      "h": 7.5
     }
+   ],
+   "playbooks": [
+    "Plan for posture remediation",
+    "Protect against a threat"
    ]
   },
   {
@@ -155,12 +181,16 @@
     "IdentityRiskReductionAgent"
    ],
    "human": "Identity security engineer",
-   "playbook": "Assess identity risks",
+   "playbook": "Reduce credential phishing risk",
    "schedule": "Daily at 08:00",
    "slots": [
     {
      "h": 8
     }
+   ],
+   "playbooks": [
+    "Reduce credential phishing risk",
+    "Close identity attack paths used in your environment"
    ]
   },
   {
@@ -169,7 +199,8 @@
    "name": "Risk Reduction Agent",
    "defs": [
     "RiskReductionAgent",
-    "WebAppRiskReductionAgent"
+    "WebAppRiskReductionAgent",
+    "DefenderActionAgent"
    ],
    "human": "Remediation engineer",
    "playbook": "Protect web app",
@@ -178,6 +209,9 @@
     {
      "h": 11.5
     }
+   ],
+   "playbooks": [
+    "Protect web app"
    ]
   }
  ]

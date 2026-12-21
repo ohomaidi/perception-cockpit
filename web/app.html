@@ -367,6 +367,7 @@ document.addEventListener('input', e => { if (e.target.id === 'resQ') { resQ = e
 document.addEventListener('keydown', e => { if (e.key === 'Escape') $('#modal').classList.remove('on'); if (e.key === 'Enter' && e.target.id === 'tq') document.querySelector('[data-search]').click(); });
 $('#modal').addEventListener('click', e => { if (e.target.id === 'modal') $('#modal').classList.remove('on'); });
 if (location.pathname !== '/' && !location.hash) location.hash = '#/' + location.pathname.slice(1);
+{ const rq = new URLSearchParams(location.search).get('run'); if (rq) { history.replaceState(null, '', '/' + (location.hash || '#/today')); setTimeout(() => openRun(rq), 300); } }
 route(); setInterval(() => { const h = location.hash || '#/today'; if (h === '#/today' && !$('#modal').classList.contains('on')) pageToday(); }, 30000);
 get('/api/app/today').then(header).catch(() => {});
 </script>
