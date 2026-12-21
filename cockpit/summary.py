@@ -1,4 +1,5 @@
 """Weekly summary for a CISO: coverage, what was found, what is being fixed, effort saved, and what needs a decision."""
+import re
 from datetime import datetime, timedelta, timezone
 
 from . import config
@@ -25,8 +26,18 @@ def weekly(store, end=None, days=7):
     done = [b for b in briefs if not b["running"]]
     ok = [b for b in done if b["health"] not in ("failed", "failed_inside")]
     failed = [b for b in done if b["health"] in ("failed", "failed_inside")]
-    tp = [b for b in ok if b["verdict"] and "true" in b["verdict"]["label"].lower()]
-    fp = [b for b in ok if b["verdict"] and ("false" in b["verdict"]["label"].lower() or "benign" in b["verdict"]["label"].lower())]
+    # one incident investigated twice counts once, by its newest run that reached a verdict
+    per_inc = {}
+    for b in sorted(ok, key=lambda x: x.get("finished") or x.get("started") or ""):
+        if b["category"] != "incidents":
+            continue
+        m = re.search(r"#(\d+)", b["title"])
+        k = m.group(1) if m else b["id"]
+        if b["verdict"] or k not in per_inc:
+            per_inc[k] = b
+    investigated = sorted(per_inc.values(), key=lambda x: x.get("finished") or "", reverse=True)
+    tp = [b for b in investigated if b["verdict"] and "true" in b["verdict"]["label"].lower()]
+    fp = [b for b in investigated if b["verdict"] and ("false" in b["verdict"]["label"].lower() or "benign" in b["verdict"]["label"].lower())]
     dets = [d | {"source": b["title"], "session": b["id"]} for b in ok for d in (b.get("detections") or [])]
 
     incs = store.q("SELECT id, title, severity, covered_by, status FROM incidents WHERE created_at>=? AND created_at<?", (s0, s1))
@@ -91,6 +102,10 @@ def weekly(store, end=None, days=7):
         "detections": [{"name": d["name"], "group": d["group"], "techniques": d["techniques"], "source": d["source"], "session": d["session"]} for d in dets],
         "open_by_owner": [{"owner": k, "count": len(v), "top": [x["title"] for x in v[:3]]} for k, v in sorted(by_owner.items(), key=lambda kv: -len(kv[1]))],
         "decisions": decisions,
+        "activity": [{"playbook": pb, "runs": sum(1 for b in done if b["playbook"] == pb), "ok": sum(1 for b in ok if b["playbook"] == pb),
+                      "failed": sum(1 for b in failed if b["playbook"] == pb), "open_actions": sum(1 for a in act_open for b in done if b["playbook"] == pb and a["session_id"] == b["id"])}
+                     for pb in sorted({b["playbook"] for b in done}, key=lambda x: -sum(1 for b in done if b["playbook"] == x))],
+        "investigations": [{"id": b["id"], "title": b["title"], "verdict": b["verdict"], "headline": b["headline"]} for b in investigated],
         "assumptions": "Effort saved counts the analyst time the same work usually takes by hand (investigation 1 h, triage 15 min, "
                        "threat protection check 4 h, posture plan 2 h, attack-path mapping 3 h, article analysis 1.5 h). "
                        f"Cost uses a planning figure of ${COST_PER_RUN:.0f} a run; Perception bills per agent outcome.",

@@ -78,6 +78,29 @@ def agent_states(store):
     return out
 
 
+def incident_agent(store, sids):
+    """Where the agents are on one incident, in words a SOC lead reads at a glance.
+    k: none | working | needs_you | report | failed. The newest covering session decides."""
+    if not sids:
+        return {"k": "none", "label": "No agent yet"}
+    q = ",".join("?" * len(sids))
+    rows = store.q(f"SELECT id,status,status_detail,health,summary FROM sessions WHERE id IN ({q}) ORDER BY created_at DESC", tuple(sids))
+    if not rows:
+        return {"k": "working", "label": "Agent starting", "sid": sids[-1]}
+    s = rows[0]
+    if s["status_detail"] == "waitingForInput":
+        return {"k": "needs_you", "label": "Agent waiting for you", "sid": s["id"]}
+    if s["status"] not in ("succeeded", "failed"):
+        return {"k": "working", "label": "Agent investigating", "sid": s["id"]}
+    if s["status"] == "failed" or s["health"] in ("failed", "failed_inside"):
+        return {"k": "failed", "label": "Agent could not finish", "sid": s["id"]}
+    from . import app_api
+    b = app_api.brief(store, s["id"])  # same verdict the Results page shows (read from the agent's report)
+    v = b.get("verdict") if b else None
+    lbl = "Report ready" + (": " + v["label"].lower() if v else "")
+    return {"k": "report", "label": lbl, "sid": s["id"], "verdict": v}
+
+
 def state(store, collector, watchdog):
     sessions = store.q("""SELECT id,title,playbook,status,status_detail,created_at,updated_at,health,
                           substr(summary,1,600) AS summary_head FROM sessions ORDER BY created_at DESC LIMIT 100""")
@@ -91,6 +114,7 @@ def state(store, collector, watchdog):
                            FROM incidents ORDER BY created_at DESC LIMIT 200""")
     for i in incidents:
         i["covered_by"] = json.loads(i["covered_by"] or "[]")
+        i["agent"] = incident_agent(store, i["covered_by"])
     active = [i for i in incidents if i["status"] in ("active", "inProgress")]
     return {
         "generated_at": time.time(), "cursor": store.max_cursor(),
@@ -254,7 +278,7 @@ def make_handler(store, collector, watchdog, actions=None):
                         wk = int(qs.get("weeks_ago", "0") or 0)
                         return self._json(summary.weekly(store, end=datetime.now(timezone.utc) - timedelta(days=7 * wk)))
                     if p == "/api/app/todo":
-                        return self._json(app_api.todo(store, qs.get("status", "open")))
+                        return self._json(app_api.todo(store, qs.get("status", "open"), qs.get("owner") or None))
                     if p == "/api/app/tasks":
                         return self._json(app_api.tasks(collector.mcp))
                     if p == "/api/app/articles":
@@ -367,6 +391,8 @@ def make_handler(store, collector, watchdog, actions=None):
             if u.path.startswith("/api/app/"):
                 from . import app_api
                 try:
+                    if u.path == "/api/app/ack":
+                        return self._json(app_api.ack(store, str(body.get("key", ""))[:120]))
                     if u.path.startswith("/api/app/todo/"):
                         return self._json(app_api.set_todo(store, u.path.rsplit("/", 1)[1], body.get("status"), body.get("note")))
                     if u.path == "/api/app/mode":

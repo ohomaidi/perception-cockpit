@@ -1,6 +1,7 @@
 """Backend for the customer app: Today, Results, To do and Run an agent."""
 import hashlib
 import json
+import re
 import time
 from datetime import datetime, timedelta, timezone
 
@@ -10,6 +11,38 @@ TODO_SCHEMA = """CREATE TABLE IF NOT EXISTS todo(
   id TEXT PRIMARY KEY, session_id TEXT, title TEXT, detail TEXT, owner TEXT, status TEXT DEFAULT 'open',
   created_at TEXT, updated_at TEXT, note TEXT);"""
 _CACHE = {}
+TERMINAL = ("succeeded", "failed", "cancelled", "canceled")
+BUCKETS = [("now", "Do now", "From confirmed threats and incident investigations."),
+           ("week", "This week", "Exposure, identity and website fixes the agents ranked."),
+           ("later", "When you can", "Hardening ideas from threat-intelligence checks.")]
+
+
+def _norm(t):
+    return re.sub(r"[^a-z0-9 ]", "", (t or "").lower())[:90].strip()
+
+
+def _first_sentence(t, n=170):
+    t = re.sub(r"\s+", " ", t or "").strip()
+    m = re.match(r"(.{20,}?[.!?])(\s|$)", t)
+    t = m.group(1) if m else t
+    return t if len(t) <= n else t[:n - 1].rsplit(" ", 1)[0] + "…"
+
+
+def _bucket(b):
+    if not b:
+        return "later"
+    if (b.get("verdict") and "true" in b["verdict"]["label"].lower()) or b.get("category") == "incidents":
+        return "now"
+    return "week" if b.get("category") in ("exposure", "identity", "web") else "later"
+
+
+def ack(store, key):
+    store.meta("ack:" + key, "1")
+    return {"ok": True}
+
+
+def _acked(store, key):
+    return store.meta("ack:" + key) == "1"
 
 
 def init(store):
@@ -60,38 +93,61 @@ def results(store, category=None, q=None, limit=60):
     out = []
     for r in rows:
         b = brief(store, r["id"])
-        if not b or (category and category != "all" and b["category"] != category):
+        if not b or (category and category not in ("all", "action") and b["category"] != category):
             continue
         if q and q.lower() not in (b["title"] + " " + b["headline"]).lower():
             continue
+        if category == "action" and not store.q("SELECT 1 FROM todo WHERE session_id=? AND status='open' LIMIT 1", (b["id"],)):
+            continue
+        n_open = store.q("SELECT COUNT(*) n FROM todo WHERE session_id=? AND status='open'", (b["id"],))[0]["n"]
+        failed = b["health"] in ("failed", "failed_inside")
         out.append({k: b[k] for k in ("id", "title", "headline", "verdict", "category", "health", "problem", "playbook", "started", "finished", "running")}
-                   | {"n_actions": len(b["actions"]), "n_findings": len(b["findings"]), "n_risks": len(b["risks"])})
+                   | {"n_actions": len(b["actions"]), "n_open": n_open if b.get("running") is False else len(b["actions"]),
+                      "n_findings": len(b["findings"]), "n_risks": len(b["risks"]),
+                      "outcome": _first_sentence(b["problem"] if failed and b["problem"] else b["headline"])})
         if len(out) >= limit:
             break
     return {"results": out}
 
 
-def todo(store, status="open"):
+def todo(store, status="open", owner=None):
+    """The to-do list as a SOC lead reads it: three priority buckets, duplicates folded, filter by owner."""
     for r in store.q("SELECT id FROM sessions WHERE finalized=1"):
         brief(store, r["id"])
-    rows = store.q("SELECT * FROM todo WHERE status=? ORDER BY created_at DESC", (status,)) if status != "all" else store.q("SELECT * FROM todo ORDER BY created_at DESC")
-    titles = {}
-    groups = {}
+    rows = [dict(r) for r in (store.q("SELECT * FROM todo WHERE status=? ORDER BY created_at DESC", (status,)) if status != "all"
+                              else store.q("SELECT * FROM todo ORDER BY created_at DESC"))]
+    owners = {}
     for r in rows:
-        r = dict(r)
-        if r["session_id"] not in titles:
-            b = brief(store, r["session_id"])
-            titles[r["session_id"]] = b["title"] if b else ""
-        r["source"] = titles[r["session_id"]]
-        groups.setdefault(r["owner"], []).append(r)
-    counts = {s: store.q("SELECT COUNT(*) n FROM todo WHERE status=?", (s,))[0]["n"] for s in ("open", "done", "dismissed")}
-    return {"groups": [{"owner": k, "items": v} for k, v in sorted(groups.items(), key=lambda kv: -len(kv[1]))], "counts": counts}
+        owners[r["owner"]] = owners.get(r["owner"], 0) + 1
+    if owner:
+        rows = [r for r in rows if r["owner"] == owner]
+    seen, items = {}, []
+    for r in rows:
+        k = _norm(r["title"])
+        if k in seen:
+            seen[k]["also"] += 1
+            continue
+        b = brief(store, r["session_id"])
+        r.update(source=b["title"] if b else "", bucket=_bucket(b), also=0)
+        seen[k] = r
+        items.append(r)
+    buckets = [{"key": k, "label": lbl, "hint": hint, "items": [i for i in items if i["bucket"] == k]} for k, lbl, hint in BUCKETS]
+    counts = {s_: store.q("SELECT COUNT(*) n FROM todo WHERE status=?", (s_,))[0]["n"] for s_ in ("open", "done", "dismissed")}
+    return {"buckets": [b for b in buckets if b["items"]], "owners": [{"owner": k, "n": v} for k, v in sorted(owners.items(), key=lambda kv: -kv[1])],
+            "counts": counts, "shown": len(items)}
 
 
 def set_todo(store, tid, status, note=None):
     if status not in ("open", "done", "dismissed"):
         raise ValueError("status must be open, done or dismissed")
     store.x("UPDATE todo SET status=?, note=COALESCE(?, note), updated_at=? WHERE id=?", (status, note, _now(), tid))
+    # the same recommendation often comes from several reports: settle all of its copies together
+    me = store.q("SELECT title, status FROM todo WHERE id=?", (tid,))
+    if me:
+        k = _norm(me[0]["title"])
+        for r in store.q("SELECT id, title FROM todo WHERE status!=? AND id!=?", (status, tid)):
+            if _norm(r["title"]) == k:
+                store.x("UPDATE todo SET status=?, updated_at=? WHERE id=?", (status, _now(), r["id"]))
     return {"ok": True}
 
 
@@ -118,59 +174,94 @@ def _next_runs(plan, n=4):
 
 
 def today(store, mcp):
-    since = (datetime.now(timezone.utc) - timedelta(days=7)).strftime("%Y-%m-%dT%H:%M:%SZ")
+    """Today, from a SOC lead's chair: one status line, what needs a person, what the agents are doing, what came back."""
+    now = datetime.now(timezone.utc)
+    since7, since48 = _iso_ago(now, 7 * 24), _iso_ago(now, 48)
+    prof = config.load_profile()
     needs = []
-    # 1. plans waiting for a person (Perception pauses for approval)
-    for s in store.q("SELECT id, playbook, title, status_detail, raw FROM sessions WHERE finalized=0"):
-        waiting = "wait" in (s["status_detail"] or "").lower() or store.q(
-            "SELECT 1 FROM events WHERE session_id=? AND kind='needs_input' AND t >= COALESCE((SELECT MAX(t) FROM events WHERE session_id=? AND kind IN ('step','activity') ), '') LIMIT 1", (s["id"], s["id"]))
-        if waiting:
-            url = (json.loads(s["raw"] or "{}")).get("webUrl")
+    # 1. an agent paused for a person
+    for s in store.q("SELECT id, playbook, title, status_detail, raw FROM sessions WHERE status NOT IN ('succeeded','failed','cancelled','canceled')"):
+        if (s["status_detail"] or "") == "waitingForInput":
             b = brief(store, s["id"])
-            needs.append({"kind": "approve", "level": 1, "title": "Approve the agent's plan", "text": b["title"] if b else s["playbook"],
-                          "session": s["id"], "url": url, "cta": "Review in Perception"})
-    # 2. real threats found
-    for r in store.q("SELECT id FROM sessions WHERE finalized=1 AND created_at>=?", (since,)):
+            needs.append({"kind": "answer", "level": 1, "title": "An agent is waiting for your answer",
+                          "text": f"{b['title'] if b else s['playbook']}. It paused to ask before it goes on; nothing happens until someone answers.",
+                          "primary": {"label": "Answer in Defender", "url": json.loads(s["raw"] or "{}").get("webUrl")},
+                          "secondary": {"label": "What it found so far", "href": f"#/results/{s['id']}"}})
+    # 2. real threats confirmed this week, until someone marks them handled
+    shown = set()
+    for r in store.q("SELECT id FROM sessions WHERE finalized=1 AND created_at>=? ORDER BY created_at DESC", (since7,)):
         b = brief(store, r["id"])
-        if b and b["verdict"] and "true" in b["verdict"]["label"].lower():
-            needs.append({"kind": "threat", "level": 1, "title": "Real threat confirmed", "text": b["title"], "session": b["id"], "cta": "Read the briefing"})
+        if b and b["verdict"] and "true" in b["verdict"]["label"].lower() and not _acked(store, "threat:" + b["id"]) and b["title"] not in shown:
+            shown.add(b["title"])  # the newest investigation of an incident speaks for it
+            n = store.q("SELECT COUNT(*) n FROM todo WHERE session_id=? AND status='open'", (b["id"],))[0]["n"]
+            needs.append({"kind": "threat", "level": 1, "title": "Real threat confirmed", "ack": "threat:" + b["id"],
+                          "text": b["title"] + (f". {n} step{'s' if n != 1 else ''} still to do." if n else ". All its steps are done."),
+                          "primary": {"label": "Read the briefing", "href": f"#/results/{b['id']}"}})
     # 3. incidents nobody has
-    unc = store.q("SELECT id, title, severity FROM incidents WHERE (covered_by IS NULL OR covered_by='[]') AND status IN ('active','inProgress') ORDER BY created_at DESC")
+    unc = store.q("SELECT id, title, severity, url FROM incidents WHERE (covered_by IS NULL OR covered_by='[]') AND status IN ('active','inProgress') ORDER BY CASE lower(severity) WHEN 'high' THEN 0 WHEN 'medium' THEN 1 WHEN 'low' THEN 2 ELSE 3 END, created_at DESC")
     if unc:
-        needs.append({"kind": "uncovered", "level": 2, "title": f"{len(unc)} incident{'s' if len(unc) > 1 else ''} with no agent",
-                      "text": ", ".join(f"#{i['id']} {i['title'][:50]}" for i in unc[:3]) + (" …" if len(unc) > 3 else ""),
-                      "incidents": [dict(i) for i in unc[:20]], "cta": "Investigate"})
-    # 4. runs that failed
-    fails = [brief(store, r["id"]) for r in store.q("SELECT id FROM sessions WHERE finalized=1 AND created_at>=? AND health IN ('failed','failed_inside')", (since,))]
-    if fails:
-        by = {}
-        for b in fails:
+        wd = (prof.get("automation") or {}).get("watchdog") or {}
+        rule = (f"The watchdog only takes {' and '.join(wd.get('severities') or ['high'])} severity in business hours"
+                f"{' and ' + ' and '.join(wd['after_hours_severities']) + ' after hours' if wd.get('after_hours_severities') else ''}.") if wd.get("enabled") else "The watchdog is off."
+        needs.append({"kind": "uncovered", "level": 2, "title": f"{len(unc)} incident{'s' if len(unc) != 1 else ''} with no agent",
+                      "text": rule + " Start an investigation on the ones that matter.", "incidents": [dict(i) for i in unc[:6]], "more": max(0, len(unc) - 6)})
+    # 4. playbooks that keep failing (last 48 h), once per playbook until dismissed
+    by = {}
+    for r in store.q("SELECT id FROM sessions WHERE finalized=1 AND created_at>=? AND health IN ('failed','failed_inside') ORDER BY created_at DESC", (since48,)):
+        b = brief(store, r["id"])
+        if b:
             by.setdefault(b["playbook"], []).append(b)
-        for pb, bs in by.items():
-            needs.append({"kind": "failed", "level": 3, "title": f"{pb} didn't complete" + (f" ({len(bs)} times)" if len(bs) > 1 else ""),
-                          "text": bs[0]["problem"] or bs[0]["headline"][:160], "session": bs[0]["id"], "cta": "See why"})
-    # 5. schedule items waiting for the customer
+    for pb, bs in by.items():
+        key = "fail:" + bs[0]["id"]
+        if _acked(store, key):
+            continue
+        needs.append({"kind": "failed", "level": 3, "ack": key, "title": f"{pb} " + (f"failed {len(bs)} times" if len(bs) > 1 else "didn't complete"),
+                      "text": _first_sentence(bs[0]["problem"] or bs[0]["headline"], 200), "primary": {"label": "See why", "href": f"#/results/{bs[0]['id']}"}})
+    # 5. scheduled work waiting for customer input
     try:
         plan = schedule_api.current(mcp)
         for e in plan["playbooks"]:
-            if e.get("status") in ("needs_input", "needs_setup"):
-                needs.append({"kind": "schedule", "level": 3, "title": f"{e['playbook']} can't run yet", "text": e["status_text"], "cta": "Open the schedule", "unique": e["unique"]})
+            if e.get("status") in ("needs_input", "needs_setup") and e.get("mode") != "off":
+                needs.append({"kind": "schedule", "level": 3, "title": f"{e['playbook']} can't run yet", "text": e["status_text"],
+                              "primary": {"label": "Fix in the schedule", "href": "#/schedule"}})
     except Exception:
         plan = None
-    running = []
-    for s in store.q("SELECT id FROM sessions WHERE finalized=0 ORDER BY created_at DESC"):
+    # agents at work: Perception's own status decides, never a stale flag
+    working = []
+    for s in store.q("SELECT id, status, status_detail, updated_at, finalized FROM sessions WHERE finalized=0 ORDER BY created_at DESC"):
         b = brief(store, s["id"])
-        step = store.q("SELECT body FROM events WHERE session_id=? AND kind='step' ORDER BY t DESC LIMIT 1", (s["id"],))
-        running.append({"id": s["id"], "title": b["title"] if b else "", "playbook": b["playbook"] if b else "",
-                        "step": json.loads(step[0]["body"]).get("text", "") if step else "", "started": b["started"] if b else ""})
-    recent = [r for r in results(store, limit=8)["results"] if not r["running"]][:6]
-    auto = config.load_profile().get("automation", {})
+        if s["status"] in TERMINAL:
+            step, state = "Writing up the results", "finishing"
+        else:
+            st = store.q("SELECT body FROM events WHERE session_id=? AND kind='step' ORDER BY t DESC LIMIT 1", (s["id"],))
+            step = json.loads(st[0]["body"]).get("text", "") if st else "Getting started"
+            state = "waiting" if s["status_detail"] == "waitingForInput" else "stalled" if (s["updated_at"] or "") < _iso_ago(now, 6) else "working"
+            if state == "waiting":
+                step = "Paused. It continues once someone answers its question in Defender."
+            elif state == "stalled":
+                step = f"Perception has reported no progress since {(s['updated_at'] or '')[:16].replace('T', ' ')} UTC. Check it in Defender, or run it again."
+        working.append({"id": s["id"], "title": b["title"] if b else "", "playbook": b["playbook"] if b else "", "step": step,
+                        "state": state, "started": b["started"] if b else "", "agents": (b or {}).get("agents", [])})
+    done = [r for r in results(store, limit=30)["results"] if not r["running"]]
+    since = [r for r in done if (r.get("finished") or "") >= _iso_ago(now, 24)] or done[:3]
+    nxt = _next_runs(plan, 3)
     counts = {"todo_open": store.q("SELECT COUNT(*) n FROM todo WHERE status='open'")[0]["n"],
-              "runs_7d": store.q("SELECT COUNT(*) n FROM sessions WHERE created_at>=?", (since,))[0]["n"],
+              "runs_7d": store.q("SELECT COUNT(*) n FROM sessions WHERE created_at>=?", (since7,))[0]["n"],
               "incidents_active": store.q("SELECT COUNT(*) n FROM incidents WHERE status IN ('active','inProgress')")[0]["n"]}
-    return {"needs": sorted(needs, key=lambda n: n["level"]), "running": running, "next": _next_runs(plan), "recent": recent,
+    urgent = [n for n in needs if n["level"] <= 2]
+    busy = [w for w in working if w["state"] in ("working", "finishing")]
+    parts = [f"{len(urgent)} thing{'s' if len(urgent) != 1 else ''} need{'s' if len(urgent) == 1 else ''} you" if urgent else "Nothing needs you right now",
+             f"{len(busy)} agent run{'s' if len(busy) != 1 else ''} in progress" if busy else "no agent is running",
+             f"{len([r for r in since if (r.get('finished') or '') >= _iso_ago(now, 24)])} result{'s' if len(since) != 1 else ''} in the last 24 hours"]
+    status = {"text": parts[0] + ", " + parts[1] + ", " + parts[2] + ".", "tone": "urgent" if any(n["level"] == 1 for n in needs) else "attention" if urgent else "ok"}
+    auto = prof.get("automation", {})
+    return {"status": status, "needs": sorted(needs, key=lambda n: n["level"]), "working": working, "since": since[:8], "next": nxt,
             "counts": counts, "mode": "dry_run" if auto.get("dry_run", True) else "live",
-            "account": config.load_profile().get("account", ""), "tz": config.load_profile().get("tz_name", "")}
+            "account": prof.get("account", ""), "tz": prof.get("tz_name", "")}
+
+
+def _iso_ago(now, hours):
+    return (now - timedelta(hours=hours)).strftime("%Y-%m-%dT%H:%M:%SZ")
 
 
 # ---------------------------------------------------------------- run an agent

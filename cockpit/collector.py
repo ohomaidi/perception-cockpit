@@ -49,6 +49,17 @@ class Collector:
             except MCPError as e:
                 log.warning("session %s: %s", s.get("id"), e)
                 self.status["last_error"] = str(e)
+        # safety net: anything still unfinished that the newest page did not include gets re-read on its own
+        seen = {s["id"] for s in sessions}
+        for r in self.store.q("SELECT id FROM sessions WHERE finalized=0"):
+            if r["id"] in seen:
+                continue
+            try:
+                one = self.mcp.call("get_session", {"sessionId": r["id"]})
+                if one and one.get("id"):
+                    self.sync_session(one)
+            except Exception as e:  # noqa: BLE001 - one bad session must not stop the poll
+                log.warning("recheck %s: %s", r["id"], e)
         if backfill:
             self.store.meta("backfilled", "1")
         self.status.update(last_poll=time.time(), sessions_seen=len(sessions))

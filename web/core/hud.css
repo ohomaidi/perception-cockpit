@@ -127,3 +127,4 @@ body.wall #verdict{left:50%}
 @media (max-width:1480px){.kpi{padding:8px 11px}.kpi span{font-size:11.5px}}
 @media (max-width:1280px){:root{--drawer:330px}.kpi span{display:none}#brand .s{display:none}}
 @media (prefers-reduced-motion: reduce){#cap .t span,.item,.log{animation:none!important;opacity:1;filter:none;transform:none}#mode .d,.dot.red{animation:none}#drawer{transition:none}}
+.dot.blue{background:var(--blue)}.dot.amber{background:var(--amber);box-shadow:0 0 8px var(--amber)}.dot.pulse{animation:blink 1.2s infinite}

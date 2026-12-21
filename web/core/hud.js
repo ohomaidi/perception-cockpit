@@ -51,10 +51,13 @@ function renderNeeds() { const L = needsList();
     <div class="h">${esc(n.a)} ${n.tag ? `<span class="tag">${n.tag}</span>` : ''}</div><div class="b">${esc(n.b)}</div>
     <div class="act">${n.sid ? '<span class="lnk">Read the report</span>' : ''}${n.tab ? '<span class="lnk">Show incidents</span>' : ''}${n.url ? `<a class="lnk" href="${esc(n.url)}" target="_blank" rel="noopener">Open in Defender</a>` : ''}${n.fixable ? '<span class="muted" style="font-size:12px">Fix: python3 -m cockpit.onboard agents --fix</span>' : ''}</div></div>`).join('')
     : '<div class="empty">Nothing needs you right now.</div>'; renderKpis(); }
+const AGC = { none: ['#FF9AA5', 'red'], working: ['var(--blue)', 'blue'], needs_you: ['var(--amber)', 'amber'], report: ['var(--green)', 'green'], failed: ['#FF9AA5', 'red'] };
+function agentTag(i) { const a = i.agent || { k: (i.covered_by || []).length ? 'working' : 'none', label: (i.covered_by || []).length ? 'Agent investigating' : 'No agent yet' }; const [col, dot] = AGC[a.k] || AGC.none;
+  return `<span style="margin-left:auto;display:inline-flex;align-items:center;gap:6px;color:${col}"><span class="dot ${dot}${a.k === 'working' ? ' pulse' : ''}"></span>${esc(a.label)}</span>`; }
 function renderIncoming() { const incs = U.activeIncidents();
   $('#incList').innerHTML = incs.length ? incs.slice(0, 40).map(i => { const c = (i.covered_by || []).length; return `<div class="item" data-inc="${esc(i.id)}">
     <div class="h">${esc(i.title)}</div><div class="m"><span class="pill p-${esc((i.severity || 'unknown').toLowerCase())}">${esc(i.severity)}</span><span style="font-family:var(--mono)">#${esc(i.id)}</span><span>${U.ago(U.parseT(i.created_at))} ago</span>
-    <span style="margin-left:auto;display:inline-flex;align-items:center;gap:6px;color:${c ? 'var(--green)' : '#FF9AA5'}"><span class="dot ${c ? 'green' : 'red'}"></span>${c ? 'Agent on it' : 'No agent'}</span></div></div>`; }).join('')
+    ${agentTag(i)}</div></div>`; }).join('')
     : '<div class="empty">No active incidents.</div>'; renderKpis(); }
 function renderFindings() { const S = (M.state && M.state.sessions) || [];
   $('#findList').innerHTML = S.length ? S.slice(0, 30).map(s => `<div class="item" data-ses="${s.id}"><div class="h">${esc(s.playbook)}</div>
@@ -90,8 +93,9 @@ function openIncident(id) { const i = ((M.state && M.state.incidents) || []).fin
   <div style="font-size:20px;font-weight:700;margin:6px 0 10px">${esc(i.title)}</div>
   <div style="display:flex;gap:10px;align-items:center;font-size:13px;color:var(--ink2);flex-wrap:wrap"><span class="pill p-${esc((i.severity || '').toLowerCase())}">${esc(i.severity)}</span>
   <span>Created ${U.dayLbl(U.parseT(i.created_at))} ${U.hhmm(U.parseT(i.created_at))} ${esc(M.profile.tz_name)} · ${U.ago(U.parseT(i.created_at))} ago</span>
-  <span style="color:${c ? 'var(--green)' : '#FF9AA5'}">${c ? 'Covered by ' + c + ' agent session(s)' : 'No agent has picked this up'}</span></div>
-  <div style="display:flex;gap:8px;margin-top:16px"><button class="btn primary" data-investigate="${esc(i.id)}">Investigate now</button>${i.url ? `<a class="btn" href="${esc(i.url)}" target="_blank" rel="noopener">Open in Defender</a>` : ''}</div>`); }
+  ${agentTag(i).replace('margin-left:auto;', '')}</div>
+  <div class="muted" style="font-size:13px;margin-top:10px">${{ none: 'No agent has looked at this yet.', working: 'An agent is investigating this now. The report appears here when it is done.', needs_you: 'The agent paused and needs an answer from you in Defender.', report: 'The agent finished. Read its report, then close or act on the incident in Defender: the agent does not close incidents.', failed: 'The agent stopped before it finished. Run it again, or investigate in Defender.' }[(i.agent || {}).k || (c ? 'working' : 'none')]}</div>
+  <div style="display:flex;gap:8px;margin-top:16px">${(i.agent || {}).sid ? `<button class="btn primary" data-ses="${esc(i.agent.sid)}">${i.agent.k === 'working' ? 'Follow the agent' : i.agent.k === 'needs_you' ? 'See what it needs' : "Read the agent's report"}</button>` : ''}<button class="btn ${(i.agent || {}).sid ? '' : 'primary'}" data-investigate="${esc(i.id)}">${(i.agent || {}).sid ? 'Investigate again' : 'Investigate now'}</button>${i.url ? `<a class="btn" href="${esc(i.url)}" target="_blank" rel="noopener">Open in Defender</a>` : ''}</div>`); }
 Object.assign(C, { openSession, openIncident, closeReader, caption });
 
 /* ---------- input ---------- */
