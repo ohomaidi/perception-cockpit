@@ -118,7 +118,7 @@ function buildDial() { if (dialBuilt || !M.state) return; dialBuilt = true;
     DIAL.add(new THREE.Line(new THREE.BufferGeometry().setFromPoints(pts), lineMat(COL.violet, .95))); const gate = new THREE.Mesh(new THREE.PlaneGeometry(18, 26), basic(COL.violet, .12)); gate.position.copy(onDial(h, DIAL_R + 12)).setY(13); gate.lookAt(0, 13, 0); DIAL.add(gate);
     const el = document.createElement('div'); el.className = 'dialLbl ho'; el.textContent = 'HANDOVER ' + String(h).padStart(2, '0') + ':00'; labels.appendChild(el); DIALLBL.push({ el, p: onDial(h, DIAL_R + 70).add(new V3(0, FLOOR_Y, 0)) }); });
   const nl = document.createElement('div'); nl.className = 'dialLbl now'; nl.textContent = 'NOW'; labels.appendChild(nl); DIALLBL.push({ el: nl, now: true, p: new V3() }); }
-function syncShards() { const act = U.activeIncidents().slice(0, 14); const keep = new Set(act.map(i => String(i.id)));
+function syncShards() { const act = U.shownIncidents().slice(0, 14); const keep = new Set(act.map(i => String(i.id)));
   Object.keys(SHARDS).forEach(id => { if (!keep.has(id)) { scene.remove(SHARDS[id].m); SHARDS[id].el.remove(); delete SHARDS[id]; } });
   act.forEach((inc, k) => { const sev = (inc.severity || '').toLowerCase(); const col = sev === 'high' ? COL.red : sev === 'medium' ? COL.amber : sev === 'low' ? new THREE.Color('#FFE066') : COL.slate; let S = SHARDS[inc.id];
     if (!S) { const m = new THREE.Group(); const o = new THREE.Mesh(new THREE.OctahedronGeometry(sev === 'high' ? 9 : 6.5, 0), basic(col, .85, true)); const h = sprite(col, 34, .45); m.add(o, h);

@@ -21,15 +21,12 @@ function logLine(ms, col, text) { const L = $('#log'); const e = L.querySelector
   d.innerHTML = `<span class="tm">${U.hhmm(ms)}</span><span class="dot" style="background:${col}"></span><span>${esc(text)}</span>`; L.prepend(d); while (L.children.length > 60) L.lastChild.remove(); }
 
 /* ---------- derived lists ---------- */
-function needsList() { const out = [...M.needs];
-  (ONB && ONB.agents || []).filter(r => r.status === 'needs_fix').forEach(r => out.push({ a: (M.agents[r.agent] || {}).name + ' is missing permissions', b: r.problems.join(' '), fixable: true }));
-  const grouped = {};
-  ((M.state && M.state.sessions) || []).filter(s => ['issues', 'failed_inside', 'failed'].includes(s.health)).forEach(s => {
-    const b = s.issue && /40[13]|Forbidden/.test(s.issue.text) ? U.shortErr(s.issue.text) : U.headline(s.summary_head).slice(0, 160);
-    const key = s.playbook + '|' + s.health + '|' + b; (grouped[key] = grouped[key] || { s, b, n: 0 }).n++; });
-  Object.values(grouped).slice(0, 4).forEach(({ s, b, n }) => out.push({
-    a: s.playbook + (s.health === 'failed_inside' || s.health === 'failed' ? " didn't complete" : ': results to review') + (n > 1 ? ' · ' + n + ' runs' : ''), b, sid: s.id }));
-  const unc = U.uncovered().length; if (unc) out.push({ a: unc + (unc === 1 ? ' incident has' : ' incidents have') + ' no agent', b: (M.auto && M.auto.watchdog === false ? 'No agent has picked these up and the watchdog is off.' : 'No agent has picked these up. The watchdog starts Investigate attack on new ones that match its rules; use Investigate now for the rest.'), tab: 'incidents' });
+// Needs you = the same list as Today in the app (server rules), plus agents missing permissions
+let APP = null, needsT = 0;
+async function loadNeeds(force) { if (!force && Date.now() - needsT < 20000) return; needsT = Date.now(); try { APP = await fetch('/api/app/today').then(r => r.json()); } catch (e) { } renderNeeds(); }
+const postJ = (u, b) => fetch(u, { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Cockpit': '1' }, body: JSON.stringify(b) }).then(r => r.json());
+function needsList() { const out = ((APP && APP.needs) || []).map(n => ({ ...n }));
+  (ONB && ONB.agents || []).filter(r => r.status === 'needs_fix').forEach(r => out.push({ kind: 'perm', level: 3, title: (M.agents[r.agent] || {}).name + ' is missing permissions', text: r.problems.join(' '), fixable: true }));
   return out; }
 function nextRun() { const now = U.localHours(), dow = U.localDate(Date.now()).getUTCDay(); let best = null;
   M.order.forEach(k => (M.agents[k].slots || []).forEach(s => { for (let d = 0; d < 8; d++) { const day = (dow + d) % 7; if (s.days && !s.days.includes(day)) continue; if (d === 0 && s.h <= now) continue;
@@ -46,19 +43,35 @@ function renderKpis() { const needs = needsList(), unc = U.uncovered().length, w
   $('#tNeeds').textContent = needs.length; $('#tNeeds').className = needs.length ? 'warn' : '';
   const inc = U.activeIncidents().length; $('#tInc').textContent = inc; $('#tInc').className = unc ? 'bad' : '';
   $('#tFind').textContent = ((M.state && M.state.sessions) || []).length; }
-function renderNeeds() { const L = needsList();
-  $('#needList').innerHTML = L.length ? L.map(n => `<div class="item" ${n.sid ? `data-ses="${n.sid}"` : n.tab ? `data-goto="${n.tab}"` : ''}>
-    <div class="h">${esc(n.a)} ${n.tag ? `<span class="tag">${n.tag}</span>` : ''}</div><div class="b">${esc(n.b)}</div>
-    <div class="act">${n.sid ? '<span class="lnk">Read the report</span>' : ''}${n.tab ? '<span class="lnk">Show incidents</span>' : ''}${n.url ? `<a class="lnk" href="${esc(n.url)}" target="_blank" rel="noopener">Open in Defender</a>` : ''}${n.fixable ? '<span class="muted" style="font-size:12px">Fix: python3 -m cockpit.onboard agents --fix</span>' : ''}</div></div>`).join('')
-    : '<div class="empty">Nothing needs you right now.</div>'; renderKpis(); }
+function needAct(btn, n, primary) { if (!btn) return ''; const cls = 'btn sm' + (primary ? ' primary' : '');
+  if (btn.href && btn.href.startsWith('#/results/')) return `<button class="${cls}" data-ses="${esc(btn.href.split('/').pop())}">${esc(btn.label)}</button>`;
+  if (btn.url) return `<a class="${cls}" href="${esc(btn.url)}" target="_blank" rel="noopener">${esc(btn.label)}</a>`;
+  return btn.href ? `<a class="${cls}" href="/${esc(btn.href)}">${esc(btn.label)}</a>` : ''; }
+function renderNeeds() { const L = needsList(), clearable = L.filter(n => n.ack);
+  $('#needList').innerHTML = (L.length ? `<div class="needbar"><span>${L.length} item${L.length === 1 ? '' : 's'} · the same list as Today in the app</span>${clearable.length ? `<button class="btn sm ghost" data-ackall>Clear all</button>` : ''}</div>` : '')
+    + (L.length ? L.map(n => `<div class="item need-i l${n.level}"><div class="h">${esc(n.title)}</div><div class="b">${esc(n.text)}</div>
+    ${(n.incidents || []).length ? `<div class="nincs">${n.incidents.map(i => `<div class="ni"><span class="pill p-${esc(String(i.severity || '').toLowerCase())}">${esc(i.severity)}</span><span class="mono">#${esc(i.id)}</span><span class="ell">${esc(i.title)}</span><button class="btn sm" data-investigate="${esc(i.id)}">Investigate</button></div>`).join('')}${n.more ? `<div class="muted" style="font-size:11.5px">and ${n.more} more in the Incidents tab</div>` : ''}</div>` : ''}
+    <div class="act">${needAct(n.primary, n, true)}${needAct(n.secondary, n)}${n.fixable ? '<span class="muted" style="font-size:12px">Fix it in Setup → Agent permissions</span>' : ''}${n.ack ? `<button class="btn sm ghost" data-ack="${esc(n.ack)}">${n.kind === 'threat' ? 'Mark handled' : 'Dismiss'}</button>` : ''}</div></div>`).join('')
+    : '<div class="empty">Nothing needs you right now. Dismissed items come back only if something new happens.</div>'); renderKpis(); }
 const AGC = { none: ['#FF9AA5', 'red'], working: ['var(--blue)', 'blue'], needs_you: ['var(--amber)', 'amber'], report: ['var(--green)', 'green'], failed: ['#FF9AA5', 'red'] };
 function agentTag(i) { const a = i.agent || { k: (i.covered_by || []).length ? 'working' : 'none', label: (i.covered_by || []).length ? 'Agent investigating' : 'No agent yet' }; const [col, dot] = AGC[a.k] || AGC.none;
   return `<span style="margin-left:auto;display:inline-flex;align-items:center;gap:6px;color:${col}"><span class="dot ${dot}${a.k === 'working' ? ' pulse' : ''}"></span>${esc(a.label)}</span>`; }
-function renderIncoming() { const incs = U.activeIncidents();
-  $('#incList').innerHTML = incs.length ? incs.slice(0, 40).map(i => { const c = (i.covered_by || []).length; return `<div class="item" data-inc="${esc(i.id)}">
+const INCF = { sev: [['all', 'Any severity'], ['high', 'High'], ['medium', 'Medium'], ['low', 'Low'], ['informational', 'Informational']],
+  st: [['all', 'Any agent status'], ['none', 'No agent yet'], ['working', 'Agent investigating'], ['needs_you', 'Waiting for you'], ['report', 'Report ready'], ['failed', 'Could not finish']],
+  age: [['all', 'Any age'], ['24', 'Last 24 hours'], ['72', 'Last 3 days'], ['168', 'Last 7 days']] };
+M.incFilter = M.incFilter || { sev: 'all', st: 'all', age: 'all' };
+function incFilterBar(shown, total) { const f = M.incFilter, sel = (k) => `<select data-incf="${k}">${INCF[k].map(([v, t]) => `<option value="${v}" ${f[k] === v ? 'selected' : ''}>${t}</option>`).join('')}</select>`;
+  const on = f.sev !== 'all' || f.st !== 'all' || f.age !== 'all';
+  return `<div class="incf">${sel('sev')}${sel('st')}${sel('age')}<div class="incf-n">${on ? `Showing ${shown} of ${total} · <a href="#" data-incf-clear>Clear filters</a>` : `${total} active incident${total === 1 ? '' : 's'}`}</div></div>`; }
+document.addEventListener('click', async e => { const a = e.target.closest('[data-ack],[data-ackall]'); if (!a) return; e.preventDefault(); e.stopPropagation(); a.disabled = true;
+  await postJ('/api/app/ack', a.dataset.ack ? { key: a.dataset.ack } : { keys: needsList().filter(n => n.ack).map(n => n.ack) }); loadNeeds(true); }, true);
+document.addEventListener('change', e => { const s = e.target.closest('[data-incf]'); if (!s) return; M.incFilter[s.dataset.incf] = s.value; renderIncoming(); if (M.state) emit('state', M.state); });
+document.addEventListener('click', e => { if (!e.target.closest('[data-incf-clear]')) return; e.preventDefault(); M.incFilter = { sev: 'all', st: 'all', age: 'all' }; renderIncoming(); if (M.state) emit('state', M.state); });
+function renderIncoming() { const all = U.activeIncidents(), incs = U.shownIncidents();
+  $('#incList').innerHTML = incFilterBar(incs.length, all.length) + (incs.length ? incs.slice(0, 40).map(i => { const c = (i.covered_by || []).length; return `<div class="item" data-inc="${esc(i.id)}">
     <div class="h">${esc(i.title)}</div><div class="m"><span class="pill p-${esc((i.severity || 'unknown').toLowerCase())}">${esc(i.severity)}</span><span style="font-family:var(--mono)">#${esc(i.id)}</span><span>${U.ago(U.parseT(i.created_at))} ago</span>
     ${agentTag(i)}</div></div>`; }).join('')
-    : '<div class="empty">No active incidents.</div>'; renderKpis(); }
+    : `<div class="empty">${all.length ? 'No incidents match these filters.' : 'No active incidents.'}</div>`); renderKpis(); }
 function renderFindings() { const S = (M.state && M.state.sessions) || [];
   $('#findList').innerHTML = S.length ? S.slice(0, 30).map(s => `<div class="item" data-ses="${s.id}"><div class="h">${esc(s.playbook)}</div>
     <div class="m"><span class="pill h-${s.health || 'running'}">${HL[s.health] || 'Running'}</span><span>${U.dayLbl(U.parseT(s.created_at))} ${U.hhmm(U.parseT(s.created_at))}</span><span>${s.agents.length} agent runs</span></div>
@@ -79,15 +92,27 @@ function focusCard(k) { const A = M.agents[k]; const st = A.live || {}; const te
 /* ---------- readers ---------- */
 function openReader(html) { $('#reader').innerHTML = html; $('#reader').classList.add('on'); $('#scrim').classList.add('on'); }
 const closeReader = () => { $('#reader').classList.remove('on'); $('#scrim').classList.remove('on'); };
-async function openSession(id) { const d = await fetch('/api/sessions/' + id).then(r => r.json()); const s = d.session;
-  openReader(`<button class="btn x" data-close>Close</button><div class="muted" style="font-size:11px;font-weight:700;letter-spacing:.18em">SESSION · ${esc((s.playbook || '').toUpperCase())}</div>
-  <div style="font-size:20px;font-weight:700;margin:6px 0">${esc(s.title)}</div>
-  <div class="m" style="display:flex;gap:10px;flex-wrap:wrap;align-items:center;font-size:12.5px;color:var(--ink2);margin-bottom:14px"><span class="pill h-${s.health}">${esc(HL[s.health] || s.health || 'Running')}</span>
-  <span>${U.dayLbl(U.parseT(s.created_at))} ${U.hhmm(U.parseT(s.created_at))} to ${U.hhmm(U.parseT(s.updated_at))} ${esc(M.profile.tz_name)}</span><span>${d.runs.length} agent runs</span>
-  ${s.raw && s.raw.webUrl ? `<a class="lnk" href="${esc(s.raw.webUrl)}" target="_blank" rel="noopener">Open in Defender</a>` : ''}</div>
-  <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:14px"><a class="btn primary" href="/#/results/${id}">Open the briefing</a><button class="btn" data-replay="${id}">Replay</button>${d.outputs.map(o => `<button class="btn" data-out="${esc(o.path)}" data-sid="${id}">${esc(o.path.split('/').pop())}</button>`).join('')}</div>
-  <pre id="rdTxt">${esc(s.summary || 'No summary.')}</pre>`); }
-async function readOut(id, path) { const d = await fetch('/api/sessions/' + id + '/output?path=' + encodeURIComponent(path)).then(r => r.json()); $('#rdTxt').textContent = d.text || 'This output can only be opened in Defender.'; }
+async function openSession(id) {
+  const [d, b] = await Promise.all([fetch('/api/sessions/' + id).then(r => r.json()), fetch('/api/app/results/' + id).then(r => r.json()).catch(() => null)]); const s = d.session;
+  const v = b && b.verdict, vc = v ? (/true/i.test(v.label) ? 'tp' : /false|benign/i.test(v.label) ? 'fp' : 'other') : '';
+  const vt = v ? (vc === 'tp' ? 'A real threat. Work through the steps below.' : vc === 'fp' ? 'Not malicious. Nothing to fix; the notes explain why.' : 'Review the evidence below.') : '';
+  const li = arr => arr.map(f => `<li><b>${esc(f.title)}</b>${f.detail ? '. ' + esc(f.detail) : ''}</li>`).join('');
+  openReader(`<button class="btn x" data-close>Close</button><div class="rd-k">${esc(s.playbook || '')}</div>
+  <div class="rd-t">${esc(b ? b.title : s.title)}</div>
+  <div class="rd-m"><span class="pill h-${s.health}">${esc(HL[s.health] || s.health || 'Running')}</span>
+    <span>${U.dayLbl(U.parseT(s.created_at))} ${U.hhmm(U.parseT(s.created_at))} to ${U.hhmm(U.parseT(s.updated_at))} ${esc(M.profile.tz_name)}</span>${b && b.agents.length ? `<span>${esc(b.agents.join(', '))}</span>` : ''}</div>
+  <div class="rd-acts"><a class="btn primary" href="/#/results/${id}">Open in the app (PDF, tick off steps)</a><button class="btn" data-replay="${id}">Replay</button>${s.raw && s.raw.webUrl ? `<a class="btn" href="${esc(s.raw.webUrl)}" target="_blank" rel="noopener">Open in Defender</a>` : ''}</div>
+  ${b && b.running ? '<div class="rd-v other"><b>Still running</b><span>The verdict and steps appear when the agents finish.</span></div>' : ''}
+  ${v ? `<div class="rd-v ${vc}"><div><b>${esc(v.label)}</b>${v.confidence ? `<small>${esc(v.confidence)} confidence</small>` : ''}</div><span>${vt}</span></div>` : ''}
+  ${b && b.problem ? `<div class="rd-v bad"><b>Didn't complete</b><span>${esc(b.problem)}</span></div>` : ''}
+  ${b && b.headline ? `<p class="rd-lead">${esc(b.headline)}</p>` : ''}
+  ${b && b.actions.length ? `<div class="rd-h">What to do · ${b.actions.length}</div><ol class="rd-steps">${b.actions.map(a => `<li class="${a.todo_status !== 'open' ? 'done' : ''}"><b>${esc(a.title)}</b>${a.detail ? `<span>${esc(a.detail)}</span>` : ''}<em>${esc(a.owner)}${a.todo_status !== 'open' ? ' · ' + (a.todo_status === 'done' ? 'done' : 'not needed') : ''}</em></li>`).join('')}</ol>` : ''}
+  ${b && b.findings.length ? `<div class="rd-h">What the agents found</div><ul class="rd-list">${li(b.findings)}</ul>` : ''}
+  ${b && b.risks.length ? `<div class="rd-h">Risks to keep in mind</div><ul class="rd-list">${li(b.risks)}</ul>` : ''}
+  ${d.outputs.length ? `<div class="rd-h">Full agent reports</div><div class="rd-tabs">${d.outputs.map((o, i) => `<button class="btn sm" data-out="${esc(o.path)}" data-sid="${id}">${esc(o.path.split('/').pop().replace(/\.md$/, '').replace(/[-_]/g, ' '))}</button>`).join('')}</div><div id="rdTxt" class="md rd-md"><span class="muted">Choose a report to read it here.</span></div>` : ''}`); }
+async function readOut(id, path) { const d = await fetch('/api/sessions/' + id + '/output?path=' + encodeURIComponent(path)).then(r => r.json());
+  document.querySelectorAll('.rd-tabs .btn').forEach(x => x.classList.toggle('on', x.dataset.out === path));
+  $('#rdTxt').innerHTML = d.text ? MD.render(d.text) : '<span class="muted">This output can only be opened in Defender.</span>'; }
 function openIncident(id) { const i = ((M.state && M.state.incidents) || []).find(x => String(x.id) === String(id)); if (!i) return; const c = (i.covered_by || []).length;
   openReader(`<button class="btn x" data-close>Close</button><div class="muted" style="font-size:11px;font-weight:700;letter-spacing:.18em">INCIDENT #${esc(i.id)}</div>
   <div style="font-size:20px;font-weight:700;margin:6px 0 10px">${esc(i.title)}</div>
@@ -138,7 +163,7 @@ on('ready', async ({ health, themes }) => { THEMES = themes || []; applyLayout()
     await new Promise(r => { let i = 0; const t = setInterval(() => { i += 3; d.textContent = full.slice(0, i); if (i >= full.length) { clearInterval(t); d.innerHTML = esc(full) + `<span class="${ok ? 'ok' : 'warn'}">${esc(v)}</span>`; r(); } }, U.reduced ? 0 : 14); }); }
   const en = $('#enter'); if (en) en.classList.add('on'); });
 on('boot_error', () => { $('#bootLines').innerHTML = '<div class="ln warn">Cannot reach the cockpit service.</div>'; });
-on('state', () => { renderIncoming(); renderNeeds(); renderFindings(); renderSessions(); if (!userPickedTab) setTab(needsList().length ? 'needs' : 'incidents'); });
+on('state', () => { renderIncoming(); loadNeeds(); renderNeeds(); renderFindings(); renderSessions(); if (!userPickedTab) setTab(needsList().length ? 'needs' : 'incidents'); });
 on('mode', ({ mode }) => { $('#mode').classList.toggle('replay', mode === 'replay'); document.body.classList.toggle('replaying', mode === 'replay');
   if (mode === 'live') { $('#modeTxt').textContent = 'LIVE'; $('#modeClk').textContent = ''; $('#barI').style.width = '0'; caption('Live', idleLine()); } renderNeeds(); });
 on('replay', p => { $('#ppI').innerHTML = M.replay.playing && M.mode === 'replay' ? '<path d="M6 4h4v16H6zM14 4h4v16h-4z"/>' : '<path d="M7 4l13 8-13 8z"/>'; if (p.session) $('#ses').value = p.session;
@@ -149,7 +174,7 @@ on('handoff', p => { logLine(p.t, colOf(p.to), 'Main Agent hands off to ' + name
 on('step', p => { logLine(p.t, colOf(p.agent), p.text); caption(nameOf(p.agent) + ' · ' + U.hhmm(p.t), p.text); });
 on('agent_done', p => logLine(p.t, '#34D399', nameOf(p.agent) + ' delivered its report' + (p.durationMs ? ' · ' + U.fmtDur(p.durationMs) : '')));
 on('agent_state', renderKpis);
-on('needs', () => { renderNeeds(); if (!userPickedTab) setTab('needs'); });
+on('needs', () => { loadNeeds(true); if (!userPickedTab) setTab('needs'); });
 on('mission_done', v => { const hl = { clean: 'CLEAN', issues: 'ISSUES', failed_inside: 'FAILED INSIDE', failed: 'FAILED' }[v.health] || v.health; const V = $('#verdict');
   V.innerHTML = `<div class="k">MISSION COMPLETE <span class="pill h-${v.health}">${hl}</span>${v.mode === 'replay' ? '<span class="tag">REPLAY</span>' : ''}<button class="lnk" style="margin-left:auto" data-close-verdict>Dismiss</button></div>
   <div class="h">${esc(v.headline)}</div><ul>${v.bullets.map(b => `<li>${esc(b)}</li>`).join('')}</ul>

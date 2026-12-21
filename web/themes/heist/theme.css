@@ -31,3 +31,8 @@ body[data-theme="heist"] .agl.dim{opacity:.5}
 #heistBanner.good .b1{color:#FFE066}#heistBanner.warn .b1{color:#FF9F43}#heistBanner.bad .b1{color:#FF3B5C}#heistBanner.start .b1{color:#fff;font-size:clamp(30px,4vw,56px)}
 #heistBanner .b2{margin-top:6px;font-size:15px;color:#fff;text-shadow:2px 2px 0 #000}
 body[data-theme="heist"] .agl .cap:has(.tx:empty):has(.ac:empty){display:none!important}
+body[data-theme="heist"] .agl .facts{font-size:11px;color:#FFE9F5;text-shadow:1px 1px 0 #000,0 0 6px #000;white-space:nowrap}
+.hqLbl .sum{margin-top:3px;font-size:12px;color:#fff;text-shadow:1px 1px 0 #000,0 0 6px #000}
+.wantedLbl .ag{display:block;font:600 11px var(--font,system-ui);letter-spacing:0;text-shadow:1px 1px 0 #000,0 0 6px #000}
+body[data-theme="heist"] #stage canvas{touch-action:none}
+.wantedLbl .dotk{display:inline-block;width:8px;height:8px;border-radius:50%;margin-right:4px;vertical-align:1px;box-shadow:0 0 6px currentColor}.wantedLbl small{font-size:10px;opacity:.75}.wantedLbl .stars{font-size:12px!important}

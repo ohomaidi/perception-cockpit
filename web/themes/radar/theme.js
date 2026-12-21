@@ -32,7 +32,7 @@ function draw(dt) { T += dt; sweep = (sweep + dt * 70) % 360;
   if (sg) { sg.addColorStop(0, 'rgba(57,255,156,0)'); sg.addColorStop(40 / 360, 'rgba(57,255,156,.22)'); sg.addColorStop(40.5 / 360, 'rgba(57,255,156,0)'); g.fillStyle = sg; g.beginPath(); g.moveTo(cx, cy); g.arc(cx, cy, RR, 0, Math.PI * 2); g.fill(); }
   { const e = pos(sweep, RR); g.strokeStyle = 'rgba(57,255,156,.8)'; g.beginPath(); g.moveTo(cx, cy); g.lineTo(e.x, e.y); g.stroke(); }
   // incidents: contacts on the outer band, upper arc
-  const incs = U.activeIncidents().slice(0, 14);
+  const incs = U.shownIncidents().slice(0, 14);
   incs.forEach((inc, i) => { const b = -60 + i * (120 / Math.max(1, incs.length - 1)); const p = pos(b, RR * .9); const sev = (inc.severity || '').toLowerCase(); const col = sev === 'high' ? '#FF6B7A' : sev === 'medium' ? AMBER : '#9FB0A8';
     const lit = Math.max(0, 1 - (((sweep - ((b + 360) % 360)) + 360) % 360) / 120); const unc = !(inc.covered_by || []).length;
     g.globalAlpha = .35 + lit * .65; g.strokeStyle = col; g.lineWidth = 1.5; g.beginPath(); g.moveTo(p.x, p.y - 7); g.lineTo(p.x + 6, p.y + 5); g.lineTo(p.x - 6, p.y + 5); g.closePath(); g.stroke();
@@ -76,7 +76,7 @@ function wire() {
   on('focus', () => snd(1500, .08, .04)); on('home', () => { });
 }
 function nearest(x, y) { let best = null, bd = 28; M.order.forEach(k => { const P = A[k]; if (!P) return; const d = Math.hypot(P.x - x, P.y - y); if (d < bd) { bd = d; best = { k }; } });
-  U.activeIncidents().forEach(i => { if (i._p && Math.hypot(i._p.x - x, i._p.y - y) < 16) best = { inc: i.id }; }); return best; }
+  U.shownIncidents().forEach(i => { if (i._p && Math.hypot(i._p.x - x, i._p.y - y) < 16) best = { inc: i.id }; }); return best; }
 
 window.Cockpit.registerTheme({
   id: 'radar', name: 'Radar (2D)', voice: { rate: 1.08, pitch: .78 },

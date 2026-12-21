@@ -37,7 +37,12 @@ const U = {
   nextHandover() { const h = U.localHours(); const hs = (M.profile.handovers || []).slice().sort((a, b) => a - b); if (!hs.length) return null;
     const n = hs.find(x => x > h) ?? hs[0]; const mins = Math.round(((n - h + 24) % 24) * 60); return { h: n, lbl: String(n).padStart(2, '0') + ':00', mins }; },
   activeIncidents: () => ((M.state && M.state.incidents) || []).filter(i => i.status === 'active' || i.status === 'inProgress'),
-  uncovered: () => U.activeIncidents().filter(i => !(i.covered_by || []).length)
+  uncovered: () => U.activeIncidents().filter(i => !(i.covered_by || []).length),
+  // incidents that pass the Live view's filters (severity, where the agents are, age); the 3D scenes draw only these
+  shownIncidents() { const f = M.incFilter || {}, now = Date.now(); return U.activeIncidents().filter(i => {
+    if (f.sev && f.sev !== 'all' && String(i.severity || '').toLowerCase() !== f.sev) return false;
+    const k = (i.agent && i.agent.k) || ((i.covered_by || []).length ? 'working' : 'none'); if (f.st && f.st !== 'all' && k !== f.st) return false;
+    if (f.age && f.age !== 'all' && now - Date.parse(i.created_at) > (+f.age) * 36e5) return false; return true; }); }
 };
 const SHORT = { orchestrator: 'Main Agent', triage: 'Triage', investigation: 'Investigation', threat_intel: 'Threat Intel', detection: 'Detection', recon: 'Recon', pentest: 'Pen Test', posture: 'Posture', identity: 'Identity', remediation: 'Risk Reduction' };
 const ACT = { hunting: 'HUNTING QUERY', intel: 'THREAT INTEL LOOKUP', recon: 'CLOUD RESOURCE SCAN', posture: 'POSTURE CHECK', reading: 'READING EVIDENCE', writing: 'WRITING REPORT', analysing: 'ANALYSING' };

@@ -411,7 +411,7 @@ def make_handler(store, collector, watchdog, actions=None):
                 from . import app_api
                 try:
                     if u.path == "/api/app/ack":
-                        return self._json(app_api.ack(store, str(body.get("key", ""))[:120]))
+                        return self._json(app_api.ack(store, body.get("keys") or str(body.get("key", ""))[:120]))
                     if u.path.startswith("/api/app/todo/"):
                         return self._json(app_api.set_todo(store, u.path.rsplit("/", 1)[1], body.get("status"), body.get("note")))
                     if u.path == "/api/app/mode":

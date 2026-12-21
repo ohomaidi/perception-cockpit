@@ -28,3 +28,7 @@ body[data-theme="blocks"] .agl.dim{opacity:.5}
 #blocksBanner.good .b1{color:#7CFF6B}#blocksBanner.warn .b1{color:#FFD040}#blocksBanner.bad .b1{color:#FF5050}
 #blocksBanner .b2{margin-top:8px;font:14px var(--pix);color:#fff;text-shadow:2px 2px 0 #000}
 body[data-theme="blocks"] .agl .cap:has(.tx:empty):has(.ac:empty){display:none!important}
+body[data-theme="blocks"] .agl .facts{font:10.5px var(--pix);color:#fff;text-shadow:1px 1px 0 #000;white-space:nowrap;background:rgba(0,0,0,.35);padding:1px 5px}
+.bcLbl .sum{margin-top:4px;font:11.5px var(--pix);color:#fff;text-shadow:1px 1px 0 #222;white-space:nowrap}
+.oreLbl .dotk{display:inline-block;width:8px;height:8px;margin-right:4px;vertical-align:0}.oreLbl small{font-size:10px;opacity:.8}
+body[data-theme="blocks"] #stage canvas{touch-action:none}

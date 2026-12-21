@@ -26,7 +26,7 @@ function OrbitCam(camera, dom, o) {
       const [a, b] = [...pts.values()], d0 = Math.hypot(a.x - b.x, a.y - b.y); pts.set(e.pointerId, { x: e.clientX, y: e.clientY });
       const [c, d] = [...pts.values()], d1 = Math.hypot(c.x - d.x, c.y - d.y); if (d0 > 0) zoom(d0 / d1); pan((e.clientX - p.x) / 2, (e.clientY - p.y) / 2); touch(); S.moved = true; return; }
     const dx = e.clientX - p.x, dy = e.clientY - p.y; pts.set(e.pointerId, { x: e.clientX, y: e.clientY }); drag.d += Math.abs(dx) + Math.abs(dy); if (drag.d > 4) S.moved = true; if (!S.moved) return; touch();
-    if (drag.mode === 'pan') pan(dx, dy); else { S.yaw -= dx * .006; S.pitch = clampP(S.pitch + dy * .004); S.vy = -dx * .006; S.vp = dy * .004; } });
+    if (drag.mode === 'pan') pan(dx, dy); else { S.yaw -= dx * .006; S.pitch = clampP(S.pitch - dy * .004); S.vy = -dx * .006; S.vp = -dy * .004; } });
   const up = e => { pts.delete(e.pointerId); if (!pts.size) drag = null; };
   dom.addEventListener('pointerup', up); dom.addEventListener('pointercancel', up);
   dom.addEventListener('wheel', e => { e.preventDefault(); touch();
@@ -57,9 +57,13 @@ const W = {
   // where the agents stand on an incident -> colour and words
   incident: { none: ['#FF4D5E', 'No agent yet'], working: ['#4DA3FF', 'Agent investigating'], needs_you: ['#FFB020', 'Agent waiting for you'], report: ['#3DDC84', 'Report ready'], failed: ['#B0647A', 'Agent could not finish'] },
   sevRank: s => ({ high: 3, medium: 2, low: 1 }[String(s || '').toLowerCase()] || 0),
-  // incidents laid out as a 7-day clock: newest at the right end of the arc, a week old at the left end
-  incidentSpot(inc, i, n) { const ageH = Math.max(0, (Date.now() - Date.parse(inc.created_at)) / 36e5); const u = Math.min(1, ageH / 168);
-    return { u, ageH, ang: (-20 - u * 140) * Math.PI / 180, jitter: (i % 3) - 1 }; },
+  // incidents laid out as a 7-day clock: newest at the right end of the arc, a week old at the left end.
+  // Incidents of the same age are spread apart (min gap) so none hides another; overflow goes to an outer row.
+  layoutIncidents(list) { const now = Date.now(), A0 = -20, SPAN = 140, GAP = 7;
+    const rows = list.map(inc => ({ inc, ageH: Math.max(0, (now - Date.parse(inc.created_at)) / 36e5) })).sort((a, b) => a.ageH - b.ageH);
+    let last = -1e9, row = 0;
+    rows.forEach(r => { let d = Math.min(1, r.ageH / 168) * SPAN; if (d < last + GAP) d = last + GAP; if (d > SPAN) { row++; d = (row * 3) % SPAN; } last = d; r.deg = A0 - d; r.ang = r.deg * Math.PI / 180; r.row = row; });
+    return rows; },
   agentOf: inc => inc.agent || { k: (inc.covered_by || []).length ? 'working' : 'none', label: (inc.covered_by || []).length ? 'Agent investigating' : 'No agent yet' },
   // overall tone for the hub: red if anything waits on a person or a high incident has no agent, amber if anything has no agent, else green
   tone(M, U) { const c = (M.state && M.state.counters) || {}; const unc = U.uncovered(); if (c.needs_input || unc.some(i => W.sevRank(i.severity) === 3)) return 'urgent'; return unc.length ? 'attention' : 'ok'; },

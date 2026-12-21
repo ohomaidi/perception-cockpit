@@ -37,7 +37,8 @@ def _bucket(b):
 
 
 def ack(store, key):
-    store.meta("ack:" + key, "1")
+    for k in ([key] if isinstance(key, str) else key)[:50]:
+        store.meta("ack:" + str(k)[:120], "1")
     return {"ok": True}
 
 
@@ -181,9 +182,9 @@ def today(store, mcp):
     needs = []
     # 1. an agent paused for a person
     for s in store.q("SELECT id, playbook, title, status_detail, raw FROM sessions WHERE status NOT IN ('succeeded','failed','cancelled','canceled')"):
-        if (s["status_detail"] or "") == "waitingForInput":
+        if (s["status_detail"] or "") == "waitingForInput" and not _acked(store, "answer:" + s["id"]):
             b = brief(store, s["id"])
-            needs.append({"kind": "answer", "level": 1, "title": "An agent is waiting for your answer",
+            needs.append({"kind": "answer", "level": 1, "ack": "answer:" + s["id"], "session": s["id"], "title": "An agent is waiting for your answer",
                           "text": f"{b['title'] if b else s['playbook']}. It paused to ask before it goes on; nothing happens until someone answers.",
                           "primary": {"label": "Answer in Defender", "url": json.loads(s["raw"] or "{}").get("webUrl")},
                           "secondary": {"label": "What it found so far", "href": f"#/results/{s['id']}"}})
@@ -194,16 +195,17 @@ def today(store, mcp):
         if b and b["verdict"] and "true" in b["verdict"]["label"].lower() and not _acked(store, "threat:" + b["id"]) and b["title"] not in shown:
             shown.add(b["title"])  # the newest investigation of an incident speaks for it
             n = store.q("SELECT COUNT(*) n FROM todo WHERE session_id=? AND status='open'", (b["id"],))[0]["n"]
-            needs.append({"kind": "threat", "level": 1, "title": "Real threat confirmed", "ack": "threat:" + b["id"],
+            needs.append({"kind": "threat", "level": 1, "title": "Real threat confirmed", "ack": "threat:" + b["id"], "session": b["id"],
                           "text": b["title"] + (f". {n} step{'s' if n != 1 else ''} still to do." if n else ". All its steps are done."),
                           "primary": {"label": "Read the briefing", "href": f"#/results/{b['id']}"}})
     # 3. incidents nobody has
     unc = store.q("SELECT id, title, severity, url FROM incidents WHERE (covered_by IS NULL OR covered_by='[]') AND status IN ('active','inProgress') ORDER BY CASE lower(severity) WHEN 'high' THEN 0 WHEN 'medium' THEN 1 WHEN 'low' THEN 2 ELSE 3 END, created_at DESC")
-    if unc:
+    unc_key = "unc:" + hashlib.sha1(",".join(str(i["id"]) for i in unc).encode()).hexdigest()[:12]
+    if unc and not _acked(store, unc_key):  # dismissing hides this set; a new incident brings the card back
         wd = (prof.get("automation") or {}).get("watchdog") or {}
         rule = (f"The watchdog only takes {' and '.join(wd.get('severities') or ['high'])} severity in business hours"
                 f"{' and ' + ' and '.join(wd['after_hours_severities']) + ' after hours' if wd.get('after_hours_severities') else ''}.") if wd.get("enabled") else "The watchdog is off."
-        needs.append({"kind": "uncovered", "level": 2, "title": f"{len(unc)} incident{'s' if len(unc) != 1 else ''} with no agent",
+        needs.append({"kind": "uncovered", "level": 2, "ack": unc_key, "title": f"{len(unc)} incident{'s' if len(unc) != 1 else ''} with no agent",
                       "text": rule + " Start an investigation on the ones that matter.", "incidents": [dict(i) for i in unc[:6]], "more": max(0, len(unc) - 6)})
     # 4. playbooks that keep failing (last 48 h), once per playbook until dismissed
     by = {}
@@ -215,14 +217,14 @@ def today(store, mcp):
         key = "fail:" + bs[0]["id"]
         if _acked(store, key):
             continue
-        needs.append({"kind": "failed", "level": 3, "ack": key, "title": f"{pb} " + (f"failed {len(bs)} times" if len(bs) > 1 else "didn't complete"),
+        needs.append({"kind": "failed", "level": 3, "ack": key, "session": bs[0]["id"], "title": f"{pb} " + (f"failed {len(bs)} times" if len(bs) > 1 else "didn't complete"),
                       "text": _first_sentence(bs[0]["problem"] or bs[0]["headline"], 200), "primary": {"label": "See why", "href": f"#/results/{bs[0]['id']}"}})
     # 5. scheduled work waiting for customer input
     try:
         plan = schedule_api.current(mcp)
         for e in plan["playbooks"]:
-            if e.get("status") in ("needs_input", "needs_setup") and e.get("mode") != "off":
-                needs.append({"kind": "schedule", "level": 3, "title": f"{e['playbook']} can't run yet", "text": e["status_text"],
+            if e.get("status") in ("needs_input", "needs_setup") and e.get("mode") != "off" and not _acked(store, "sched:" + e["unique"]):
+                needs.append({"kind": "schedule", "level": 3, "ack": "sched:" + e["unique"], "title": f"{e['playbook']} can't run yet", "text": e["status_text"],
                               "primary": {"label": "Fix in the schedule", "href": "#/schedule"}})
     except Exception:
         plan = None
