@@ -282,7 +282,7 @@ def make_handler(store, collector, watchdog, actions=None):
             try:
                 if p == "/api/health":
                     return self._json({"collector": collector.status, "watchdog": watchdog.status,
-                                       "cursor": store.max_cursor()})
+                                       "cursor": store.max_cursor(), "first_run": bootstrap.needed()})
                 if p == "/api/bootstrap":
                     from . import bootstrap
                     return self._json(bootstrap.status())
