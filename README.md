@@ -28,12 +28,12 @@ python3 run.py --once                   # one poll, print agent states, exit
 | Briefings | cockpit/briefing.py | Turns Perception's markdown reports into a briefing: verdict, what to do (with owner), findings, risks, drafted detections with a Detection Wizard link, and the full reports formatted |
 | Live view | web/show.html at /live | The 3D show for wall screens and demos |
 | Setup wizard | web/setup.html, cockpit/setup_api.py | Connection checks, admin consent, Perception sign-in, agent-permission fix, the questionnaire, plan review, apply |
-| Questionnaire | cockpit/onboarding/questionnaire.json, [QUESTIONNAIRE.md](QUESTIONNAIRE.md) | About 60 questions; each records what it drives |
+| Questionnaire | cockpit/onboarding/questionnaire.json, [QUESTIONNAIRE.md](QUESTIONNAIRE.md) | The setup questions; each says what it changes |
 | Schedule | web/core/schedule-editor.js (in the app and the wizard), cockpit/schedule.py, cockpit/schedule_api.py | One card per Perception playbook: on or off, when it runs, what it runs on (rotated), status (ready, needs input, needs setup). Used in the wizard's review step and at /schedule afterwards. Inputs follow each playbook's Perception contract; guidance comes from the Perception docs |
-| Preset engine | cockpit/presets.py | Answers to plan: schedules sized to the people who review the output, kept inside the budget, built-in playbooks only, each with a reason |
+| Answers | cockpit/presets.py | Cleans up the answers (older ones included) and writes QUESTIONNAIRE.md. cockpit/schedule.py turns them into the schedule: sized to the people who review the output, fitted to the budget, each with a reason. Checked by tests/test_schedule.py |
 | Scheduler | cockpit/scheduler.py | Runs the plan; resolves inputs (subscription, identity, website, newest intelligence article, actor rotation) |
 | Watchdog | cockpit/watchdog.py | Graph incidents every 60 s; starts Investigate attack on uncovered incidents by severity, business hours, crown jewels and exclusions |
-| Actions gate | cockpit/actions.py | Every start goes through it: per-source switches, de-duplication, daily cap, dry run, audit |
+| Actions gate | cockpit/actions.py | Every start goes through it: per-source switches, de-duplication, daily limit, monthly budget, dry run, audit |
 | Perception poller | cockpit/collector.py | Sessions, agent runs and messages (incremental); summary and outputs when a session ends |
 | Normaliser | cockpit/normalize.py | Messages to events: steps, hand-offs, activity, blocked, needs input; session health |
 | Agent permissions | cockpit/onboard.py | Checks each agent's Defender role against its documented permissions and their dependencies; fixes with an admin sign-in; never removes anything |
@@ -50,4 +50,4 @@ Space play/pause replay · T next theme · M sound · V voice · B brief me · W
 - **Fixes to agent roles and device access:** a one-time admin sign-in in the wizard; nothing is stored.
 
 ## Safety
-Automation starts in dry run: every decision is logged, nothing is started. Live runs stay within a daily cap and the plan's budget. Writes to the cockpit API need a signed-in user (Azure) or a local caller.
+Automation starts in dry run: every decision is logged, nothing is started. Live runs stop at the daily limit and at the monthly budget; people can still start runs after the budget is used. Writes to the cockpit API need a signed-in user (Azure) or a local caller.

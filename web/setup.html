@@ -63,11 +63,11 @@ td{padding:4px 6px;vertical-align:middle}td input[type=text]{padding:7px 9px}
 <script>
 'use strict';
 const $ = s => document.querySelector(s), esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+const BOOLS = ['critical', 'staging', 'verified'];
 const DAYN = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
-let S = null, A = {}, step = 0, STEPS = [], PLAN = null, OFF = new Set(), MODE = 'dry_run', DETAIL = localStorage.getItem('cockpitDetail') === '1';
-const ESSENTIAL = ['account.name', 'org.timezone', 'org.workweek', 'org.coverage', 'org.sector', 'reactive.incidents_per_day', 'org.team', 'threat.actors', 'threat.use_sector_suggestions', 'exposure.subscriptions', 'platform.scu_budget'];
-function buildSteps() { const qs = S.questionnaire.sections.flatMap(s => s.questions), byId = Object.fromEntries(qs.map(q => [q.id, q]));
-  const quick = { id: 'essentials', title: 'About your SOC', sec: { id: 'essentials', title: 'About your SOC', why: 'The essentials. Everything else starts from sensible defaults, and you can fine-tune it later in Detailed setup or on the Schedule page.', questions: ESSENTIAL.map(i => byId[i]).filter(Boolean) } };
+let S = null, A = {}, step = 0, STEPS = [], PLAN = null, PLANFOR = '', OFF = new Set(), MODE = 'dry_run', DETAIL = localStorage.getItem('cockpitDetail') === '1';
+function buildSteps() { const qs = S.questionnaire.sections.flatMap(s => s.questions);
+  const quick = { id: 'essentials', title: 'About your SOC', sec: { id: 'essentials', title: 'About your SOC', why: 'The essentials. Everything else starts from sensible defaults, and you can fine-tune it later in Detailed setup or on the Schedule page.', questions: qs.filter(q => q.essential) } };
   STEPS = [{ id: 'connect', title: 'Connect' }, ...(DETAIL ? S.questionnaire.sections.map(s => ({ id: s.id, title: s.title, sec: s })) : [quick]), { id: 'review', title: 'Review the schedule' }, { id: 'apply', title: 'Apply' }]; }
 const post = (u, b) => fetch(u, { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Cockpit': '1' }, body: JSON.stringify(b) }).then(r => r.json());
 
@@ -80,19 +80,19 @@ function visible(q) { if (!q.show_if) return true; return Object.entries(q.show_
 function ctl(q) { const v = A[q.id], id = q.id;
   if (q.type === 'text') return `<input type="text" data-k="${id}" value="${esc(v)}">`;
   if (q.type === 'number') return `<input type="number" data-k="${id}" data-num value="${esc(v)}" style="max-width:220px"> <span class="h">${esc(q.unit || '')}</span>`;
-  if (q.type === 'choice' || q.type === 'band') return `<div class="seg">${q.options.map(o => `<button data-k="${id}" data-v='${esc(JSON.stringify(o))}' class="${JSON.stringify(v) === JSON.stringify(o) ? 'on' : ''}">${esc(o)}</button>`).join('')}${v == null && q.help ? '<span class="h" style="align-self:center">derived</span>' : ''}</div>`;
+  if (q.type === 'choice' || q.type === 'band') return `<div class="seg">${q.options.map(o => `<button data-k="${id}" data-v='${esc(JSON.stringify(o))}' class="${JSON.stringify(v) === JSON.stringify(o) ? 'on' : ''}">${esc((q.labels || {})[o] || o)}</button>`).join('')}${v == null && q.help ? '<span class="h" style="align-self:center">derived</span>' : ''}</div>`;
   if (q.type === 'multi') return `<div class="seg">${q.options.map(o => `<button data-multi="${id}" data-v='${esc(JSON.stringify(o))}' class="${(v || []).includes(o) ? 'on' : ''}">${esc(o)}</button>`).join('')}</div>`;
   if (q.type === 'bool') return `<button class="sw ${v ? 'on' : ''}" data-bool="${id}" aria-label="${esc(q.text)}" aria-pressed="${!!v}"></button>`;
   if (q.type === 'list') return `<textarea data-list="${id}" placeholder="One per line">${esc((v || []).join('\n'))}</textarea>`;
   if (q.type === 'times') return `<input type="text" data-times="${id}" value="${esc((v || []).join(', '))}" placeholder="08:00, 17:00" style="max-width:320px">`;
   if (q.type === 'table' && q.rows) return `<div class="grid">${q.rows.map(r => `<label>${esc(r.label)}<input type="number" min="0" data-cell="${id}" data-row="${r.id}" value="${esc((v || {})[r.id] ?? r.default)}"></label>`).join('')}</div>`;
-  if (q.type === 'table') { const rows = v || []; const bools = ['critical', 'verified'];
+  if (q.type === 'table') { const rows = v || []; const bools = BOOLS;
     return `<table><tr>${q.columns.map(c => `<th>${esc(c.replace(/_/g, ' '))}</th>`).join('')}<th></th></tr>${rows.map((r, i) => `<tr>${q.columns.map(c => `<td>${bools.includes(c) ? `<input type="checkbox" data-tcell="${id}" data-i="${i}" data-c="${c}" ${r[c] ? 'checked' : ''}>` : `<input type="text" data-tcell="${id}" data-i="${i}" data-c="${c}" value="${esc(r[c])}">`}</td>`).join('')}<td><button class="btn sm" data-del="${id}" data-i="${i}" aria-label="Remove row">✕</button></td></tr>`).join('')}</table>
       <div style="display:flex;gap:8px;margin-top:8px"><button class="btn sm" data-add="${id}">Add row</button>${id === 'exposure.subscriptions' ? '<button class="btn sm" data-discover>List my subscriptions</button>' : ''}</div>`; }
   return ''; }
 
 function renderSection(sec) { return `<h1>${esc(sec.title)}</h1><p class="why">${esc(sec.why)}</p>` + sec.questions.filter(visible).map(q => `<div class="q"><div class="t">${esc(q.text)}</div>${q.help ? `<div class="h">${esc(q.help)}</div>` : ''}
-  <div class="ctl">${ctl(q)}</div>${DETAIL ? `<div class="d"><b>Drives:</b> ${esc(q.drives.join('; '))}</div>` : ''}</div>`).join(''); }
+  <div class="ctl">${ctl(q)}</div><div class="d"><b>What it changes:</b> ${esc(q.changes)}</div></div>`).join(''); }
 
 function renderConnect() { const c = S.checks || [], ag = S.agents, ok = n => (c.find(x => x.name.startsWith(n)) || {}).ok, det = n => (c.find(x => x.name.startsWith(n)) || {}).detail || '';
   const who = S.perception_user;
@@ -115,15 +115,16 @@ function renderConnect() { const c = S.checks || [], ag = S.agents, ok = n => (c
    <div style="margin-top:10px"><button class="btn" id="recheck">Check again</button></div></div>
   <div class="q" style="display:flex;gap:14px;align-items:center;flex-wrap:wrap"><div style="flex:1;min-width:260px"><div class="t">Moving from another cockpit?</div><div class="h">Import a setup file to bring over its answers, schedule and automation settings. It arrives in dry run: nothing starts until you go live.</div></div>
    <label class="btn ${all ? 'primary' : ''}" style="cursor:pointer">Import a setup file<input type="file" accept=".json,application/json" id="importFile" hidden></label>${S.onboarded ? '<a class="btn" href="/api/setup/export">Export this setup</a>' : ''}<div class="h" id="importMsg" style="width:100%"></div></div>
-  <div class="q" style="display:flex;gap:14px;align-items:center"><div style="flex:1"><div class="t">${DETAIL ? 'Detailed setup' : 'Quick setup · about 5 minutes'}</div><div class="h">${DETAIL ? 'All 60 questions across ten areas, for a schedule tuned to every team.' : 'About ten essential questions, then your suggested schedule. Everything else uses sensible defaults you can change later.'}</div></div><button class="btn" id="detailToggle">${DETAIL ? 'Switch to quick setup' : 'Use detailed setup'}</button></div>`; }
+  <div class="q" style="display:flex;gap:14px;align-items:center"><div style="flex:1"><div class="t">${DETAIL ? 'Detailed setup' : 'Quick setup · about 5 minutes'}</div><div class="h">${DETAIL ? `All ${S.questionnaire.sections.flatMap(s => s.questions).length} questions, for a schedule tuned to every team.` : `The ${S.questionnaire.sections.flatMap(s => s.questions).filter(q => q.essential).length} essential questions, then your suggested schedule. Everything else uses sensible defaults you can change later.`}</div></div><button class="btn" id="detailToggle">${DETAIL ? 'Switch to quick setup' : 'Use detailed setup'}</button></div>`; }
 
 function renderReview() { if (!PLAN) return '<h1>Review the schedule</h1><p class="why">Building your schedule…</p>';
   return `<h1>Review the schedule</h1><p class="why">Every Perception playbook, suggested from your answers. Keep each one, change when it runs and what it runs on, or switch it off. Anything marked <b>Needs your input</b> or <b>Needs setup</b> won't run until it's sorted, and you can finish it later on the Schedule page. Nothing runs until you apply.</p>
+  ${PLAN.kept ? '<div class="banner good">Your answers have not changed, so this is the schedule in use, with your own changes kept.</div>' : PLAN.replaces_edits ? '<div class="banner bad"><b>Your answers changed, so this is a new suggestion.</b> Applying it replaces the changes you made to the current schedule yourself. To keep those, leave setup and use the Schedule page.</div>' : ''}
   ${(PLAN.plan.notes || []).map(n => `<div class="note">• ${esc(n)}</div>`).join('')}<div id="seMount" style="margin-top:14px"></div>`; }
 
 function renderApply() { return `<h1>Apply</h1><p class="why">Choose how the cockpit starts. You can switch from dry run to live at any time in the cockpit's settings.</p>
   <div class="radio"><label class="${MODE === 'dry_run' ? 'on' : ''}"><input type="radio" name="m" value="dry_run" ${MODE === 'dry_run' ? 'checked' : ''}><b>Dry run (recommended first)</b><div class="h">The watchdog and scheduler make every decision and log it, but start nothing. Check a few days, then go live.</div></label>
-  <label class="${MODE === 'live' ? 'on' : ''}"><input type="radio" name="m" value="live"><b>Live</b><div class="h">Sessions start on schedule and on uncovered incidents, within the daily cap. Uses Security Compute Units.</div></label></div>
+  <label class="${MODE === 'live' ? 'on' : ''}"><input type="radio" name="m" value="live"><b>Live</b><div class="h">Sessions start on schedule and on uncovered incidents, within your monthly budget and daily limit. Uses Security Compute Units.</div></label></div>
   <div style="margin-top:20px"><button class="btn primary" id="applyBtn">Apply and open the cockpit</button> <span class="h" id="applyMsg"></span></div>`; }
 
 function render() { const st = STEPS[step];
@@ -140,7 +141,10 @@ function render() { const st = STEPS[step];
 const main = document.querySelector('main');
 
 async function go(n) { if (n < 0 || n >= STEPS.length) return; post('/api/setup/answers', { answers: A }); step = n;
-  if (STEPS[n].id === 'review') { PLAN = null; render(); PLAN = await post('/api/setup/plan', { answers: A }); } render(); }
+  if (STEPS[n].id === 'review' && !(PLAN && PLANFOR === JSON.stringify(A))) {          // going back and forth keeps the changes made here
+    PLAN = null; render(); const f = JSON.stringify(A), r = await post('/api/setup/plan', { answers: A });
+    if (r.error) { $('#page').innerHTML = `<h1>Review the schedule</h1><div class="banner bad"><b>The schedule could not be built.</b> ${esc(r.error)}</div>`; return; }
+    PLAN = r; PLANFOR = f; } render(); }
 $('#next').onclick = () => go(step + 1); $('#back').onclick = () => go(step - 1);
 
 document.addEventListener('click', async e => { if (e.target.closest('#seMount')) return; const t = e.target.closest('button,[data-off],input[type=radio]'); if (!t) return;
@@ -149,7 +153,7 @@ document.addEventListener('click', async e => { if (e.target.closest('#seMount')
   if (d.k && d.v !== undefined) { A[d.k] = JSON.parse(d.v); return render(); }
   if (d.multi) { const o = JSON.parse(d.v); const cur = new Set(A[d.multi] || []); cur.has(o) ? cur.delete(o) : cur.add(o); A[d.multi] = [...cur]; return render(); }
   if (d.bool) { A[d.bool] = !A[d.bool]; return render(); }
-  if (d.add) { const q = S.questionnaire.sections.flatMap(s => s.questions).find(x => x.id === d.add); A[d.add] = [...(A[d.add] || []), Object.fromEntries(q.columns.map(c => [c, ['critical', 'verified'].includes(c) ? false : '']))]; return render(); }
+  if (d.add) { const q = S.questionnaire.sections.flatMap(s => s.questions).find(x => x.id === d.add); A[d.add] = [...(A[d.add] || []), Object.fromEntries(q.columns.map(c => [c, BOOLS.includes(c) ? false : '']))]; return render(); }
   if (d.del) { A[d.del] = (A[d.del] || []).filter((_, i) => i !== +d.i); return render(); }
   if ('discover' in d) { t.textContent = 'Listing…'; const r = await fetch('/api/setup/subscriptions').then(r => r.json()); if (r.subscriptions.length) A['exposure.subscriptions'] = r.subscriptions; else alert(r.error || 'No subscriptions found.'); return render(); }
   if (t.id === 'detailToggle') { DETAIL = !DETAIL; localStorage.setItem('cockpitDetail', DETAIL ? '1' : '0'); buildSteps(); return render(); }

@@ -159,13 +159,15 @@ class Scheduler:
             key = f"plan:{e['unique']}:{day}:{e['when']['time']}"
             if self.actions.started_before(key):
                 continue
-            item, inputs, mark, problem = schedule.runnable(self.store, e)
+            item, inputs, mark, problem = schedule.runnable(self.store, e, peek=True)
             mark = mark if inputs is not None else problem
             label = (item or {}).get("name") or (item or {}).get("domain") or (item or {}).get("label") or ""
             if inputs is None:
-                self.actions._record("scheduler", key, e["playbook"], [], "refused", reason=f"{e['playbook']} {label}".strip(), detail=mark or "no input")
+                self.actions._refuse("scheduler", key, e["playbook"], [], f"{e['playbook']} {label}".strip(), mark or "no input")
                 continue
             r = self.actions.start("scheduler", e["playbook"], inputs, key, reason=(f"Scheduled: {label}" if label else "Scheduled")[:160])
+            if r["status"] not in ("refused", "duplicate"):       # refused by a limit: the same item is still next
+                schedule.advance(self.store, e, item)
             if isinstance(mark, tuple) and r["status"] in ("started", "dry_run"):
                 from . import ti_lookup
                 ti_lookup.mark_seen(self.store, mark[1])

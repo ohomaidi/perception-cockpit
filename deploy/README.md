@@ -15,7 +15,7 @@ One cockpit per customer tenant, deployed into the customer's own subscription. 
 | User-assigned managed identity | Reads Key Vault. Key Vault Secrets Officer on that vault only |
 | VNet, private DNS, Log Analytics | Private networking and container logs |
 
-Rough cost: a few dollars a day for the infrastructure. Perception sessions use Security Compute Units, and the plan the wizard builds stays inside the monthly budget you give it.
+Rough cost: a few dollars a day for the infrastructure. Perception sessions use Security Compute Units, and the monthly budget you give the wizard is a hard limit: when it is used up (at a planning figure of $6 a run), automatic runs stop until next month.
 
 For a guided first run with checks at every step, see [TEST_RUNBOOK.md](TEST_RUNBOOK.md).
 
@@ -32,7 +32,7 @@ For a guided first run with checks at every step, see [TEST_RUNBOOK.md](TEST_RUN
    The one-time sign-in uses Microsoft's public Graph Command Line Tools app, so nothing needs to exist beforehand. Its token is used for these steps only and never stored. Only an account in this tenant can complete it.
 4. **Sign in and run the setup wizard:**
    - **Connect.** A Security Administrator who can run Perception signs in once. Then one click completes each agent's Defender role and device access.
-   - **Questions.** About 60 questions on the SOC, alert volumes, threat intelligence, exposure, identity, websites and budget.
+   - **Questions.** Eleven essential questions, or 33 in Detailed setup, on the SOC, incidents, threat intelligence, exposure, identity, websites and budget. Each says what it changes.
    - **Review the plan.** Every schedule, why it exists, and what it costs per month. Untick anything you don't want.
    - **Apply.** Start in dry run (decisions logged, nothing started), then switch to live when the customer is ready.
 

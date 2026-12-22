@@ -212,12 +212,14 @@ def run_now(actions, store, mcp, body):
         item = body["item"]
         ins, mark = schedule.inputs_for(store, e, item)
     else:
-        item, ins, mark, problem = schedule.runnable(store, e)
+        item, ins, mark, problem = schedule.runnable(store, e, peek=True)
         mark = mark if ins is not None else problem
     if ins is None:
         return {"status": "refused", "detail": mark}
     label = (item or {}).get("name") or (item or {}).get("domain") or (item or {}).get("label") or ""
     r = actions.start("manual", e["playbook"], ins, f"manual:{e['unique']}:{int(time.time() // 60)}", reason=f"Run now: {label}".strip(": "))
+    if r["status"] not in ("refused", "duplicate") and (not body.get("item") or e["unique"] in schedule.WEB):
+        schedule.advance(store, e, item)
     if isinstance(mark, tuple) and r["status"] in ("started", "dry_run"):
         ti_lookup.mark_seen(store, mark[1])
     return r
@@ -326,7 +328,7 @@ def make_handler(store, collector, watchdog, actions=None):
                     return self.static("/show.html")
                 if p == "/api/schedule":
                     from . import schedule_api
-                    return self._json(schedule_api.current(collector.mcp))
+                    return self._json({**schedule_api.current(collector.mcp), "month": actions.month() if actions else None})
                 if p == "/api/schedule/preview":
                     from . import schedule_api, schedule
                     return self._json(schedule.preview(store, schedule_api.current(collector.mcp)))
@@ -480,7 +482,7 @@ def make_handler(store, collector, watchdog, actions=None):
                     if u.path == "/api/setup/plan":
                         from . import schedule_api
                         setup_api.save_answers(body.get("answers", {}))
-                        return self._json({"plan": schedule_api.current(collector.mcp, answers=body.get("answers", {}))})
+                        return self._json(schedule_api.review(collector.mcp, body.get("answers", {}), fresh=bool(body.get("fresh"))))
                     if u.path == "/api/setup/apply":
                         return self._json(setup_api.apply_v2(collector.mcp, body.get("answers", {}), body["plan"], body.get("mode", "dry_run")))
                 except Exception as e:

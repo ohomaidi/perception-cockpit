@@ -6,19 +6,23 @@ Entry
   enabled                  on/off
   mode                     schedule | reactive (incidents/alerts) | manual (runs only when someone clicks Run now)
   when                     {"days": [0-6, 0=Sun], "time": "HH:MM", "every_weeks": 1|2|4}   (schedule mode)
-  rules                    reactive mode: severities, after-hours severities, delay, crown jewels, exclusions
+  rules                    reactive mode: severities, after-hours severities ([] = wait until business hours), delay,
+                           max_per_day (0 = no limit), crown jewels, exclusions
   items                    what it runs on; each scheduled run takes the next item (rotation)
   options                  extra inputs (web pen test exclusions, test categories, autonomous mode)
   why, owner, suggested    plain-language reason, who reviews the output, whether it is the suggested value
 """
 import json
 import math
+import time
 from datetime import timedelta
 
-from . import config
+from . import config, presets
 
 DAYN = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"]
-COST_PER_SESSION = 6.0
+COST_PER_SESSION = 6.0         # USD, a planning figure for one agent run
+WEEKS_PER_MONTH = 4.345
+SEVS = ["high", "medium", "low", "informational"]
 
 # What each playbook runs on, derived from its Perception input contract (list_playbooks), plus guidance.
 KIND = {
@@ -28,6 +32,7 @@ KIND = {
     "investigate-incident": "incidents", "triage-security-copilot": "alerts",
 }
 REACTIVE = {"investigate-incident", "triage-security-copilot"}
+WEB = {"red-web-pentest", "find-fix-web-app-security-risks"}
 HELP = {
     "articles": "Each run analyses one threat intelligence article. Add the actors and tools you track: every run takes the next one and uses the newest article about it that has not been run yet.",
     "subscriptions": "Each run maps attack paths in one Azure subscription. Runs rotate through the list.",
@@ -69,98 +74,225 @@ def kind_of(entry):
 
 
 # ---------------------------------------------------------------- suggestion from answers
+STANDARD = [{"uniqueName": u, "displayName": n, "setupStatus": "ready"} for u, n in (
+    ("investigate-incident", "Investigate attack"), ("triage-security-copilot", "Triage alert"),
+    ("analyze-article", "Extract threat intelligence"), ("proactive-protection", "Protect against a threat"),
+    ("run-reconnaissance", "Identify attack paths"), ("assess-identity-risk", "Assess identity risks"),
+    ("prioritize-posture", "Plan for posture remediation"), ("red-web-pentest", "Run web pen test"),
+    ("find-fix-web-app-security-risks", "Protect web app"), ("phishing-resistant-authentication", "Reduce credential phishing risk"),
+    ("threat-informed-posture-hardening", "Close identity attack paths"))]     # Perception's playbooks, Dec 2026
+
+# Which scheduled runs give way first when the budget is tight (highest number first).
+GIVE_WAY = {"analyze-article": 4, "red-web-pentest": 3, "find-fix-web-app-security-risks": 3, "assess-identity-risk": 3,
+            "phishing-resistant-authentication": 3, "threat-informed-posture-hardening": 3,
+            "run-reconnaissance": 2, "prioritize-posture": 2, "proactive-protection": 1}
+
+
+def _s(n, word, many=None):
+    return f"{n:g} {word if n == 1 else many or word + 's'}"
+
+
+def _often(e):
+    w = e["when"]
+    n, every = len(w["days"]), int(w["every_weeks"])
+    return "monthly" if every == 4 else "every two weeks" if every == 2 else "once a week" if n == 1 else f"{n} times a week"
+
+
 def suggest(answers, contracts):
     """A complete schedule across every playbook in the tenant, from the onboarding answers."""
-    from . import presets
-    a = {**presets.defaults(), **(answers or {})}
-    names = [c["displayName"] for c in contracts]
-    base = presets.build(a, names)          # sizing rules (capacity, budget) live in presets.py
-    by_pb = {}
-    for s in base["schedules"]:
-        by_pb.setdefault(s["playbook"], []).append(s)
-    t = a["org.team"]
-    work = base["workdays"]
+    a = presets.clean(answers)
+    t, work = a["org.team"], presets.WEEK.get(a["org.workweek"], presets.WEEK["Mon-Fri"])
+    tz_name, tz_off = presets.TZ.get(a["org.timezone"], ("UTC", 0))
     start = presets.h_of(a["org.business_hours"][0])
-    out = []
+    inc = presets.INCIDENTS_MID[a["reactive.incidents_per_day"]]
+    names, notes, out = {c.get("uniqueName") for c in contracts}, [], []
 
     def when(days, time_h, every=1):
         return {"days": sorted(set(days)), "time": presets.hhmm(time_h), "every_weeks": every}
+
+    actors = list(dict.fromkeys(a["threat.actors"] + (presets.Q["sector_actor_suggestions"].get(a["org.sector"], []) if a["threat.use_sector_suggestions"] else [])))
+    threats = [{"kind": "actor", "name": n} for n in actors] + [{"kind": "tool", "name": n} for n in a["threat.tools"]]
+    cve = [{"kind": "cves", "name": "Newest actively exploited CVE"}] if a["threat.cve_policy"] != "None" else []
 
     for c in contracts:
         u, name = c.get("uniqueName"), c["displayName"]
         e = {"playbook": name, "unique": u, "enabled": False, "mode": "schedule", "when": when(work[:1], start),
              "items": [], "options": {}, "why": "", "owner": "", "suggested": True, "setup": c.get("setupStatus", "ready")}
-        rows = by_pb.get(name, [])
         if u == "investigate-incident":
-            w = base["watchdog"]
-            e.update(mode="reactive", enabled=True, why=w["why"], owner="SOC analysts",
-                     rules={k: w[k] for k in ("severities", "after_hours_severities", "after_min", "crown_jewels", "exclusions")},
-                     est_per_day=w["est_per_day"])
+            band = a["reactive.incidents_per_day"]
+            sev = [s.lower() for s in a["reactive.auto_severities"] or {"<5": ["High", "Medium", "Low"], "5-20": ["High", "Medium"]}.get(band, ["High"])]
+            mode = a["reactive.after_hours"]
+            after = [] if mode == presets.AFTER_WAIT else [s for s in SEVS if s in sev or s in ("high", "medium")] if mode == presets.AFTER_MORE else list(sev)
+            delay = max(5, min(int(a["reactive.first_look_sla_min"]) // 2, 30))
+            e.update(mode="reactive", enabled=True, owner="SOC analysts",
+                     rules={"severities": sev, "after_hours_severities": after, "after_min": delay, "max_per_day": 0,
+                            "crown_jewels": a["reactive.crown_jewels"], "exclusions": a["reactive.exclusions"]},
+                     why=f"{band} incidents a day and a {a['reactive.first_look_sla_min']}-minute first-look target: an agent takes "
+                         f"{', '.join(sev)} incidents no one has picked up after {delay} minutes"
+                         + (". Outside business hours only crown jewels start; the rest wait until you open." if not after
+                            else f", and {', '.join(after)} ones outside business hours." if after != sev else "."))
         elif u == "triage-security-copilot":
             e.update(mode="reactive", enabled=False, owner="L1 analysts",
                      rules={"severities": ["low", "medium"], "after_min": 5, "max_alerts_per_incident": 5},
-                     est_per_day=round(presets.INCIDENTS_MID[a["reactive.incidents_per_day"]] * .7, 1),
+                     est_per_day=round(inc * .7, 1),
                      why="Off until the Triage Agent is confirmed working in this tenant. When on, alerts in incidents no agent "
                          "has picked up get a verdict, and Investigate attack keeps handling the severities it covers.")
         elif u == "proactive-protection":
-            rot = next((r for r in rows if r["id"] == "actors"), None)
-            cve = next((r for r in rows if r["id"] == "cves"), None)
-            items = (rot["resolver"]["items"] if rot else []) + ([{"kind": "cves", "name": "Newest actively exploited CVE"}] if cve else [])
-            days = (rot["days"] if rot else []) + (cve["days"] if cve else [])
-            e.update(enabled=bool(items), items=items, owner=(rot or cve or {}).get("owner", "Detection engineers"),
-                     when=when(days or work[:1], start + 1),
-                     why=" ".join(x["why"] for x in (rot, cve) if x) or "Add the actors and tools you track to start.")
+            eng, cap = t["detection_engineers"], t["detection_engineers"] * a["threat.reviews_per_engineer_week"]
+            items = threats + cve if eng else cve if t["exposure_analysts"] else []
+            n = min(len(items), cap if eng else 1, len(work))
+            e.update(enabled=n > 0, items=items, owner="Detection engineers" if eng else "Cloud exposure analysts", when=when(presets.spread(work, n) or work[:1], start + 1))
+            e["why"] = ("Add the actors and tools you track to start." if not items and (eng or t["exposure_analysts"]) else
+                        "Off: no detection engineers or exposure analysts to review the results." if not items else
+                        "Off: your engineers have no time to review detections." if not n else
+                        (f"{_s(len(threats), 'tracked threat') if threats else ''}{' and the ' if threats and cve else 'The ' if cve else ''}{'newest exploited vulnerability' if cve else ''}. "
+                         f"Your team can review about {cap} a week, so it runs {_often(e)}.") if eng else
+                        "No detection engineers, so only the newest exploited vulnerability is checked, weekly.")
         elif u == "analyze-article":
-            r = next((r for r in rows if r["id"] == "new_intel"), None)
-            e.update(enabled=bool(r), items=[{"kind": "newest", "name": "Newest Microsoft threat intelligence"}], owner="Threat intelligence analysts",
-                     when=when(r["days"], start) if r else when(work[:1], start),
-                     why=r["why"] if r else "Weekly analysis of the newest Microsoft threat intelligence.")
+            cad = a["threat.new_intel_cadence"] or ("Daily" if t["ti_analysts"] >= 2 else "Twice a week" if t["ti_analysts"] else "Weekly")
+            n = {"Daily": len(work), "Twice a week": 2, "Weekly": 1}[cad]
+            extra = threats if not t["detection_engineers"] else []     # nobody to review detections: reports on them instead
+            e.update(enabled=True, items=[{"kind": "newest", "name": "Newest Microsoft threat intelligence"}] + extra, owner="Threat intelligence analysts",
+                     when=when(presets.spread(work, n), start))
+            e["why"] = (f"{cad} analysis of the newest Microsoft threat intelligence"
+                        + (f" and, in turn, reports on your {_s(len(extra), 'tracked threat')} (no detection engineers, so no detections are drafted)." if extra else "."))
         elif u == "run-reconnaissance":
-            subs = a["exposure.subscriptions"] or []
+            subs = sorted(a["exposure.subscriptions"], key=lambda s: not s.get("critical"))
             items = [{"kind": "subscription", "subscription_id": s["subscription_id"], "name": s.get("name") or s["subscription_id"][:8],
-                      "critical": bool(s.get("critical"))} for s in sorted(subs, key=lambda s: not s.get("critical"))]
-            n = max(1, min(len(items), len(work), 2 if t["exposure_analysts"] >= 2 else 1 if t["exposure_analysts"] else 1))
-            e.update(enabled=bool(items), items=items, owner="Cloud exposure analysts", when=when(presets.spread(work, n), start + 1.5),
-                     why=(f"{len(items)} subscriptions, critical ones first; {n} a week, so each is covered every "
-                          f"{math.ceil(len(items) / n)} week(s).") if items else "Add the Azure subscriptions to map.")
+                      "critical": bool(s.get("critical"))} for s in subs]
+            n = min(len(items), 2 if t["exposure_analysts"] >= 2 else 1)
+            e.update(enabled=bool(items), items=items, owner="Cloud exposure analysts",
+                     when=when(presets.spread(work, max(1, n)), start + 1.5, 1 if t["exposure_analysts"] else 4))
+            e["why"] = (f"{_s(len(items), 'subscription')}, critical ones first: {_often(e)}"
+                        + ("." if t["exposure_analysts"] else ", because no exposure analyst is there to review it.")) if items else "Add the Azure subscriptions to map."
         elif u == "assess-identity-risk":
-            ids = a["identity.managed_identities"] or []
-            r = rows[0] if rows else None
-            e.update(enabled=bool(ids and t["identity_engineers"]), owner="Identity security engineers",
-                     items=[{"kind": "identity", **x} for x in ids], when=when(r["days"], start + 2) if r else when(work[:1], start + 2),
-                     why=r["why"] if r else "Add the user-assigned managed identities to assess.")
+            ids, cap = a["identity.managed_identities"], t["identity_engineers"] * a["identity.identities_per_engineer_week"]
+            n = min(len(ids), cap, len(work))
+            e.update(enabled=n > 0, owner="Identity security engineers", items=[{"kind": "identity", **x} for x in ids],
+                     when=when(presets.spread(work, n) or work[:1], start + 2))
+            e["why"] = ("Add the user-assigned managed identities to assess." if not ids else "Off: no identity engineers to act on the findings." if not n
+                        else f"{_s(len(ids), 'managed identity', 'managed identities')}; your team can act on about {cap} findings a week, so it runs {_often(e)}.")
         elif u in ("red-web-pentest", "find-fix-web-app-security-risks"):
-            web = [r for r in base["schedules"] if r["id"].startswith("web_")]
-            mine = [r for r in web if r["playbook"] == name]
-            sites = [{"kind": "target", "domain": r["resolver"]["target"]} for r in mine]
-            first = mine[0]["resolver"] if mine else {}
-            e.update(enabled=bool(mine), items=sites, owner="Web application security testers",
-                     when=when(sorted({d for r in mine for d in r["days"]}) or work[1:2], presets.h_of(mine[0]["time"]) if mine else 20),
-                     options={"exclusions": first.get("exclusions") or [], "attack_categories": [],
-                              "autonomous": first.get("action_approval") == "not required"} if u == "red-web-pentest" else {},
-                     why=" ".join(r["why"] for r in mine) or ("Pen test only: finds issues and reports them." if u == "red-web-pentest"
-                                                              else "Finds issues and proposes WAF fixes for approval."))
+            _web(e, u, a, t, names, when, notes)
         elif u == "prioritize-posture":
-            r = rows[0] if rows else None
-            e.update(enabled=bool(r), owner="Exposure management lead", when=when(r["days"], presets.h_of(r["time"])) if r else when(work[:1], start),
-                     why=r["why"] if r else "Weekly re-prioritisation of posture issues.")
+            cad = a["exposure.posture_cadence"] or ("Daily" if t["exposure_lead"] and t["exposure_analysts"] else "Weekly")
+            e.update(enabled=True, owner="Exposure management lead", why=f"{cad.replace('Daily', 'Every working day')}: what to fix first, re-ranked for the exposure lead.",
+                     when=when(work, max(0, start - .5)) if cad == "Daily" else when(work[:1], start, 2 if cad == "Every two weeks" else 1))
         elif u == "phishing-resistant-authentication":
-            on = bool(a["identity.ca_mfa_programme"] or t["identity_engineers"])
-            e.update(enabled=on, owner="Identity security engineers", when=when(work[-1:], start + 2, 1 if a["identity.ca_mfa_programme"] else 4),
-                     why=("Weekly alongside your Conditional Access / MFA programme." if a["identity.ca_mfa_programme"]
-                          else "Monthly review of where credentials can still be phished."))
+            prog = a["identity.ca_mfa_programme"]
+            e.update(enabled=bool(prog or t["identity_engineers"]), owner="Identity security engineers", when=when(work[-1:], start + 2, 1 if prog else 4),
+                     why="Weekly alongside your Conditional Access / MFA programme." if prog else "Monthly review of where credentials can still be phished.")
         elif u == "threat-informed-posture-hardening":
-            on = bool(t["identity_engineers"])
-            e.update(enabled=on, owner="Identity security engineers", when=when(work[-2:-1] or work[:1], start + 2, 2),
+            e.update(enabled=bool(t["identity_engineers"]), owner="Identity security engineers", when=when(work[-2:-1] or work[:1], start + 2, 2),
                      why="Every two weeks: closes identity attack paths that threat actors are using in your environment.")
         else:   # a playbook this cockpit does not know yet: offered for manual runs
             e.update(mode="manual", why="New playbook: run it manually from the cockpit until a schedule is agreed.")
         e["_inputs"] = [i for t_ in c.get("triggers", []) for i in t_.get("inputs", [])]
         out.append(e)
-    plan = {"version": 2, "tz_name": base["tz_name"], "tz_offset_h": base["tz_offset_h"], "workdays": work,
-            "business_hours": base["business_hours"], "handovers": base["handovers"], "daily_cap": base["daily_cap"],
-            "budget_usd": a["platform.scu_budget"], "notes": base["notes"], "playbooks": out}
+    plan = {"version": 2, "tz_name": tz_name, "tz_offset_h": tz_off, "workdays": work, "business_hours": a["org.business_hours"],
+            "handovers": [int(presets.h_of(x)) for x in a["org.handovers"]] if a["org.coverage"] != "Business hours only" else [],
+            "answers_key": presets.key(answers), "incidents_per_day": inc, "budget_usd": a["platform.scu_budget"], "notes": notes, "playbooks": out}
+    fit_budget(plan)
+    inv = next((e for e in out if e["unique"] == "investigate-incident"), None)
+    busiest = max((sum(1 for e in out if e["enabled"] and e["mode"] == "schedule" and d in e["when"]["days"]) for d in range(7)), default=0)
+    plan["daily_cap"] = max(3, math.ceil((investigations_per_day(plan, inv) if inv else 0) * 1.5) + busiest)
     return finish(plan, contracts)
+
+
+def _web(e, u, a, t, names, when, notes):
+    """Website tests: only verified sites, only inside the approved windows, critical and staging sites more often."""
+    fix = a["webapp.mode"].startswith("Find and fix")
+    mine = "find-fix-web-app-security-risks" if fix and "find-fix-web-app-security-risks" in names else "red-web-pentest"
+    e.update(owner="Web application security testers", when={"days": [2], "time": "20:00", "every_weeks": 1},
+             why="Finds issues and proposes WAF fixes for approval." if u != "red-web-pentest" else "Pen test only: finds issues and reports them.")
+    if u != mine:
+        return
+    sites = [s for s in a["webapp.sites"] if s["verified"]]
+    skipped = [s["domain"] for s in a["webapp.sites"] if not s["verified"]]
+    if skipped:
+        notes.append(f"Not verified, so not tested yet: {', '.join(skipped)}.")
+    if u != "red-web-pentest" and a["webapp.exclusions"]:
+        notes.append(f"Protect web app cannot be told what to stay away from, so {', '.join(a['webapp.exclusions'])} would not be left out. Choose Find only to keep them out of tests.")
+    if u == "red-web-pentest":
+        e["options"] = {"exclusions": a["webapp.exclusions"], "attack_categories": [], "autonomous": a["webapp.autonomous"] == "Yes",
+                        "autonomous_staging": a["webapp.autonomous"] == "Staging only"}
+    e["items"] = [{"kind": "target", "domain": s["domain"], "staging": s["staging"], "every_weeks": 1 if s["critical"] or s["staging"] else 4} for s in sites]
+    if not sites:
+        return
+    windows = [w for w in map(presets.parse_window, a["webapp.test_windows"]) if w]
+    if len(windows) < len(a["webapp.test_windows"]):
+        notes.append("A website test window could not be read, so it is ignored. Write it like Tue 20:00-23:00.")
+    if not windows:
+        e["why"] = "Off: add an approved test window, for example Tue 20:00-23:00."
+        return
+    if not t["appsec_testers"]:
+        e["why"] = "Off: no application security testers to review the findings."
+        return
+    at = windows[0][1]                                     # one start time, so only the days whose window covers it
+    days = sorted({d for d, s, end in windows if s <= at < end})
+    if len(days) < len({w[0] for w in windows}):
+        notes.append(f"Website tests start at {presets.hhmm(at)}, so test windows that do not include that time are not used.")
+    need = sum(1 / i["every_weeks"] for i in e["items"])
+    want = min(need, t["appsec_testers"] * 4, len(days))
+    e.update(enabled=True, when=when(presets.spread(days, max(1, round(want))), at, 1 if want >= .75 else 2 if want >= .4 else 4))
+    e["why"] = (f"{_s(len(sites), 'verified site')}, tested {_often(e)}, only inside your test windows. Critical and staging sites are due weekly, others monthly.")
+    if need > want + .01:
+        notes.append(f"Your sites are due about {need:.1f} tests a week, but your testers and test windows allow {want:g}. The most overdue site always goes first.")
+
+
+# ---------------------------------------------------------------- volumes and budget
+def investigations_per_day(plan, e):
+    """Expected investigations a day, from the rules as they are now (including the customer's own changes)."""
+    if not e or not plan.get("incidents_per_day"):
+        return (e or {}).get("est_per_day") or 0
+    r = e.get("rules") or {}
+    day, after = r.get("severities") or [], r.get("after_hours_severities")
+    # an incident nobody took by day is still waiting when the after-hours rule starts, and the other way round
+    vol = plan["incidents_per_day"] * sum(presets.SEV_SHARE[s] for s in set(day) | set(after or []))
+    if r.get("max_per_day"):       # high severity is never held back by the daily number
+        vol = min(vol, max(int(r["max_per_day"]), plan["incidents_per_day"] * presets.SEV_SHARE["high"] if "high" in set(day) | set(after or []) else 0))
+    return vol
+
+
+def fit_budget(plan):
+    """Shape the suggestion to the monthly budget: scheduled runs give way first (least valuable first, always keeping
+    up to a quarter of the budget), then the number of investigations a day."""
+    if plan.get("budget_usd") is None:
+        return
+    afford = plan["budget_usd"] / WEEKS_PER_MONTH / COST_PER_SESSION          # runs a week
+    inv = next((e for e in plan["playbooks"] if e["unique"] == "investigate-incident" and e["enabled"]), None)
+    rows = sorted((e for e in plan["playbooks"] if e["enabled"] and e["mode"] == "schedule"), key=lambda e: -GIVE_WAY.get(e["unique"], 2))
+    vol = investigations_per_day(plan, inv) * 7
+    sched = lambda: sum(runs_per_week(e) for e in rows)
+    if vol + sched() <= afford:
+        return
+    high = plan["incidents_per_day"] * presets.SEV_SHARE["high"] * 7 if inv else 0
+    target = max(0, min(max(.25 * afford, afford - vol), afford - min(vol, high)))
+    before = {e["unique"]: runs_per_week(e) for e in rows}
+    while sched() > target + 1e-9:
+        live = [e for e in rows if e["enabled"]]
+        e = next((e for e in live if runs_per_week(e) == max(map(runs_per_week, live)) and runs_per_week(e) > .25), None) \
+            if max(map(runs_per_week, live)) > 1 else next((e for e in live if runs_per_week(e) > .25), None)
+        if e:
+            d = e["when"]["days"]
+            e["when"] = {**e["when"], **({"days": presets.spread(d, len(d) // 2)} if len(d) > 1 else {"every_weeks": 2 * int(e["when"]["every_weeks"])})}
+        else:
+            live[0]["enabled"] = False
+            live[0]["why"] = "Off: it does not fit the monthly budget. " + live[0]["why"]
+    cut = [e for e in rows if runs_per_week(e) < before[e["unique"]]]
+    for e in cut:
+        if e["enabled"]:
+            e["why"] += f" Reduced to {_often(e)} to fit the budget."
+    if cut:
+        plan["notes"].append(f"To fit ${plan['budget_usd']:,} a month, these run less often or are off: {', '.join(e['playbook'] for e in cut)}.")
+    left = (afford - sched()) / 7
+    if inv and investigations_per_day(plan, inv) > left + 1e-9:
+        inv["rules"]["max_per_day"] = max(1, int(left))
+        inv["why"] += f" Limited to {inv['rules']['max_per_day']} a day to fit the budget; high severity and crown jewels are not held back by that."
+        plan["notes"].append(f"Investigations are limited to about {inv['rules']['max_per_day']} a day to fit the budget.")
+    if inv and investigations_per_day(plan, inv) * 7 + sched() > afford + 1e-6:
+        plan["notes"].append(f"${plan['budget_usd']:,} a month does not cover every high severity incident you expect. "
+                             "Automatic runs stop when it is used up, so consider a higher budget.")
 
 
 # ---------------------------------------------------------------- status, estimate, validation
@@ -198,7 +330,10 @@ def status(e):
 def describe_when(e):
     if e["mode"] == "reactive":
         r = e.get("rules") or {}
-        return f"When an incident is uncovered for {r.get('after_min', 15)} min · {', '.join(r.get('severities') or [])}"
+        day, after = r.get("severities") or [], r.get("after_hours_severities")
+        return (f"When an incident is uncovered for {r.get('after_min', 15)} min · {', '.join(day) or 'crown jewels only'}"
+                + ("" if after is None or set(after) == set(day) else f" · after hours: {', '.join(after) or 'crown jewels only'}")
+                + (f" · up to {r['max_per_day']} a day" if r.get("max_per_day") else ""))
     if e["mode"] == "manual":
         return "Manual"
     w = e.get("when") or {}
@@ -211,6 +346,11 @@ def describe_when(e):
 
 def finish(plan, contracts=None):
     """Recompute status, estimate and the cockpit-facing summary after any change."""
+    if plan.get("budget_usd") is not None:
+        plan["budget_usd"] = presets._num(plan["budget_usd"], None)
+    for e in plan["playbooks"]:
+        if e.get("unique") == "investigate-incident" and plan.get("incidents_per_day"):
+            e["est_per_day"] = round(investigations_per_day(plan, e), 2)
     setup = {c.get("uniqueName"): c.get("setupStatus", "ready") for c in (contracts or [])}
     for e in plan["playbooks"]:
         if e.get("unique") in setup:
@@ -222,10 +362,12 @@ def finish(plan, contracts=None):
         e["when_text"] = describe_when(e)
         e["runs_per_week"] = round(runs_per_week(e), 1)
         n = len(e.get("items") or [])
-        e["coverage"] = (f"each of the {n} is covered every {math.ceil(n / e['runs_per_week'])} week(s)"
-                         if e["mode"] == "schedule" and n > 1 and e["runs_per_week"] else "")
-    wk = sum(e["runs_per_week"] for e in plan["playbooks"] if e["status"] == "ready")
-    plan["estimate"] = {"sessions_per_week": round(wk, 1), "cost_per_month_usd": round(wk * 4.3 * COST_PER_SESSION),
+        rate = runs_per_week(e)
+        cyc = math.ceil(n / rate) if rate else 0
+        e["coverage"] = ("" if e["mode"] != "schedule" or n < 2 or not rate else "the most overdue site is tested first" if e["kind"] == "targets"
+                         else f"each of the {n} is covered every {'week' if cyc == 1 else str(cyc) + ' weeks'}")
+    wk = sum(runs_per_week(e) for e in plan["playbooks"] if e["status"] == "ready")
+    plan["estimate"] = {"sessions_per_week": round(wk, 1), "cost_per_month_usd": round(wk * WEEKS_PER_MONTH * COST_PER_SESSION),
                         "budget_usd": plan.get("budget_usd"),
         "assumption": f"planning figure of ${COST_PER_SESSION:.0f} a session; Perception bills per agent outcome (see aka.ms/perceptioncostestimator)"}
     plan["counts"] = {s: sum(1 for e in plan["playbooks"] if e["status"] == s) for s in ("ready", "needs_input", "needs_setup", "off")}
@@ -252,6 +394,8 @@ def update(plan, changes):
         hh, mm = (str(w.get("time") or "09:00").split(":") + ["0"])[:2]
         w["time"] = f"{min(23, max(0, int(hh))):02d}:{min(59, max(0, int(mm))):02d}"
         e["when"] = w
+    if "budget_usd" in changes:
+        plan["budget_usd"] = None if changes["budget_usd"] in (None, "") else max(0, int(changes["budget_usd"]))
     if "daily_cap" in changes:
         plan["daily_cap"] = max(1, int(changes["daily_cap"]))
     return finish(plan)
@@ -272,15 +416,20 @@ def due(plan, now, window_min=10):
             yield e
 
 
-def next_item(store, e, peek=False):
-    items = e.get("items") or []
-    if not items:
-        return None
-    key = f"rot:{e['unique']}"
-    i = int(store.meta(key) or 0)
-    if not peek:
-        store.meta(key, str(i + 1))
-    return items[i % len(items)]
+def _site_key(e, item):
+    """When a site was last tested. A dry run keeps its own record, so going live starts with real tests."""
+    dry = (config.load_profile().get("automation") or {}).get("dry_run")
+    return f"{'drysite' if dry else 'site'}:{e['unique']}:{item['domain']}"
+
+
+def advance(store, e, item):
+    """A run was attempted on this item: the next run takes the one after it."""
+    if not item:
+        return
+    if e.get("unique") in WEB:
+        store.meta(_site_key(e, item), str(time.time()))
+    elif item in (e.get("items") or []):
+        store.meta(f"rot:{e['unique']}", str(e["items"].index(item) + 1))
 
 
 def runnable(store, e, peek=False):
@@ -292,6 +441,8 @@ def runnable(store, e, peek=False):
         return None, ins, mark, None
     if not items:
         return None, None, None, "nothing to run on yet"
+    if e.get("unique") in WEB:
+        return _next_site(store, e, items, peek)
     key = f"rot:{e['unique']}"
     start = int(store.meta(key) or 0)
     problems = []
@@ -300,10 +451,25 @@ def runnable(store, e, peek=False):
         ins, mark = inputs_for(store, e, item)
         if ins is not None:
             if not peek:
-                store.meta(key, str(start + n + 1))
+                advance(store, e, item)
             return item, ins, mark, None
         problems.append(f"{(item.get('name') or item.get('domain') or '?')}: {mark}")
     return None, None, None, "; ".join(problems[:3])
+
+
+def _next_site(store, e, items, peek):
+    """The most overdue website. A site is due again after its own interval (weekly or monthly)."""
+    now = time.time()
+    def wait(it):         # (days until due, last tested); negative = overdue; a site without an interval is always due
+        last = float(store.meta(_site_key(e, it)) or 0)
+        return round((last - now) / 86400 + 7 * int(it.get("every_weeks") or 0)), last
+    it = min(items, key=wait)
+    if wait(it)[0] > 1:
+        return None, None, None, "every website was tested recently enough"
+    ins, mark = inputs_for(store, e, it)
+    if ins is not None and not peek:
+        advance(store, e, it)
+    return (it, ins, mark, None) if ins is not None else (None, None, None, mark)
 
 
 def inputs_for(store, e, item):
@@ -342,7 +508,7 @@ def inputs_for(store, e, item):
                 ins.append({"key": "target-exclusions", "type": "targetExclusions", "values": o["exclusions"]})
             if o.get("attack_categories"):
                 ins.append({"key": "attack-category", "type": "attackCategory", "values": o["attack_categories"]})
-            ins.append({"key": "action-approval", "type": "actionApproval", "values": ["not-required" if o.get("autonomous") else "required"]})
+            ins.append({"key": "action-approval", "type": "actionApproval", "values": ["not-required" if o.get("autonomous") or (o.get("autonomous_staging") and item.get("staging")) else "required"]})
         return ins, None
     return None, "this playbook starts from incidents or alerts, not a schedule"
 
@@ -389,10 +555,12 @@ def watchdog_rules(plan):
     return {"enabled": bool(inv and inv.get("enabled")) or bool(tri and tri.get("enabled")),
             "playbook": "Investigate attack", "after_min": int(r.get("after_min", 15)),
             "severities": r.get("severities", ["high", "medium"]) if inv and inv.get("enabled") else [],
-            "after_hours_severities": r.get("after_hours_severities") or r.get("severities", []) if inv and inv.get("enabled") else [],
+            "after_hours_severities": (r["after_hours_severities"] if r.get("after_hours_severities") is not None else r.get("severities", [])) if inv and inv.get("enabled") else [],
+            "max_per_day": int(r.get("max_per_day") or 0),
             "crown_jewels": r.get("crown_jewels", []), "exclusions": r.get("exclusions", []),
             "triage": ({**(tri.get("rules") or {}), "enabled": True} if tri and tri.get("enabled") else {"enabled": False}),
-            "max_age_hours": 48, "include_backlog": False}
+            # when agents wait for business hours, a Friday evening incident must still be young enough on Monday morning
+            "max_age_hours": 96 if inv and inv.get("enabled") and r.get("after_hours_severities") == [] else 48, "include_backlog": False}
 
 
 def strip(plan):
@@ -401,6 +569,17 @@ def strip(plan):
     for e in keep.get("playbooks", []):
         for k in ("_inputs", "help", "notes", "status", "status_text", "when_text", "runs_per_week", "coverage", "kind"):
             e.pop(k, None)
-    for k in ("estimate", "counts"):
+    for k in ("estimate", "counts", "month"):
         keep.pop(k, None)
     return keep
+
+
+def summary(plan):
+    """The schedule as plain text (command line)."""
+    e_ = plan["estimate"]
+    out = [f"{plan['tz_name']} · working days {', '.join(DAYN[d] for d in plan['workdays'])} · daily limit {plan['daily_cap']}", ""]
+    for e in plan["playbooks"]:
+        out += [f"{e['playbook']:<34}{e['when_text'] if e['enabled'] else 'Off'}", f"    {e['why']}"]
+    out += ["", f"About {e_['sessions_per_week']} runs a week, ${e_['cost_per_month_usd']:,} a month"
+            + (f" of ${plan['budget_usd']:,}" if plan.get("budget_usd") is not None else " (no budget set)")]
+    return "\n".join(out + ["  note: " + n for n in plan["notes"]])

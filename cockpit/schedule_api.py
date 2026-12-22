@@ -5,7 +5,7 @@ import time
 import urllib.parse
 import urllib.request
 
-from . import config, schedule
+from . import config, presets, schedule
 
 _CONTRACTS = {"t": 0, "v": None}
 
@@ -42,10 +42,26 @@ def current(mcp, answers=None):
     return plan
 
 
+def review(mcp, answers, fresh=False):
+    """The wizard's review step. Same answers as last time: the schedule in use, with the customer's own changes.
+    New answers (or fresh): a new suggestion."""
+    p = config.load_profile()
+    saved = p.get("plan") or {}
+    same = p.get("onboarded") and saved.get("version") == 2 and saved.get("answers_key") == presets.key(answers)
+    edited = any(not e.get("suggested", True) for e in saved.get("playbooks", []))
+    plan = current(mcp) if same and not fresh else current(mcp, answers=answers)
+    return {"plan": plan, "kept": bool(same and not fresh), "replaces_edits": bool(p.get("onboarded") and edited and not same)}
+
+
 def save(mcp, plan, mode=None):
     """Persist a plan (v2) and sync the watchdog and daily cap it drives."""
     plan = schedule.finish(plan, contracts(mcp))
     p = config.load_profile()
+    if p.get("answers") and "budget_usd" in plan and p["answers"].get("platform.scu_budget") != plan["budget_usd"]:
+        same = plan.get("answers_key") == presets.key(p["answers"])
+        p["answers"]["platform.scu_budget"] = plan["budget_usd"]       # one budget, wherever it was changed
+        if same:
+            plan["answers_key"] = presets.key(p["answers"])
     p["plan"] = schedule.strip({k: v for k, v in plan.items() if k != "contracts"})
     auto = p.setdefault("automation", {})
     auto["daily_cap"] = plan.get("daily_cap", auto.get("daily_cap", 6))

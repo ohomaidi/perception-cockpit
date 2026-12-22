@@ -38,7 +38,7 @@ def base_url(handler):
 def status(mcp):
     p = config.load_profile()
     out = {"onboarded": p.get("onboarded", False), "account": p.get("account", ""), "tenant_id": config.TENANT_ID, "client_id": config.CLIENT_ID,
-           "auth_mode": config.AUTH_MODE, "answers": p.get("answers"), "plan_applied": bool(p.get("plan")), "checks": []}
+           "auth_mode": config.AUTH_MODE, "answers": presets.clean(p["answers"]) if p.get("answers") else None, "plan_applied": bool(p.get("plan")), "checks": []}
     def check(name, fn):
         try:
             detail = fn()
@@ -125,38 +125,14 @@ def save_answers(answers):
     return {"saved": True}
 
 
-def make_plan(answers, available):
-    plan = presets.build(answers, available)
-    return {"plan": plan, "summary": presets.summary(plan)}
-
-
-def apply(answers, plan, mode, disabled):
-    p = config.load_profile()
-    plan["schedules"] = [s for s in plan["schedules"] if s["id"] not in set(disabled or [])]
-    a = {**presets.defaults(), **answers}
-    w = plan["watchdog"]
-    p.update({"answers": answers, "plan": plan, "onboarded": True,
-              "account": answers.get("account.name") or p.get("account") or "Perception Cockpit",
-              "subtitle": answers.get("account.subtitle", p.get("subtitle", "")),
-              "tz_name": plan["tz_name"], "tz_offset_h": plan["tz_offset_h"], "handovers": plan["handovers"],
-              "theme_id": a.get("cockpit.theme", "holo")})
-    auto = p.setdefault("automation", {})
-    auto.update({"dry_run": mode != "live", "daily_cap": plan["daily_cap"], "manual_actions": True})
-    auto["watchdog"] = {"enabled": True, "playbook": w["playbook"], "after_min": w["after_min"], "severities": w["severities"],
-                        "after_hours_severities": w["after_hours_severities"], "max_age_hours": 48, "include_backlog": False,
-                        "crown_jewels": w.get("crown_jewels", []), "exclusions": w.get("exclusions", [])}
-    sch = auto.setdefault("scheduler", {})
-    sch.update({"enabled": True, "window_min": sch.get("window_min", 10)})
-    config.save_profile(p)
-    return {"applied": True, "mode": "dry_run" if mode != "live" else "live", "schedules": len(plan["schedules"])}
-
-
 def apply_v2(mcp, answers, plan, mode):
     """Save the customer's reviewed schedule (one entry per playbook) and finish onboarding."""
     from . import schedule_api
+    save_answers(answers)
     plan = schedule_api.save(mcp, plan, mode=mode)
     p = config.load_profile()
-    a = {**presets.defaults(), **answers}
+    answers = p["answers"]                       # with the budget as it was set on the review step
+    a = presets.clean(answers)
     p.update({"answers": answers, "onboarded": True,
               "account": answers.get("account.name") or p.get("account") or "Perception Cockpit",
               "subtitle": answers.get("account.subtitle", p.get("subtitle", "")),

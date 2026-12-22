@@ -79,7 +79,7 @@ def weekly(store, end=None, days=7):
         from . import schedule
         next_week = round(sum(e["runs_per_week"] for e in schedule.finish(__import__("json").loads(__import__("json").dumps(plan)))["playbooks"]
                               if e.get("status") == "ready" and e.get("mode") == "schedule"))
-    budget = (plan.get("budget_usd") or (p.get("answers") or {}).get("platform.scu_budget"))
+    budget = plan["budget_usd"] if "budget_usd" in plan else (p.get("answers") or {}).get("platform.scu_budget")
 
     headline = (f"The agents completed {len(ok)} pieces of work this week"
                 + (f", covered {len(covered)} of {len(incs)} new incidents" if incs else "")

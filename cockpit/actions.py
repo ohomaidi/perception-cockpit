@@ -69,9 +69,32 @@ class Actions:
         dry = automation().get("dry_run") if dry is None else dry
         return bool(self.store.q("SELECT 1 FROM actions WHERE key=? AND status=? LIMIT 1", (key, "dry_run" if dry else "started")))
 
-    def today_count(self):
-        day = local_now().strftime("%Y-%m-%d")
-        return self.store.q("SELECT COUNT(*) AS n FROM actions WHERE local_day=? AND status='started'", (day,))[0]["n"]
+    @staticmethod
+    def _counted():
+        """A dry run counts its own would-be runs, so the limits behave there as they will live."""
+        return ("started", "dry_run") if automation().get("dry_run") else ("started", "started")
+
+    def today_count(self, source=None, playbook=None):
+        q, args = "SELECT COUNT(*) AS n FROM actions WHERE local_day=? AND status IN (?,?)", [local_now().strftime("%Y-%m-%d"), *self._counted()]
+        for col, v in (("source", source), ("playbook", playbook)):
+            if v:
+                q, args = f"{q} AND {col}=?", args + [v]
+        return self.store.q(q, tuple(args))[0]["n"]
+
+    def month(self):
+        """This calendar month's runs and their planning cost, against the budget. Every Perception session counts,
+        including ones people start and ones Perception starts itself: they are paid from the same budget."""
+        from .schedule import COST_PER_SESSION
+        now = local_now()
+        first = (now.replace(day=1, hour=0, minute=0, second=0, microsecond=0) - timedelta(hours=profile().get("tz_offset_h", 0))).strftime("%Y-%m-%dT%H:%M:%S")
+        n = self.store.q("SELECT COUNT(*) AS n FROM sessions WHERE created_at>=?", (first,))[0]["n"]
+        # started a moment ago and not collected yet, or only pretended in a dry run
+        n += self.store.q("SELECT COUNT(*) AS n FROM actions WHERE t>=? AND status IN (?,?) AND (session_id IS NULL OR session_id NOT IN (SELECT id FROM sessions))",
+                          (first, *self._counted()))[0]["n"]
+        budget, used = (profile().get("plan") or {}).get("budget_usd"), round(n * COST_PER_SESSION)
+        nxt = (now.replace(day=1) + timedelta(days=32)).replace(day=1)
+        return {"runs": n, "used_usd": used, "budget_usd": budget, "used_up": budget is not None and used + COST_PER_SESSION > budget,
+                "resets": f"1 {nxt:%B}"}
 
     def history(self, limit=50):
         return self.store.q("SELECT * FROM actions ORDER BY id DESC LIMIT ?", (limit,))
@@ -87,6 +110,13 @@ class Actions:
         log.info("%s %s %s -> %s %s", source, playbook, key, status, reason)
         return {"status": status, "session_id": session_id, "reason": reason, "detail": detail}
 
+    def _refuse(self, source, key, playbook, inputs, reason, detail):
+        """Log a refusal once a day: the watchdog asks again every minute."""
+        if not self.store.q("SELECT 1 FROM actions WHERE key=? AND local_day=? AND status='refused' AND detail=? LIMIT 1",
+                            (key, local_now().strftime("%Y-%m-%d"), detail[:500])):
+            self._record(source, key, playbook, inputs, "refused", reason=reason, detail=detail)
+        return {"status": "refused", "session_id": None, "reason": reason, "detail": detail}
+
     # ---------- the gate
     def start(self, source, playbook, inputs, key, reason="", force=False):
         a = automation()
@@ -94,15 +124,20 @@ class Actions:
                    "watchdog": a.get("watchdog", {}).get("enabled", False),
                    "scheduler": a.get("scheduler", {}).get("enabled", False)}.get(source, False)
         if not allowed:
-            return self._record(source, key, playbook, inputs, "refused", reason=reason, detail=f"{source} automation is turned off in profile.json")
+            return self._refuse(source, key, playbook, inputs, reason, f"{source} automation is turned off in profile.json")
         if not force and self.started_before(key):
             return {"status": "duplicate", "reason": reason, "detail": "already started for " + key}
+        if source != "manual":            # people can always start one themselves
+            m = self.month()
+            if m["used_up"]:
+                return self._refuse(source, key, playbook, inputs, reason,
+                                    f"monthly budget of ${m['budget_usd']:,} used up: automatic runs start again on {m['resets']}")
         cap = int(a.get("daily_cap", 6))
         if self.today_count() >= cap:
-            return self._record(source, key, playbook, inputs, "refused", reason=reason, detail=f"daily cap of {cap} reached")
+            return self._refuse(source, key, playbook, inputs, reason, f"daily cap of {cap} reached")
         pid = self.playbook_id(playbook)
         if not pid:
-            return self._record(source, key, playbook, inputs, "refused", reason=reason, detail="playbook not found in this tenant")
+            return self._refuse(source, key, playbook, inputs, reason, "playbook not found in this tenant")
         if a.get("dry_run"):
             return self._record(source, key, playbook, inputs, "dry_run", reason=reason, detail="dry run: nothing started")
         method = {"manual": "manual", "watchdog": "automatic", "scheduler": "scheduled"}[source]

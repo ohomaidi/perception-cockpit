@@ -6,6 +6,7 @@ import time
 from datetime import datetime, timedelta, timezone
 
 from . import briefing, config, schedule, schedule_api
+from .actions import Actions
 
 TODO_SCHEMA = """CREATE TABLE IF NOT EXISTS todo(
   id TEXT PRIMARY KEY, session_id TEXT, title TEXT, detail TEXT, owner TEXT, status TEXT DEFAULT 'open',
@@ -226,10 +227,23 @@ def today(store, mcp):
     unc_key = "unc:" + hashlib.sha1(",".join(str(i["id"]) for i in unc).encode()).hexdigest()[:12]
     if unc and not _acked(store, unc_key):  # dismissing hides this set; a new incident brings the card back
         wd = (prof.get("automation") or {}).get("watchdog") or {}
-        rule = (f"The watchdog only takes {' and '.join(wd.get('severities') or ['high'])} severity in business hours"
-                f"{' and ' + ' and '.join(wd['after_hours_severities']) + ' after hours' if wd.get('after_hours_severities') else ''}.") if wd.get("enabled") else "The watchdog is off."
+        day, late = wd.get("severities") or [], wd.get("after_hours_severities")
+        rule = ("The watchdog is off." if not wd.get("enabled") else
+                f"The watchdog takes {' and '.join(day) + ' severity' if day else 'only crown jewels'} in business hours"
+                + ("." if late is None or late == day else f" and {' and '.join(late)} after hours." if late else ". After hours it leaves them for you, as you chose in setup."))
         needs.append({"kind": "uncovered", "level": 2, "ack": unc_key, "title": f"{len(unc)} incident{'s' if len(unc) != 1 else ''} with no agent",
                       "text": rule + " Start an investigation on the ones that matter.", "incidents": [dict(i) for i in unc[:6]], "more": max(0, len(unc) - 6)})
+    # the month's budget
+    m = Actions(store, mcp).month() if (prof.get("plan") or {}).get("budget_usd") is not None else None
+    if m and (m["used_up"] or m["used_usd"] >= .8 * m["budget_usd"]):
+        k = f"budget:{now:%Y-%m}:{'out' if m['used_up'] else 'low'}"
+        if not _acked(store, k):
+            needs.append({"kind": "budget", "level": 1 if m["used_up"] else 2, "ack": k,
+                          "title": "This month's budget is used up" if m["used_up"] else "This month's budget is almost used up",
+                          "text": f"{m['runs']} runs, about ${m['used_usd']:,} of ${m['budget_usd']:,}. " + (
+                              f"Agents no longer start by themselves, not even on new incidents, until {m['resets']}. You can still start one yourself, or raise the budget."
+                              if m["used_up"] else f"When it is used up, agents stop starting by themselves until {m['resets']}."),
+                          "primary": {"label": "Change the budget", "href": "#/schedule"}})
     # 4. playbooks that keep failing (last 48 h), once per playbook until dismissed
     by = {}
     for r in store.q("SELECT id FROM sessions WHERE finalized=1 AND created_at>=? AND health IN ('failed','failed_inside') ORDER BY created_at DESC", (since48,)):

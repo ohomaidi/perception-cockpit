@@ -100,14 +100,15 @@ class Watchdog:
         wd = automation().get("watchdog", {})
         if not wd.get("enabled"):
             return
-        after, sev = wd.get("after_min", 15), [x.lower() for x in wd.get("severities", ["high", "medium"])]
-        if wd.get("after_hours_severities") and not self.in_business_hours():
-            sev = [x.lower() for x in wd["after_hours_severities"]]
+        severity = (inc.get("severity") or "").lower()
+        low = lambda xs: [str(x).lower() for x in xs or []]
+        day_sev, late = low(wd.get("severities", ["high", "medium"])), wd.get("after_hours_severities")
+        closed = late is not None and not self.in_business_hours()
+        sev = low(late) if closed else day_sev                    # [] after hours = wait until business hours
         text = " ".join(str(inc.get(k) or "") for k in ("displayName", "tags", "customTags")).lower()
         if any(x.lower().split(":")[-1] in text for x in wd.get("exclusions", []) if x):
             return
-        if any(x.lower().split(":")[-1] in text for x in wd.get("crown_jewels", []) if x):
-            sev = ["high", "medium", "low", "informational"]       # crown jewels: always investigate
+        jewel = any(x.lower().split(":")[-1] in text for x in wd.get("crown_jewels", []) if x)   # always investigated
         # backlog guard: by default only incidents created after the watchdog was first switched on
         since = self.store.meta("wd_enabled_at")
         if not since:
@@ -115,21 +116,23 @@ class Watchdog:
             self.store.meta("wd_enabled_at", since)
         if not wd.get("include_backlog") and inc["createdDateTime"][:19] < since[:19]:
             return
-        tri_sev = [s.lower() for s in (wd.get("triage") or {}).get("severities", [])] if (wd.get("triage") or {}).get("enabled") else []
-        if age < timedelta(minutes=after) or age > timedelta(hours=wd.get("max_age_hours", 48)) or (inc.get("severity") or "").lower() not in sev + tri_sev:
+        if age < timedelta(minutes=wd.get("after_min", 15)) or age > timedelta(hours=wd.get("max_age_hours", 48)):
             return
-        pb = wd.get("playbook", "Investigate attack")
-        tri = wd.get("triage") or {}
-        if tri.get("enabled") and (inc.get("severity") or "").lower() in [s.lower() for s in tri.get("severities", [])] \
-                and (inc.get("severity") or "").lower() not in [s.lower() for s in wd.get("severities", [])]:
-            for a in inc.get("alerts", [])[:int(tri.get("max_alerts_per_incident", 5))]:
-                self.actions.start("watchdog", "Triage alert", self.actions.inputs_for("Triage alert", a["id"]), f"wd:alert:{a['id']}",
-                                   reason=f"Triage: no agent on #{inc['id']} ({inc.get('severity')})")
+        pb, tri = wd.get("playbook", "Investigate attack"), wd.get("triage") or {}
+        if not (jewel or severity in sev):
+            waiting = closed and not late and day_sev             # the customer asked agents to wait until they open
+            if tri.get("enabled") and severity in low(tri.get("severities")) and severity not in day_sev and not waiting:
+                for a in inc.get("alerts", [])[:int(tri.get("max_alerts_per_incident", 5))]:
+                    self.actions.start("watchdog", "Triage alert", self.actions.inputs_for("Triage alert", a["id"]), f"wd:alert:{a['id']}",
+                                       reason=f"Triage: no agent on #{inc['id']} ({inc.get('severity')})")
+            return
+        most = int(wd.get("max_per_day") or 0)                    # set to fit the budget; never holds back what matters most
+        if most and severity != "high" and not jewel and self.actions.today_count("watchdog", pb) >= most:
             return
         if pb == "Triage alert":
             for a in inc.get("alerts", []):
-                r = self.actions.start("watchdog", pb, self.actions.inputs_for(pb, a["id"]), f"wd:alert:{a['id']}",
-                                       reason=f"No agent on #{inc['id']} after {int(age.total_seconds() // 60)} min")
+                self.actions.start("watchdog", pb, self.actions.inputs_for(pb, a["id"]), f"wd:alert:{a['id']}",
+                                   reason=f"No agent on #{inc['id']} after {int(age.total_seconds() // 60)} min")
         else:
             r = self.actions.start("watchdog", pb, self.actions.inputs_for(pb, inc["id"], kind="defenderIncidentId"), f"wd:incident:{inc['id']}",
                                    reason=f"No agent on #{inc['id']} ({inc.get('severity')}) after {int(age.total_seconds() // 60)} min")
