@@ -5,21 +5,22 @@ Every start goes through Actions.start(), which enforces, in order:
   2. de-duplication: one start per key (incident, alert, schedule slot) unless forced
   3. the daily cap (all sources together, local day of the account)
   4. dry-run mode (logs what it would do, starts nothing)
-Every attempt, started or refused, is written to the actions table and emitted as an 'action' event.
+Every attempt, started or refused, is written to the actions table with the person who asked for it, and emitted as
+an 'action' event.
 """
 import json
 import logging
 import time
 from datetime import datetime, timedelta, timezone
 
-from . import config
+from . import access, config
 from .mcp_client import MCPError
 
 log = logging.getLogger("actions")
 
 SCHEMA = """CREATE TABLE IF NOT EXISTS actions(
   id INTEGER PRIMARY KEY AUTOINCREMENT, t TEXT, local_day TEXT, source TEXT, key TEXT, playbook TEXT, inputs TEXT,
-  status TEXT, session_id TEXT, reason TEXT, detail TEXT);
+  status TEXT, session_id TEXT, reason TEXT, detail TEXT, who TEXT);
 CREATE INDEX IF NOT EXISTS act_key ON actions(key);"""
 
 # MCP input shapes per playbook input type
@@ -46,6 +47,7 @@ class Actions:
         self.store, self.mcp = store, mcp
         with store.lock:
             store.db.executescript(SCHEMA)
+        store.add_column("actions", "who")
         self._pb = None
 
     # ---------- helpers
@@ -101,9 +103,9 @@ class Actions:
 
     def _record(self, source, key, playbook, inputs, status, session_id=None, reason="", detail=""):
         now = datetime.now(timezone.utc)
-        self.store.x("""INSERT INTO actions(t,local_day,source,key,playbook,inputs,status,session_id,reason,detail)
-                        VALUES(?,?,?,?,?,?,?,?,?,?)""", (now.strftime("%Y-%m-%dT%H:%M:%SZ"), local_now().strftime("%Y-%m-%d"),
-                                                          source, key, playbook, json.dumps(inputs), status, session_id, reason, detail[:500]))
+        self.store.x("""INSERT INTO actions(t,local_day,source,key,playbook,inputs,status,session_id,reason,detail,who)
+                        VALUES(?,?,?,?,?,?,?,?,?,?,?)""", (now.strftime("%Y-%m-%dT%H:%M:%SZ"), local_now().strftime("%Y-%m-%d"),
+                                                          source, key, playbook, json.dumps(inputs), status, session_id, reason, detail[:500], access.who()))
         self.store.add_events([{"id": f"a:{key}:{int(time.time() * 1000)}", "session": session_id, "t": now.strftime("%Y-%m-%dT%H:%M:%SZ"),
                                 "kind": "action", "status": status, "source": source, "playbook": playbook, "reason": reason,
                                 "detail": detail[:300], "key": key}])

@@ -57,17 +57,27 @@ cat > "$MANIFEST" <<JSON
 ]
 JSON
 
+# Roles that can be given in Entra (enterprise application, Users and groups). Same IDs as cockpit/bootstrap.py
+ROLES=$(mktemp)
+cat > "$ROLES" <<JSON
+[
+ {"id": "7d1f0b52-3c0e-4c0a-9a53-0c1f6a2b1a01", "value": "Cockpit.Admin", "displayName": "Cockpit Admin", "description": "Runs the cockpit: schedule, budget, live or dry run, setup and people.", "allowedMemberTypes": ["User"], "isEnabled": true},
+ {"id": "7d1f0b52-3c0e-4c0a-9a53-0c1f6a2b1a02", "value": "Cockpit.Analyst", "displayName": "Cockpit Analyst", "description": "Works in the cockpit: starts agents and settles to-do steps.", "allowedMemberTypes": ["User"], "isEnabled": true},
+ {"id": "7d1f0b52-3c0e-4c0a-9a53-0c1f6a2b1a03", "value": "Cockpit.Viewer", "displayName": "Cockpit Viewer", "description": "Reads everything in the cockpit and changes nothing.", "allowedMemberTypes": ["User"], "isEnabled": true}
+]
+JSON
+
 APP=$(az ad app list --display-name "Perception Cockpit" --query "[0].appId" -o tsv 2>/dev/null || true)
 if [[ -n "$APP" ]]; then
   echo "Reusing the existing Perception Cockpit app registration ($APP)..."
-  az ad app update --id "$APP" --required-resource-accesses "@$MANIFEST"
+  az ad app update --id "$APP" --required-resource-accesses "@$MANIFEST" --app-roles "@$ROLES"
 else
   echo "Creating the app registration..."
   APP=$(az ad app create --display-name "Perception Cockpit" --sign-in-audience AzureADMyOrg \
-        --required-resource-accesses "@$MANIFEST" --public-client-redirect-uris "http://localhost" \
+        --required-resource-accesses "@$MANIFEST" --app-roles "@$ROLES" --public-client-redirect-uris "http://localhost" \
         --enable-id-token-issuance true --query appId -o tsv)
 fi
-rm -f "$MANIFEST"
+rm -f "$MANIFEST" "$ROLES"
 az ad sp show --id "$APP" >/dev/null 2>&1 || az ad sp create --id "$APP" >/dev/null
 SECRET=$(az ad app credential reset --id "$APP" --append --display-name "cockpit" --years 1 --query password -o tsv 2>/dev/null)
 TENANT=$(az account show --query tenantId -o tsv)

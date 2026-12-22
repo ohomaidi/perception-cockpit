@@ -9,7 +9,7 @@ One cockpit per customer tenant, deployed into the customer's own subscription. 
 | Resource | Why |
 |---|---|
 | Container App (1 replica, single revision) | Runs the cockpit: collector, watchdog, scheduler, web app |
-| Built-in authentication (Entra ID, this tenant only) | Every page and API requires sign-in. Only `/api/health` is open |
+| Built-in authentication (Entra ID, this tenant only) | Every page and API requires sign-in and a role. Only `/api/health` is open |
 | Key Vault (RBAC, private endpoint) | The app secret, and the Perception sign-in the cockpit keeps renewed |
 | Premium file share over NFS (private endpoint) | Database snapshots every 5 minutes, and the account profile |
 | User-assigned managed identity | Reads Key Vault. Key Vault Secrets Officer on that vault only |
@@ -27,7 +27,7 @@ For a guided first run with checks at every step, see [TEST_RUNBOOK.md](TEST_RUN
    - creates its app registration, **Perception Cockpit (&lt;app name&gt;)**, with every permission it uses and its sign-in addresses,
    - creates its client secret and keeps it in Key Vault,
    - grants admin consent, if you are a Global Administrator or Privileged Role Administrator (otherwise it gives you the consent link for one),
-   - turns on Microsoft Entra sign-in for every page and restarts (about a minute).
+   - turns on Microsoft Entra sign-in for every page, with you as the first admin, and restarts (about a minute).
 
    The one-time sign-in uses Microsoft's public Graph Command Line Tools app, so nothing needs to exist beforehand. Its token is used for these steps only and never stored. Only an account in this tenant can complete it.
 4. **Sign in and run the setup wizard:**
@@ -42,9 +42,27 @@ Perception must already be set up in the tenant; step 3 says so if it is not.
 
 **If the tenant blocks device-code sign-in** (some Conditional Access policies do), an admin runs `deploy/register-app.sh` in Cloud Shell instead, then `deploy/register-app.sh --add-redirects <client-id> <cockpitUrl>`, and pastes the client ID and secret into the same first page (**My tenant blocks device-code sign-in**). The cockpit checks them against the tenant before using them.
 
-## Who can sign in
+## Who can sign in, and what they can do
 
-Anyone in the customer tenant can sign in by default. To limit access, open **Enterprise applications → Perception Cockpit → Properties** in Entra ID, set **Assignment required** to Yes, and assign the SOC group under **Users and groups**.
+Anyone in the customer tenant can reach the sign-in page, but only people with a role get in:
+
+- **Viewer** reads everything.
+- **Analyst** also starts agents, settles to-do steps and dismisses cards.
+- **Admin** also changes the schedule and budget, goes live, runs setup and decides who has access.
+
+The admin who creates the app registration on the first page is the cockpit's first admin. (With `register-app.sh`, that page asks for the first admin's sign-in name; left empty, the first person to sign in becomes admin.) They add others on the **People** page. Anyone else who signs in sees a page saying they need access, and shows up under **Waiting for access**, on People and on the admin's Today. The People page can also let everyone in the tenant in as a viewer.
+
+Turning someone off works from their next click. The **Activity** tab keeps who did what: runs, schedule and budget changes, going live, setup, to-do steps, access. The cockpit always keeps at least one admin.
+
+**Roles from Entra.** To manage access in Entra instead, open **Enterprise applications → Perception Cockpit → Users and groups** and assign Cockpit Admin, Cockpit Analyst or Cockpit Viewer (to a group, if the tenant has Entra ID P1). A role from Entra wins over the People page and changes at the person's next sign-in; an admin can still turn them off in the cockpit at once. Cockpits whose app registration is older than these roles get them by running `deploy/register-app.sh` again or adding them under **App roles**.
+
+**Locked out?** Name an admin on the container app. This always works, and also overrides the People page:
+```bash
+az containerapp update -g <rg> -n <app> --set-env-vars COCKPIT_ADMINS=<sign-in name>
+```
+Use the name the person signs in to Microsoft with (user principal name, which can differ from their mail address) or their Entra object ID.
+
+With Cloudflare Access in front instead of Entra (`signIn` = `cloudflareAccess`), the first person to open the cockpit becomes admin unless `COCKPIT_ADMINS` is set, and new people need to be allowed in the Cloudflare Access policy as well as on the People page.
 
 ## Updating
 

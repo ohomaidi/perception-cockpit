@@ -1,0 +1,38 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Perception Cockpit</title>
+<style>
+:root{--ink:#F2F3FA;--ink2:#A8AEC8;--accent:#B794FF;--line:rgba(150,170,255,.14)}
+*{box-sizing:border-box}html,body{margin:0;min-height:100%;background:#05070E;color:var(--ink);font:15px/1.6 "Segoe UI Variable Display","Segoe UI",-apple-system,"SF Pro Display",system-ui,sans-serif}
+body{display:flex;align-items:center;justify-content:center;min-height:100vh;padding:24px}
+.c{max-width:520px;width:100%;background:#0C1020;border:1px solid var(--line);border-radius:18px;padding:30px 32px}
+.k{letter-spacing:.16em;font-size:12px;font-weight:700;color:var(--ink2);margin-bottom:16px}h1{font-size:23px;line-height:1.3;margin:0 0 8px}p{margin:0 0 12px;color:var(--ink2)}
+.b{display:flex;gap:10px;flex-wrap:wrap;margin-top:22px}.btn{padding:9px 16px;border-radius:10px;border:1px solid var(--line);background:#111729;color:var(--ink);font:inherit;font-weight:600;text-decoration:none;cursor:pointer}
+.btn.p{background:var(--accent);border-color:var(--accent);color:#120E22}.who{font-size:13px;border-top:1px solid var(--line);margin-top:22px;padding-top:14px;color:var(--ink2)}
+</style>
+</head>
+<body>
+<div class="c"><div class="k">PERCEPTION COCKPIT</div><h1 id="t"></h1><p id="x"></p><p id="a"></p><div class="b" id="b"></div><div class="who" id="w"></div></div>
+<script>
+'use strict';
+const N = window.COCKPIT_NOTICE || {}, M = window.COCKPIT_ME || {}, $ = i => document.getElementById(i);
+const names = N.admins || [], list = names.length > 1 ? names.slice(0, -1).join(', ') + ' or ' + names[names.length - 1] : names[0];
+const ask = list ? `${list} can do this.` : 'An admin of this cockpit can do this.';
+const T = {
+  waiting: ['You need access', 'You are signed in, and the admins of this cockpit can see that you are waiting. Once one of them gives you a role, this page opens the cockpit.', list ? `To speed it up, ask ${list}.` : 'To speed it up, ask an admin of this cockpit.'],
+  off: ['Your access is turned off', 'An admin turned off your access to this cockpit.', list ? `If that is a mistake, ask ${list}.` : 'If that is a mistake, ask an admin of this cockpit.'],
+  role: ['This page is for admins', 'Setup changes how the agents work for everyone, so only admins open it.', ask],
+  setup: ['Setup is not finished yet', 'An admin still has to finish setting up this cockpit. Then it opens for you here.', ask],
+}[N.kind] || ['Nothing to see here', '', ''];
+$('t').textContent = T[0]; $('x').textContent = T[1]; $('a').textContent = T[2];
+const add = (label, primary, go) => { const e = document.createElement('button'); e.className = 'btn' + (primary ? ' p' : ''); e.textContent = label; e.onclick = go; $('b').appendChild(e); };
+if (N.kind === 'role') add('Back to Today', true, () => location.href = '/'); else add('Check again', true, () => location.reload());
+if (M.sign_out) add('Use another account', false, () => location.href = M.sign_out);
+$('w').textContent = 'Signed in as ' + (M.email || M.name || 'unknown');
+if (N.kind === 'waiting' || N.kind === 'setup') setInterval(() => { if (!document.hidden) location.reload(); }, 60000);
+</script>
+</body>
+</html>

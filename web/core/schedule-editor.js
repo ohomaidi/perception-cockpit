@@ -2,6 +2,7 @@
    ScheduleEditor.mount(el, { plan, mode: 'wizard' | 'page', onChange(plan) })                                       */
 (function () {
   'use strict';
+  const RO = !!window.Me && !Me.can('admin');      // the server refuses changes from anyone else; here they are read-only
   const DAYN = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
   const SEV = ['high', 'medium', 'low', 'informational'];
   const GROUPS = [
@@ -127,7 +128,7 @@
             ${e.status === 'needs_input' || e.status === 'needs_setup' ? `<div class="se-need">${esc(e.status_text)}</div>` : ''}
             ${pv && e.enabled ? `<div class="se-next">${pv.uses ? 'Next run: ' + esc(pv.uses) : 'Next run: ' + esc(pv.problem || '')}</div>` : ''}
           </div>
-          <div class="se-acts">${mode === 'page' && e.mode !== 'reactive' ? `<button class="se-btn" data-run="${e.unique}">Run now</button>` : ''}<button class="se-btn" data-open="${e.unique}">${isOpen ? 'Done' : 'Change'}</button></div>
+          <div class="se-acts">${mode === 'page' && e.mode !== 'reactive' ? `<button class="se-btn" data-run="${e.unique}">Run now</button>` : ''}<button class="se-btn" data-open="${e.unique}">${isOpen ? RO ? 'Close' : 'Done' : RO ? 'Details' : 'Change'}</button></div>
         </div>
         ${isOpen ? `<div class="se-body">
           <p class="se-why">${esc(e.why)}${e.owner ? ` <span class="se-dim">· Reviewed by ${esc(e.owner)}</span>` : ''}</p>
@@ -154,7 +155,7 @@
           ${on.length ? `<div class="se-when">${ready.length ? whens.join(' · ') : 'Nothing running yet.'}</div>` : ''}
           ${waiting.map(e => `<div class="se-need">${esc(e.playbook)}: ${esc(e.status_text)}</div>`).join('')}
         </div>
-        <div class="se-acts"><button class="se-btn" data-gopen="${gi}">${isOpen ? 'Done' : 'Adjust'}</button></div></div>
+        <div class="se-acts"><button class="se-btn" data-gopen="${gi}">${isOpen ? RO ? 'Close' : 'Done' : RO ? 'Details' : 'Adjust'}</button></div></div>
         ${isOpen ? `<div class="se-gbody">${es.map(card).join('')}</div>` : ''}</div>`;
     }
 
@@ -169,6 +170,7 @@
       if (rest.length) html += `<h3 class="se-group">Other playbooks</h3>${rest.map(card).join('')}`;
       if (mode === 'page') html += `<div class="se-save ${dirty || msg ? 'show' : ''}"><span>${esc(msg || 'You have unsaved changes.')}</span>${dirty ? `<button class="se-btn primary" data-save ${busy ? 'disabled' : ''}>${busy ? 'Saving…' : 'Save schedule'}</button>` : ''}</div>`;
       el.innerHTML = html;
+      if (RO) el.querySelectorAll('button,input,select,textarea').forEach(b => { if (!['gopen', 'open', 'run'].some(k => k in b.dataset)) b.disabled = true; });
     }
 
     el.addEventListener('click', async ev => {

@@ -32,6 +32,7 @@
   <button class="ib" id="menuBtn" title="Settings" aria-label="Settings" aria-expanded="false"><svg width="17" height="17" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="5" cy="12" r="1.8"/><circle cx="12" cy="12" r="1.8"/><circle cx="19" cy="12" r="1.8"/></svg></button>
   <div id="menu" class="panel" role="menu">
    <a class="row" href="/schedule" style="display:block;color:var(--accent);text-decoration:none;font-weight:600">Schedule: what runs and when →</a>
+   <div class="row" id="meRow" style="display:block;font-size:12.5px"></div>
    <label>Theme <select id="themeSel" aria-label="Theme"></select></label>
    <label>Wall mode <input type="checkbox" id="optWall"></label>
    <div class="row" style="display:block;font-size:12px;color:var(--ink2);line-height:1.6" id="autoState">Automation status loading…</div>
@@ -79,6 +80,7 @@
 
 <script src="lib/three.min.js"></script>
 <script src="lib/gsap.min.js"></script>
+<script src="core/me.js"></script>
 <script src="core/world.js"></script>
 <script src="core/md.js"></script>
 <script src="core/engine.js"></script>

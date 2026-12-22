@@ -59,6 +59,7 @@ td{padding:4px 6px;vertical-align:middle}td input[type=text]{padding:7px 9px}
  <main><div class="wrap" id="page"><h1>Checking your setup…</h1><p class="why">Testing the connection to Perception and Defender, the agents' permissions and threat intelligence access. This takes a few seconds.</p></div></main>
 </div>
 <div class="bar"><span class="sp" id="hint"></span><button class="btn" id="back">Back</button><button class="btn primary" id="next">Next</button></div>
+<script src="/core/me.js"></script>
 <script src="/core/schedule-editor.js"></script>
 <script>
 'use strict';
@@ -125,11 +126,12 @@ function renderReview() { if (!PLAN) return '<h1>Review the schedule</h1><p clas
 function renderApply() { return `<h1>Apply</h1><p class="why">Choose how the cockpit starts. You can switch from dry run to live at any time in the cockpit's settings.</p>
   <div class="radio"><label class="${MODE === 'dry_run' ? 'on' : ''}"><input type="radio" name="m" value="dry_run" ${MODE === 'dry_run' ? 'checked' : ''}><b>Dry run (recommended first)</b><div class="h">The watchdog and scheduler make every decision and log it, but start nothing. Check a few days, then go live.</div></label>
   <label class="${MODE === 'live' ? 'on' : ''}"><input type="radio" name="m" value="live"><b>Live</b><div class="h">Sessions start on schedule and on uncovered incidents, within your monthly budget and daily limit. Uses Security Compute Units.</div></label></div>
+  ${Me.mode === 'local' ? '' : '<p class="h" style="margin-top:18px">Only you have access so far. After applying, open <b>People</b> to add your team as viewers, analysts or admins.</p>'}
   <div style="margin-top:20px"><button class="btn primary" id="applyBtn">Apply and open the cockpit</button> <span class="h" id="applyMsg"></span></div>`; }
 
 function render() { const st = STEPS[step];
   $('#exitSetup').style.display = S.onboarded ? '' : 'none';
-  $('#appnav').innerHTML = S.onboarded ? [['/#/today', 'Today'], ['/#/results', 'Results'], ['/#/todo', 'To do'], ['/#/summary', 'Weekly summary'], ['/#/schedule', 'Schedule']].map(([h, t]) => `<a class="step" href="${h}" style="text-decoration:none">${t}</a>`).join('')
+  $('#appnav').innerHTML = S.onboarded ? [['/#/today', 'Today'], ['/#/results', 'Results'], ['/#/todo', 'To do'], ['/#/summary', 'Weekly summary'], ['/#/schedule', 'Schedule'], ['/#/people', 'People']].map(([h, t]) => `<a class="step" href="${h}" style="text-decoration:none">${t}</a>`).join('')
     : '<div class="h" style="padding:0 10px">Finish these steps, or import a setup from another cockpit, to open the cockpit.</div>';
   $('#steps').innerHTML = STEPS.map((s, i) => `<button class="step ${i === step ? 'on' : ''} ${i < step ? 'done' : ''}" data-step="${i}"><i>${i < step ? '✓' : i + 1}</i>${esc(s.title)}</button>`).join('');
   $('#page').innerHTML = st.id === 'connect' ? renderConnect() : st.id === 'review' ? renderReview() : st.id === 'apply' ? renderApply() : renderSection(st.sec);
@@ -189,12 +191,13 @@ function renderBoot() { const b = BOOT || {}, log = (b.log || []).map(l => `<div
       ${b.consent_url ? `<div class="banner bad" style="margin-top:12px"><b>One step for a Global Administrator:</b> your account could not grant admin consent. Ask one to open <a href="${esc(b.consent_url)}" target="_blank" rel="noopener" style="color:inherit">this consent link</a>.</div>` : ''}</div>`;
   else body = `${b.phase === 'failed' ? `<div class="banner bad"><b>That did not finish.</b> ${esc(b.error)}</div>${log ? `<div class="q">${log}</div>` : ''}` : ''}
     <div class="q" style="display:flex;gap:14px;align-items:center"><div style="flex:1"><div class="t">Create it for me (recommended)</div>
-      <div class="h">You sign in once as an admin of this tenant. The cockpit then creates its app registration with every permission it needs, grants admin consent, keeps the secret in Key Vault and turns on sign-in. Takes about two minutes. Best done by a Global Administrator (or a Privileged Role Administrator); with lesser rights it still works and gives you a consent link for one.</div></div>
+      <div class="h">You sign in once as an admin of this tenant. The cockpit then creates its app registration with every permission it needs, grants admin consent, keeps the secret in Key Vault and turns on sign-in, with you as its first admin. Takes about two minutes. Best done by a Global Administrator (or a Privileged Role Administrator); with lesser rights it still works and gives you a consent link for one.</div></div>
       <button class="btn primary" id="bootStart">${b.phase === 'failed' ? 'Try again' : 'Create for me'}</button></div>
     <details class="q"><summary class="t" style="cursor:pointer">My tenant blocks device-code sign-in</summary>
       <div class="h" style="margin:8px 0">An admin runs <code>deploy/register-app.sh</code> from the project on GitHub in Azure Cloud Shell, then <code>deploy/register-app.sh --add-redirects &lt;client-id&gt; ${esc(location.origin)}</code>. Paste the client ID and secret it printed here.</div>
       <input id="mId" placeholder="Client ID" style="width:100%;margin:4px 0;padding:10px;border-radius:8px;border:1px solid var(--line);background:var(--panel2);color:var(--ink)">
       <input id="mSecret" type="password" placeholder="Client secret" style="width:100%;margin:4px 0;padding:10px;border-radius:8px;border:1px solid var(--line);background:var(--panel2);color:var(--ink)">
+      <input id="mAdmin" type="email" placeholder="Your Microsoft sign-in name: the first admin (empty: whoever signs in first)" style="width:100%;margin:4px 0;padding:10px;border-radius:8px;border:1px solid var(--line);background:var(--panel2);color:var(--ink)">
       <button class="btn" id="bootManual" style="margin-top:6px">Use these</button> <span class="h" id="mMsg"></span></details>`;
   $('#page').innerHTML = `<h1>Create the cockpit's app registration</h1><p class="why">Everything in Azure is deployed. One step before setup: the cockpit needs its own identity in your tenant, to read incidents and run Perception, and to put Microsoft Entra sign-in in front of every page.</p>${body}`;
   clearTimeout(bootTimer);
@@ -213,7 +216,7 @@ document.addEventListener('click', async e => { const t = e.target.closest('#boo
   if (t.id === 'copyCode') { navigator.clipboard.writeText(BOOT.user_code); t.textContent = 'Copied'; return; }
   if (t.id === 'bootStart') { t.disabled = true; t.textContent = 'Starting…'; BOOT = await post('/api/bootstrap/start', {});
     if (BOOT.error && !BOOT.phase) BOOT = { phase: 'failed', error: BOOT.error }; return renderBoot(); }
-  if (t.id === 'bootManual') { t.disabled = true; $('#mMsg').textContent = 'Checking…'; const r = await post('/api/bootstrap/manual', { client_id: $('#mId').value, secret: $('#mSecret').value });
+  if (t.id === 'bootManual') { t.disabled = true; $('#mMsg').textContent = 'Checking…'; const r = await post('/api/bootstrap/manual', { client_id: $('#mId').value, secret: $('#mSecret').value, admin: $('#mAdmin').value });
     if (r.error) { t.disabled = false; $('#mMsg').textContent = r.error; return; } BOOT = r; return renderBoot(); } });
 
 (async () => { try { BOOT = await fetch('/api/bootstrap').then(r => r.json()); } catch (e) { BOOT = null; }

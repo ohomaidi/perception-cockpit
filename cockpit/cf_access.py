@@ -86,6 +86,6 @@ def verify(token):
             return _why(f"issuer {claims.get('iss')}")
         if claims.get("exp", 0) < time.time():
             return _why("expired")
-        return claims.get("email") or claims.get("sub") or "signed-in"
+        return claims.get("email") or _why("no email: a service token, not a person")
     except Exception as ex:
         return _why(f"{type(ex).__name__}: {str(ex)[:160]}")

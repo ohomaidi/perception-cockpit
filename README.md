@@ -38,6 +38,7 @@ python3 run.py --once                   # one poll, print agent states, exit
 | Normaliser | cockpit/normalize.py | Messages to events: steps, hand-offs, activity, blocked, needs input; session health |
 | Agent permissions | cockpit/onboard.py | Checks each agent's Defender role against its documented permissions and their dependencies; fixes with an admin sign-in; never removes anything |
 | Store | cockpit/store.py | SQLite; snapshots to a share in Azure |
+| Access | cockpit/access.py | Roles (viewer, analyst, admin), the People page, the activity log, and the list of which role each route needs. Checked by tests/test_access.py |
 | API | cockpit/server.py | /api/state, /api/sessions/<id>, /api/events, /stream (SSE), /replay/<id>, /api/setup, /api/actions |
 | Show | web/show.html, web/core/, web/themes/ | Event engine, shared HUD, themes (`holo` 3D, `radar` 2D). Theme contract in [THEMES.md](THEMES.md) |
 
@@ -49,5 +50,14 @@ Space play/pause replay · T next theme · M sound · V voice · B brief me · W
 - **Defender incidents and roles (Graph):** the app registration's own identity (client credentials).
 - **Fixes to agent roles and device access:** a one-time admin sign-in in the wizard; nothing is stored.
 
+## Who can do what
+| | Viewer | Analyst | Admin |
+|---|---|---|---|
+| Read Today, Results, To do, Weekly summary, Schedule, Live view | ✓ | ✓ | ✓ |
+| Start agents, settle to-do steps, dismiss cards | | ✓ | ✓ |
+| Change the schedule and budget, go live or dry run, setup, people, activity log | | | ✓ |
+
+The admin who sets the cockpit up is its first admin and adds others on the **People** page. Anyone else who signs in has no access until an admin allows them. Details, including roles from Entra: [deploy/README.md](deploy/README.md#who-can-sign-in-and-what-they-can-do). On a laptop there is no sign-in, and whoever uses it is an admin.
+
 ## Safety
-Automation starts in dry run: every decision is logged, nothing is started. Live runs stop at the daily limit and at the monthly budget; people can still start runs after the budget is used. Writes to the cockpit API need a signed-in user (Azure) or a local caller.
+Automation starts in dry run: every decision is logged, nothing is started. Live runs stop at the daily limit and at the monthly budget; people can still start runs after the budget is used. Every request is checked against the person's role, and a new route is closed to everyone but admins until it is listed in cockpit/access.py. Who started a run, changed the schedule or gave access is kept in the activity log.

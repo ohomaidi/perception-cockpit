@@ -76,6 +76,13 @@ class Store:
             self.db.commit()
             return cur
 
+    def add_column(self, table, col):
+        """Databases made by an earlier version get the column added; new ones already have it."""
+        with self.lock:
+            if col not in [r[1] for r in self.db.execute(f"PRAGMA table_info({table})")]:
+                self.db.execute(f"ALTER TABLE {table} ADD COLUMN {col} TEXT")
+                self.db.commit()
+
     def meta(self, k, v=None):
         if v is None:
             r = self.q("SELECT v FROM meta WHERE k=?", (k,))

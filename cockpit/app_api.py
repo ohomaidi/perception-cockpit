@@ -5,12 +5,12 @@ import re
 import time
 from datetime import datetime, timedelta, timezone
 
-from . import briefing, config, schedule, schedule_api
+from . import access, briefing, config, schedule, schedule_api
 from .actions import Actions
 
 TODO_SCHEMA = """CREATE TABLE IF NOT EXISTS todo(
   id TEXT PRIMARY KEY, session_id TEXT, title TEXT, detail TEXT, owner TEXT, status TEXT DEFAULT 'open',
-  created_at TEXT, updated_at TEXT, note TEXT);"""
+  created_at TEXT, updated_at TEXT, note TEXT, who TEXT);"""
 _CACHE = {}
 TERMINAL = ("succeeded", "failed", "cancelled", "canceled")
 BUCKETS = [("now", "Do now", "From confirmed threats and incident investigations."),
@@ -70,6 +70,7 @@ def _acked(store, key):
 def init(store):
     with store.lock:
         store.db.executescript(TODO_SCHEMA)
+    store.add_column("todo", "who")
 
 
 def _now():
@@ -165,14 +166,15 @@ def todo(store, status="open", owner=None):
 def set_todo(store, tid, status, note=None):
     if status not in ("open", "done", "dismissed"):
         raise ValueError("status must be open, done or dismissed")
-    store.x("UPDATE todo SET status=?, note=COALESCE(?, note), updated_at=? WHERE id=?", (status, note, _now(), tid))
+    by = access.who() if status != "open" else None
+    store.x("UPDATE todo SET status=?, note=COALESCE(?, note), updated_at=?, who=? WHERE id=?", (status, note, _now(), by, tid))
     # the same recommendation often comes from several reports: settle all of its copies together
     me = store.q("SELECT title, status FROM todo WHERE id=?", (tid,))
     if me:
         k = _norm(me[0]["title"])
         for r in store.q("SELECT id, title FROM todo WHERE status!=? AND id!=?", (status, tid)):
             if _norm(r["title"]) == k:
-                store.x("UPDATE todo SET status=?, updated_at=? WHERE id=?", (status, _now(), r["id"]))
+                store.x("UPDATE todo SET status=?, updated_at=?, who=? WHERE id=?", (status, _now(), by, r["id"]))
     return {"ok": True}
 
 
@@ -198,12 +200,12 @@ def _next_runs(plan, n=4):
     return sorted(out, key=lambda x: x["at"])[:n]
 
 
-def today(store, mcp):
+def today(store, mcp, extra=()):
     """Today, from a SOC lead's chair: one status line, what needs a person, what the agents are doing, what came back."""
     now = datetime.now(timezone.utc)
     since7, since48 = _iso_ago(now, 7 * 24), _iso_ago(now, 48)
     prof = config.load_profile()
-    needs = []
+    needs = list(extra)                # cards only this person sees, such as people waiting for access
     # 1. an agent paused for a person
     for s in store.q("SELECT id, playbook, title, status_detail, raw FROM sessions WHERE status NOT IN ('succeeded','failed','cancelled','canceled')"):
         if (s["status_detail"] or "") == "waitingForInput" and not _acked(store, "answer:" + s["id"]):

@@ -64,7 +64,7 @@ function renderNeeds() { const L = needsList(), clearable = L.filter(n => n.ack)
   $('#needList').innerHTML = (L.length ? `<div class="needbar"><span>${L.length} item${L.length === 1 ? '' : 's'} · the same list as Today in the app</span>${clearable.length ? `<button class="btn sm ghost" data-ackall>Clear all</button>` : ''}</div>` : '')
     + (L.length ? L.map(n => `<div class="item need-i l${n.level}"><div class="h">${esc(n.title)}</div><div class="b">${esc(n.text)}</div>
     ${(n.incidents || []).length ? `<div class="nincs">${n.incidents.map(i => `<div class="ni"><span class="pill p-${esc(String(i.severity || '').toLowerCase())}">${esc(i.severity)}</span><span class="mono">#${esc(i.id)}</span><span class="ell">${esc(i.title)}</span><button class="btn sm" data-investigate="${esc(i.id)}">Investigate</button></div>`).join('')}${n.more ? `<div class="muted" style="font-size:11.5px">and ${n.more} more in the Incidents tab</div>` : ''}</div>` : ''}
-    <div class="act">${needAct(n.primary, n, true)}${needAct(n.secondary, n)}${n.fixable ? '<span class="muted" style="font-size:12px">Fix it in Setup → Agent permissions</span>' : ''}${n.ack ? `<button class="btn sm ghost" data-ack="${esc(n.ack)}">${n.kind === 'threat' ? 'Mark handled' : 'Dismiss'}</button>` : ''}</div></div>`).join('')
+    <div class="act">${needAct(n.primary, n, true)}${needAct(n.secondary, n)}${n.fixable ? `<span class="muted" style="font-size:12px">${Me.can('admin') ? 'Fix it in Setup → Agent permissions' : 'An admin can fix this in Setup'}</span>` : ''}${n.ack ? `<button class="btn sm ghost" data-ack="${esc(n.ack)}">${n.kind === 'threat' ? 'Mark handled' : 'Dismiss'}</button>` : ''}</div></div>`).join('')
     : '<div class="empty">Nothing needs you right now. Dismissed items come back only if something new happens.</div>'); renderKpis(); }
 const AGC = { none: ['#FF9AA5', 'red'], working: ['var(--blue)', 'blue'], needs_you: ['var(--amber)', 'amber'], report: ['var(--green)', 'green'], failed: ['#FF9AA5', 'red'] };
 function agentTag(i) { const a = i.agent || { k: (i.covered_by || []).length ? 'working' : 'none', label: (i.covered_by || []).length ? 'Agent investigating' : 'No agent yet' }; const [col, dot] = AGC[a.k] || AGC.none;
@@ -99,7 +99,7 @@ function focusCard(k) { const A = M.agents[k]; const st = A.live || {}; const te
   <div class="n">${esc(A.name)}</div><div class="muted" style="font-size:12.5px">Works with the ${esc((A.human || '').toLowerCase())}</div>
   <div class="kv"><span>Now</span><span>${esc(A.st)}${A.step ? ': ' + esc(A.step) : ''}</span><span>Playbooks</span><span>${esc(((A.live && A.live.playbooks) || [A.playbook]).filter(Boolean).join(', ') || 'n/a')}</span><span>Schedule</span><span>${esc(A.schedule || 'n/a')}</span>
   <span>Runs</span><span>${st.runs_total ?? 0}${st.started_at ? ' · last ' + U.dayLbl(U.parseT(st.started_at)) + ' ' + U.hhmm(U.parseT(st.started_at)) : ''}</span>${A.tools ? `<span>Tool calls</span><span>${A.tools} this session</span>` : ''}</div>
-  <div class="muted" style="font-size:11.5px;margin:12px 0 6px;letter-spacing:.06em">RUN NOW</div><div class="row runrow">${runButtons(A)}${st.session ? `<button class="btn" data-ses="${st.session}">Last session</button>` : ''}</div>`;
+  <div class="muted" data-min="analyst" style="font-size:11.5px;margin:12px 0 6px;letter-spacing:.06em">RUN NOW</div><div class="row runrow">${runButtons(A)}${st.session ? `<button class="btn" data-ses="${st.session}">Last session</button>` : ''}</div>`;
   $('#focus').classList.add('on'); if (!TASKS) loadTasks().then(() => { if (M.focused === k) focusCard(k); }); }
 
 /* ---------- readers ---------- */
@@ -211,7 +211,7 @@ function cycleTheme() { if (THEMES.length < 2) return; const i = THEMES.findInde
 
 /* ---------- engine events ---------- */
 async function loadOnboarding() { try { ONB = await fetch('/api/onboarding').then(r => r.json()); } catch (e) { ONB = null; } renderNeeds(); }
-on('ready', async ({ health, themes }) => { THEMES = themes || []; applyLayout(); await loadOnboarding(); loadAuto();
+on('ready', async ({ health, themes }) => { $('#meRow').innerHTML = Me.chip(); $('#meRow').style.display = Me.mode === 'local' ? 'none' : 'block'; THEMES = themes || []; applyLayout(); await loadOnboarding(); loadAuto();
   $('#themeSel').innerHTML = THEMES.map(t => `<option value="${t.id}" ${t.id === M.themeId ? 'selected' : ''}>${esc(t.name)}</option>`).join('');
   $('#acct').textContent = (M.profile.account || '') + (M.profile.subtitle ? ' · ' + M.profile.subtitle : ''); $('#bootSub').textContent = $('#acct').textContent + ' · agentic SOC command view';
   const st = M.state, incs = U.activeIncidents(), unc = U.uncovered().length, okP = health.collector && health.collector.last_poll && !health.collector.last_error;

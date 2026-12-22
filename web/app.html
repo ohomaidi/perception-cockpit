@@ -106,6 +106,10 @@ details.rep summary::-webkit-details-marker{display:none}details.rep summary .s{
 .flow .ed{font-size:12px;color:var(--ink3);display:inline-flex;gap:6px;align-items:center}.flow .ed i{font-style:normal;color:var(--accent);font-size:15px}
 
 .muted{color:var(--ink3)}.small{font-size:12.5px}
+.person{display:flex;gap:12px;align-items:center;flex-wrap:wrap}.person .grow{flex:1;min-width:200px}.person .t{font-weight:600}.person select{width:auto;padding:6px 10px}.person.isoff .av,.person.isoff .t{opacity:.55}
+.av{width:34px;height:34px;border-radius:50%;background:rgba(183,148,255,.18);color:#D9CCFF;font-weight:700;display:flex;align-items:center;justify-content:center;flex:none}
+.padd{display:flex;gap:10px}.padd input{flex:1}.padd select{width:150px}#pfound{display:flex;flex-direction:column;gap:6px;margin:8px 0}
+.me b{display:block;color:var(--ink);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:13px}.me a{color:var(--ink2)}
 .sum h2{font-size:26px;margin:4px 0 6px;line-height:1.25}.sum .lead{font-size:16px;color:var(--ink);max-width:820px}
 .kgrid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;margin:18px 0}.kgrid .stat b{font-size:26px}.kgrid .stat .sub{font-size:12px;color:var(--ink3);margin-top:2px}
 .bar2{height:6px;border-radius:6px;background:rgba(255,255,255,.07);margin-top:8px;overflow:hidden}.bar2 i{display:block;height:100%;background:var(--green);border-radius:6px}
@@ -142,6 +146,7 @@ details.rep summary::-webkit-details-marker{display:none}details.rep summary .s{
   <a class="nav" href="#/schedule" data-nav="schedule"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><rect x="4" y="5" width="16" height="15" rx="2"/><path d="M4 10h16M9 3v4M15 3v4"/></svg>Schedule</a>
   <div class="navsep"></div>
   <a class="nav" href="/live"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><circle cx="12" cy="12" r="3"/><circle cx="12" cy="12" r="8" stroke-dasharray="3 3"/></svg>Live view</a>
+  <a class="nav" href="#/people" data-nav="people" data-min="admin"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c.6-3.8 3.2-6 6.500-6s5.900 2.200 6.500 6"/><path d="M16 5a3.500 3.500 0 0 1 0 6.500M18 14.500c2 .8 3.200 2.700 3.500 5.500"/></svg>People<span class="n" id="nPpl" hidden></span></a>
   <a class="nav" href="/setup"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M5 5l2 2M17 17l2 2M5 19l2-2M17 7l2-2"/></svg>Setup</a>
   <div class="navfoot" id="foot"></div>
  </nav>
@@ -153,6 +158,7 @@ details.rep summary::-webkit-details-marker{display:none}details.rep summary .s{
 </div>
 <div class="modal" id="modal"><div class="sheet" id="sheet"></div></div>
 <div class="toast" id="toast"></div>
+<script src="/core/me.js"></script>
 <script src="/core/schedule-editor.js"></script>
 <script src="/core/md.js"></script>
 <script>
@@ -202,7 +208,7 @@ async function pageToday() { setTitle('Today', 'Today'); const d = await get('/a
   const nx = d.next.length ? `Next scheduled: <b>${esc(d.next[0].playbook)}</b>, ${esc(d.next[0].label)}${d.next[1] ? `; then ${esc(d.next[1].playbook)}, ${esc(d.next[1].label)}` : ''}.` : 'Nothing is scheduled.';
   $('#page').innerHTML = `<div class="status ${d.status.tone}"><div class="big">${esc(d.status.text)}</div><div class="small muted">${nx} <a class="noprint" href="#/schedule">Open the schedule</a></div></div>
     ${d.needs.length ? `<div class="h2">Needs you</div>${d.needs.map(needCard).join('')}` : ''}
-    <div class="h2">Agents at work</div>${d.working.map(workRow).join('') || '<div class="empty">No agent is running right now. Use “Run an agent” to start one.</div>'}
+    <div class="h2">Agents at work</div>${d.working.map(workRow).join('') || '<div class="empty">No agent is running right now.' + (Me.can('analyst') ? ' Use “Run an agent” to start one.' : '') + '</div>'}
     <div class="h2">Came back recently <a class="small noprint" href="#/results" style="margin-left:8px;text-transform:none;letter-spacing:0">All results</a></div>${d.since.map(resultRow).join('') || '<div class="empty">Nothing has come back yet.</div>'}`;  MD.decorate($('#page')); }
 
 async function pageResults() { setTitle('Results', 'Results'); const d = await get(`/api/app/results?category=${resCat}&q=${encodeURIComponent(resQ)}`);
@@ -241,7 +247,7 @@ function todoItem(a, extra) { const done = a.status !== 'open';
   return `<div class="todo ${done ? 'done' : ''} ${a.critical && !done ? 'crit' : ''} ${extra && extra.hid ? 'hid' : ''}" ${extra && extra.bucket ? `data-b="${extra.bucket}"` : ''}>
     ${done ? `<button class="chk on" data-todo="${a.id}" data-st="open" title="Reopen">✓</button>` : `<button class="chk" data-todo="${a.id}" data-st="done" title="Mark done">✓</button>`}
     <div class="grow"><div class="tt">${a.critical && !done ? `<span class="bang" title="Critical: ${esc(a.critical)}">!</span>` : ''}${esc(a.title)}</div>${a.detail ? `<div class="dd">${esc(a.detail)}</div>` : ''}${a.critical && !done ? `<div class="whyc">Critical: ${esc(a.critical)}</div>` : ''}
-    <div class="tmeta"><span class="owner">${esc(a.owner)}</span>${a.source ? `<span>from <a href="#/results/${a.session_id}">${esc(a.source)}</a></span>` : ''}${a.created_at ? `<span>${when(a.created_at)}</span>` : ''}${a.also ? `<span>also in ${a.also} other report${a.also > 1 ? 's' : ''}</span>` : ''}${done ? `<span>${a.status === 'done' ? 'done' : 'not needed'}</span>` : ''}</div></div>
+    <div class="tmeta"><span class="owner">${esc(a.owner)}</span>${a.source ? `<span>from <a href="#/results/${a.session_id}">${esc(a.source)}</a></span>` : ''}${a.created_at ? `<span>${when(a.created_at)}</span>` : ''}${a.also ? `<span>also in ${a.also} other report${a.also > 1 ? 's' : ''}</span>` : ''}${done ? `<span>${a.status === 'done' ? 'done' : 'not needed'}${a.who ? ' · ' + esc(a.who) : ''}</span>` : ''}</div></div>
     ${done ? '' : `<button class="btn sm ghost" data-todo="${a.id}" data-st="dismissed">Not needed</button>`}</div>`; }
 
 let todoOwner = '';
@@ -291,7 +297,7 @@ async function pageSchedule() { setTitle('Schedule', 'Agent schedule'); const [p
   $('#page').innerHTML = `<div class="card" style="display:flex;gap:14px;align-items:center;margin-bottom:18px"><div style="flex:1"><b>${live ? 'Live: the agents run on this schedule' : 'Dry run: nothing starts on its own yet'}</b>
       <div class="small muted">${live ? 'Scheduled runs and the incident watchdog start real Perception sessions, within the daily limit below.' : 'Every decision is logged in the cockpit so you can check the schedule first. Manual runs still work.'}</div></div>
       <button class="btn ${live ? '' : 'primary'}" data-mode="${live ? 'dry_run' : 'live'}">${live ? 'Switch to dry run' : 'Go live'}</button></div>
-    <p class="muted" style="margin-top:0">Five things the agents can do for you. Switch each one on or off, or open Adjust to change when it runs and what it covers. Changes apply from the next scheduled time.</p><div id="se"></div>`;
+    <p class="muted" style="margin-top:0">Five things the agents can do for you. ${Me.can('admin') ? 'Switch each one on or off, or open Adjust to change when it runs and what it covers. Changes apply from the next scheduled time.' : 'Open one to see when it runs and what it covers. Admins of this cockpit change the schedule and the budget.'}</p><div id="se"></div>`;
   if (plan.error) { $('#se').textContent = plan.error; return; }
   ScheduleEditor.mount($('#se'), { plan, mode: 'page' }); }
 
@@ -322,35 +328,80 @@ async function startRun() { const m = $('#runmsg'); m.textContent = 'Starting…
   const body = { task: t.id, ...(RUN.sel || {}) }; if ((t.pick === 'domain' || t.pick === 'alert')) body.value = ($('#tv').value || '').trim();
   const r = await post('/api/app/run', body);
   if (r.status === 'started') { $('#modal').classList.remove('on'); toast('Started. Follow it on Today.'); location.hash = '#/today'; route(); }
-  else if (r.status === 'dry_run') { m.textContent = 'Automation is in dry run, so this was logged but not started. Switch to live on the Schedule page.'; }
+  else if (r.status === 'dry_run') { m.textContent = 'Automation is in dry run, so this was logged but not started. ' + (Me.can('admin') ? 'Switch to live on the Schedule page.' : 'An admin can switch to live on the Schedule page.'); }
   else m.textContent = 'Not started: ' + (r.detail || r.error || r.status); }
+
+/* ---------- people (admins) ---------- */
+let PPL = null, ACT = null, pplTab = 'people', pick = null, pplErr = '';
+const ROLE = { viewer: ['Viewer', 'Reads everything, changes nothing'], analyst: ['Analyst', 'Also starts agents and settles to-do steps'], admin: ['Admin', 'Also changes the schedule, budget, setup and people'] };
+const roleSel = (id, cur, extra) => `<select ${id} aria-label="Role">${extra || ''}${Object.entries(ROLE).map(([k, [t]]) => `<option value="${k}" ${k === cur ? 'selected' : ''}>${t}</option>`).join('')}</select>`;
+async function pagePeople() { setTitle('People', 'People and access'); [PPL, ACT] = await Promise.all([get('/api/people'), get('/api/activity')]); get('/api/app/today').then(header).catch(() => {}); renderPeople(); }
+function personRow(p) { const mine = p.email === PPL.me, fixed = p.source === 'azure' || p.source === 'entra';
+  const note = p.source === 'azure' ? 'Set in Azure' : p.source === 'entra' ? 'Role from Entra' : p.state === 'invited' ? 'Not signed in yet' : p.state === 'everyone' ? 'Viewer, like everyone who signs in' : '';
+  const seen = p.last_seen ? 'last here ' + when(p.last_seen) : '';
+  return `<div class="card person ${p.state === 'off' ? 'isoff' : ''}"><div class="av">${esc((p.name || p.email)[0].toUpperCase())}</div>
+    <div class="grow"><div class="t">${esc(p.name || p.email)}${mine ? ' <span class="muted small">(you)</span>' : ''}${p.state === 'off' ? ' <span class="pill p-fail">Turned off</span>' : ''}</div>
+      <div class="small muted">${[p.name ? esc(p.email) : '', note, seen].filter(Boolean).join(' · ')}</div></div>
+    ${p.state === 'waiting' ? `${Object.entries(ROLE).map(([k, [t, x]]) => `<button class="btn sm ${k === 'viewer' ? 'primary' : ''}" data-prole="${p.id}" data-r="${k}" title="${x}">${k === 'viewer' ? 'Allow as Viewer' : t}</button>`).join('')}<button class="btn sm ghost" data-pact="${p.id}" data-on="0">Decline</button>`
+      : `${fixed ? `<span class="pill p-done">${ROLE[p.role] ? ROLE[p.role][0] : ''}</span>` : p.state === 'off' ? '' : roleSel(`data-psel="${p.id}"`, p.role, p.role ? '' : '<option value="" selected>Viewer (everyone)</option>')}
+        ${p.source === 'azure' ? '' : `<button class="btn sm ghost" data-pact="${p.id}" data-on="${p.state === 'off' ? 1 : 0}">${p.state === 'off' ? 'Turn on' : 'Turn off'}</button><button class="btn sm ghost" data-prem="${p.id}" data-label="${esc(p.name || p.email)}" data-src="${esc(p.source)}">Remove</button>`}`}</div>`; }
+function renderPeople() { const P = PPL.people, w = P.filter(p => p.state === 'waiting'), rest = P.filter(p => p.state !== 'waiting');
+  const tabs = `<div class="chips">${[['people', 'People'], ['log', 'Activity']].map(([k, t]) => `<button class="chip ${pplTab === k ? 'on' : ''}" data-ptab="${k}">${t}</button>`).join('')}</div>`;
+  if (pplTab === 'log') { $('#page').innerHTML = `${tabs}<p class="muted" style="margin-top:0">What people did here, newest first. Lines are never deleted. Runs the schedule or the watchdog starts are not listed.</p>
+      ${ACT.activity.length ? `<table class="tbl"><tr><th>When</th><th>Who</th><th>What</th></tr>${ACT.activity.map(a => `<tr><td style="white-space:nowrap" title="${esc(new Date(a.t).toLocaleString())}">${when(a.t)}</td><td>${esc(a.who)}</td><td><b>${esc(a.action)}</b>${a.detail ? `<div class="small muted">${esc(a.detail)}</div>` : ''}</td></tr>`).join('')}</table>` : '<div class="empty">Nothing yet.</div>'}`; return; }
+  const local = PPL.mode === 'local';
+  $('#page').innerHTML = `${tabs}
+    ${local ? '<div class="card"><b>This cockpit runs on this computer, without sign-in.</b><div class="small muted">Whoever uses it here is an admin. Roles take effect when it runs in Azure.</div></div>' : ''}
+    ${pplErr ? `<div class="problem">${esc(pplErr)}</div>` : ''}
+    ${w.length ? `<div class="h2">Waiting for access</div>${w.map(personRow).join('')}` : ''}
+    <div class="h2">Add someone</div><div class="card"><div class="padd"><input type="text" id="pmail" autocomplete="off" placeholder="${PPL.mode === 'entra' ? 'Name or work email' : 'Work email'}" value="${esc(pick ? pick.email : '')}">${roleSel('id="prole"', 'viewer')}<button class="btn primary" data-padd>Add</button></div>
+      <div id="pfound"></div><div class="small muted" id="phint">${ROLE.viewer[1]}.</div></div>
+    ${local && !rest.length ? '' : `<div class="h2">People with access</div>${rest.map(personRow).join('') || '<div class="empty">Nobody yet.</div>'}`}
+    <div class="h2">Everyone else who signs in</div><div class="card"><select id="pdef" aria-label="Everyone else"><option value="none" ${PPL.default === 'none' ? 'selected' : ''}>No access until an admin allows them</option><option value="viewer" ${PPL.default === 'viewer' ? 'selected' : ''}>Viewer: can read incidents and reports</option></select>
+      <div class="small muted" style="margin-top:8px">${PPL.mode === 'entra' ? 'Anyone in your organisation can reach the sign-in page.' : PPL.mode === 'cloudflare' ? 'Only people your Cloudflare Access policy lets through can reach the cockpit, so add new people there too.' : ''}</div></div>`; }
+async function ppl(path, body) { const r = await post('/api/people/' + path, body); pplErr = r.error ? (r.detail || r.error) : ''; if (r.people) PPL = r; ACT = await get('/api/activity'); if (path === 'add' && r.people) pick = null; renderPeople(); get('/api/app/today').then(header).catch(() => {}); return !r.error; }
+document.addEventListener('click', async e => { const t = e.target.closest('[data-ptab],[data-prole],[data-pact],[data-prem],[data-padd],[data-ppick]'); if (!t) return; const d = t.dataset;
+  if (d.ptab) { pplTab = d.ptab; return renderPeople(); }
+  if (d.prole) return ppl('change', { id: +d.prole, role: d.r }).then(ok => ok && toast('Done. They can open the cockpit now.'));
+  if (d.pact) return ppl('change', { id: +d.pact, active: d.on === '1' }).then(ok => ok && toast(d.on === '1' ? 'Access is back on.' : 'Access is off, from this moment.'));
+  if (d.prem) { const back = d.src === 'entra' ? 'If they still have a role in Entra, they come back at their next sign-in.' : PPL.default === 'viewer' ? 'They can still sign in as a Viewer, like everyone else.' : 'They lose access now.';
+    if (!confirm(`Remove ${d.label}? ${back}${back.startsWith('They lose') ? '' : ' To keep them out, use Turn off instead.'} What they did stays in the activity log.`)) return; return ppl('remove', { id: +d.prem }); }
+  if (d.ppick) { pick = JSON.parse(d.ppick); $('#pmail').value = pick.email; $('#pfound').innerHTML = ''; return; }
+  if ('padd' in d) { const m = $('#pmail').value.trim(), role = $('#prole').value, u = pick && pick.email === m ? pick : { email: m };
+    if (await ppl('add', { ...u, role })) toast(`Added. Send them ${PPL.address} to sign in.`); } });
+document.addEventListener('change', e => { const t = e.target; if (t.dataset.psel && t.value) return ppl('change', { id: +t.dataset.psel, role: t.value }).then(ok => ok && toast('Role changed. It applies from their next click.'));
+  if (t.id === 'pdef') return ppl('default', { value: t.value }); if (t.id === 'prole') $('#phint').textContent = ROLE[t.value][1] + '.'; });
+document.addEventListener('input', e => { if (e.target.id !== 'pmail' || PPL.mode !== 'entra') return; const q = e.target.value.trim(); clearTimeout(window._pf); if (q.length < 2) { $('#pfound').innerHTML = ''; return; }
+  window._pf = setTimeout(async () => { const r = await get('/api/people/find?q=' + encodeURIComponent(q)); const box = $('#pfound'); if (!box || $('#pmail').value.trim() !== q) return;
+    box.innerHTML = r.error ? `<div class="small muted">${esc(r.error)}</div>` : (r.people || []).map(u => `<button class="pick" data-ppick="${esc(JSON.stringify(u))}">${esc(u.name)}<i>${esc(u.email)}</i></button>`).join(''); }, 300); });
 
 /* ---------- shell ---------- */
 function header(d) { if (!d) return; $('#acct').textContent = d.account || ''; TZ = d.tz || '';
   const m = $('#mode'); m.textContent = d.mode === 'live' ? 'Live' : 'Dry run'; m.className = 'mode ' + (d.mode === 'live' ? 'live' : 'dry'); m.title = d.mode === 'live' ? 'Schedules and the watchdog start real sessions' : 'Decisions are logged, nothing starts';
+  const wp = d.needs.find(x => x.kind === 'people'); $('#nPpl').hidden = !wp; $('#nPpl').textContent = wp ? wp.title.split(' ')[0] : '';
   const n = d.needs.filter(x => x.level <= 2).length; $('#nNeeds').hidden = !n; $('#nNeeds').textContent = n; $('#nTodo').hidden = !d.counts.todo_open; $('#nTodo').textContent = d.counts.todo_open; }
 async function route() { const h = location.hash || '#/today', [, page, id] = h.split('/');
   document.querySelectorAll('[data-nav]').forEach(a => a.classList.toggle('on', a.dataset.nav === page));
-  if (page === 'results' && id) return pageBrief(id); if (page === 'results') return pageResults(); if (page === 'todo') return pageTodo(); if (page === 'schedule') return pageSchedule(); if (page === 'summary') return pageSummary(); return pageToday(); }
-window.addEventListener('hashchange', route);
+  if (page === 'results' && id) return pageBrief(id); if (page === 'results') return pageResults(); if (page === 'todo') return pageTodo(); if (page === 'schedule') return pageSchedule(); if (page === 'people' && Me.can('admin')) return pagePeople(); if (page === 'summary') return pageSummary(); return pageToday(); }
+window.addEventListener('hashchange', route); $('#foot').innerHTML = Me.chip();
 let BRIEF = null;
 document.addEventListener('click', async e => { const md_ = e.target.closest('[data-mode]'); if (md_) { const to = md_.dataset.mode;
     if (to === 'live' && !confirm('Go live? Scheduled runs and the incident watchdog will start real Perception sessions, within the daily limit.')) return;
-    await post('/api/app/mode', { mode: to }); toast(to === 'live' ? 'Live.' : 'Dry run.'); return pageSchedule(); }
+    const r = await post('/api/app/mode', { mode: to }); if (r.error) return toast(r.detail || r.error); toast(to === 'live' ? 'Live.' : 'Dry run.'); return pageSchedule(); }
   const wkb = e.target.closest('[data-week]'); if (wkb) { sumWeek = +wkb.dataset.week; return pageSummary(); }
   const q = e.target.closest('[data-q],[data-copy]'); if (q) { const i = q.dataset.q ?? q.dataset.copy, pre = document.getElementById('q' + i);
     if (q.dataset.q !== undefined) { const on = pre.style.display === 'none'; pre.style.display = on ? 'block' : 'none'; q.textContent = on ? 'Hide query' : 'Show query'; } else { navigator.clipboard.writeText(pre.textContent).then(() => toast('Query copied.'), () => toast('Copy failed: select the text instead.')); } return; }
   const t = e.target.closest('[data-go],[data-cat],[data-todo],[data-tst],[data-task],[data-sel],[data-art],[data-close],[data-backtask],[data-go-run],[data-search],[data-runtask],[data-ack],[data-inv],[data-own],[data-more],#runBtn,#pdfBtn'); if (!t) return; const d = t.dataset;
   if (t.id === 'pdfBtn') return exportPdf(); if (t.id === 'runBtn') return openRun();
-  if (d.ack) { await post('/api/app/ack', { key: d.ack }); toast('Hidden from Today.'); return pageToday(); }
+  if (d.ack) { const r = await post('/api/app/ack', { key: d.ack }); if (r.error) return toast(r.detail || r.error); toast('Hidden from Today.'); return pageToday(); }
   if (d.own !== undefined) { todoOwner = d.own; return pageTodo(); }
   if (d.more) { document.querySelectorAll(`.todo.hid[data-b="${d.more}"]`).forEach(x => x.classList.remove('hid')); t.remove(); return; }
   if (d.inv) { t.disabled = true; t.textContent = 'Starting…'; const r = await post('/api/app/run', { task: 'investigate', value: d.inv, label: d.label });
-    toast(r.status === 'started' ? 'Investigation started. It shows under Agents at work.' : r.status === 'dry_run' ? 'Dry run: logged, not started. Go live on the Schedule page.' : 'Not started: ' + (r.detail || r.status)); return pageToday(); } if (d.runtask) { e.preventDefault(); return openRun(d.runtask); }
+    toast(r.status === 'started' ? 'Investigation started. It shows under Agents at work.' : r.status === 'dry_run' ? 'Dry run: logged, not started. ' + (Me.can('admin') ? 'Go live on the Schedule page.' : 'An admin can go live on the Schedule page.') : 'Not started: ' + (r.detail || r.status)); return pageToday(); } if (d.runtask) { e.preventDefault(); return openRun(d.runtask); }
   if (d.go) { if (e.target.closest('a,button') && e.target.closest('a,button') !== t) return; if (d.go.startsWith('#')) location.hash = d.go; else location.href = d.go; return; }
   if (d.cat) { resCat = d.cat; return pageResults(); }
   if (d.tst) { todoStatus = d.tst; return pageTodo(); }
-  if (d.todo) { await post('/api/app/todo/' + d.todo, { status: d.st }); toast(d.st === 'done' ? 'Done. Any copies from other reports are settled too.' : d.st === 'dismissed' ? 'Marked as not needed.' : 'Reopened.'); return route(); }
+  if (d.todo) { const r = await post('/api/app/todo/' + d.todo, { status: d.st }); if (r.error) return toast(r.detail || r.error); toast(d.st === 'done' ? 'Done. Any copies from other reports are settled too.' : d.st === 'dismissed' ? 'Marked as not needed.' : 'Reopened.'); return route(); }
   if ('close' in d) return $('#modal').classList.remove('on');
   if ('backtask' in d) { RUN.task = null; return renderRun(); }
   if (d.task) return chooseTask(d.task);
@@ -367,7 +418,7 @@ document.addEventListener('input', e => { if (e.target.id === 'resQ') { resQ = e
 document.addEventListener('keydown', e => { if (e.key === 'Escape') $('#modal').classList.remove('on'); if (e.key === 'Enter' && e.target.id === 'tq') document.querySelector('[data-search]').click(); });
 $('#modal').addEventListener('click', e => { if (e.target.id === 'modal') $('#modal').classList.remove('on'); });
 if (location.pathname !== '/' && !location.hash) location.hash = '#/' + location.pathname.slice(1);
-{ const rq = new URLSearchParams(location.search).get('run'); if (rq) { history.replaceState(null, '', '/' + (location.hash || '#/today')); setTimeout(() => openRun(rq), 300); } }
+{ const rq = new URLSearchParams(location.search).get('run'); if (rq) { history.replaceState(null, '', '/' + (location.hash || '#/today')); if (Me.can('analyst')) setTimeout(() => openRun(rq), 300); } }
 route(); setInterval(() => { const h = location.hash || '#/today'; if (h === '#/today' && !$('#modal').classList.contains('on')) pageToday(); }, 30000);
 get('/api/app/today').then(header).catch(() => {});
 </script>

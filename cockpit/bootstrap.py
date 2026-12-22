@@ -9,13 +9,17 @@ token the cockpit:
   3. grants admin consent (application roles and delegated scopes) when the admin may,
   4. stores the secret in Key Vault,
   5. switches on Entra sign-in in front of the app and restarts it with the new identity.
+The admin who did this is the cockpit's first admin (COCKPIT_ADMINS on the container); everyone else in the tenant who
+signs in waits until an admin gives them a role (access.py).
 The token is used for these calls only and never stored.
 
 Only an account in this deployment's own tenant can complete it: the device code is issued by that
 tenant's authority, so a stranger who finds the URL first cannot bind it to another directory.
 """
+import base64
 import json
 import os
+import re
 import threading
 import time
 import urllib.error
@@ -28,7 +32,8 @@ from . import config
 GRAPH_CLI = "14d82eec-204b-4c2f-b7e8-296a70dab67e"          # Microsoft Graph Command Line Tools (public client)
 BOOT_SCOPES = ["https://graph.microsoft.com/Application.ReadWrite.All",
                "https://graph.microsoft.com/AppRoleAssignment.ReadWrite.All",
-               "https://graph.microsoft.com/DelegatedPermissionGrant.ReadWrite.All"]
+               "https://graph.microsoft.com/DelegatedPermissionGrant.ReadWrite.All",
+               "openid", "profile"]                        # who is signing in: they become the cockpit's first admin
 GRAPH = "00000003-0000-0000-c000-000000000000"
 SECCOPILOT = "bb3d68c2-d09e-4455-94a0-e323996dbaa3"         # Security Copilot API (Perception)
 # Same permissions as deploy/register-app.sh
@@ -36,6 +41,11 @@ GRAPH_ROLES = ["SecurityIncident.Read.All", "RoleManagement.Read.Defender", "Use
                "GroupMember.Read.All", "ThreatIntelligence.Read.All", "ThreatHunting.Read.All"]
 GRAPH_DELEGATED = ["RoleManagement.ReadWrite.Defender", "GroupMember.ReadWrite.All", "User.Read", "offline_access", "openid", "profile"]
 COPILOT_DELEGATED = ["Perception.Operate.All", "Medeina.Access"]
+# Roles a customer can also give in Entra (enterprise application, Users and groups). Same IDs in deploy/register-app.sh
+APP_ROLES = [{"id": i, "value": "Cockpit." + n, "displayName": "Cockpit " + n, "description": d, "allowedMemberTypes": ["User"], "isEnabled": True}
+             for i, n, d in (("7d1f0b52-3c0e-4c0a-9a53-0c1f6a2b1a01", "Admin", "Runs the cockpit: schedule, budget, live or dry run, setup and people."),
+                             ("7d1f0b52-3c0e-4c0a-9a53-0c1f6a2b1a02", "Analyst", "Works in the cockpit: starts agents and settles to-do steps."),
+                             ("7d1f0b52-3c0e-4c0a-9a53-0c1f6a2b1a03", "Viewer", "Reads everything in the cockpit and changes nothing."))]
 ARM_API = "2024-10-02-preview"
 CONTRIBUTOR = "b24988ac-6180-42a0-ab88-20f7382dd24c"
 
@@ -131,7 +141,7 @@ def _poll(dc, gen):
         if code == 200:
             STATE.update(phase="working", user_code=None)
             try:
-                provision(d["access_token"])
+                provision(d["access_token"], _signed_in(d.get("id_token")))
             except Exception as e:
                 STATE.update(phase="failed", error=str(e)[:400])
             return
@@ -146,6 +156,15 @@ def _poll(dc, gen):
         return
     if STATE.get("gen") == gen:
         STATE.update(phase="failed", error="The sign-in code expired. Start again.")
+
+
+def _signed_in(id_token):
+    """The admin's sign-in name, from the token Microsoft just returned to us over TLS."""
+    try:
+        c = json.loads(base64.urlsafe_b64decode(id_token.split(".")[1] + "=="))
+        return (c.get("preferred_username") or c.get("oid") or "").strip().lower()
+    except Exception:
+        return ""
 
 
 # ---------- the work ----------
@@ -216,7 +235,7 @@ def grant_consent(g, sp_id, graph_sp, cop_sp):
                                                   "resourceId": res["id"], "scope": " ".join(scopes)})
 
 
-def provision(token):
+def provision(token, admin=""):
     g = _Graph(token)
     rid, arm, app_res = _arm_app()
     host = "https://" + app_res["properties"]["configuration"]["ingress"]["fqdn"]
@@ -231,13 +250,14 @@ def provision(token):
     body = {"requiredResourceAccess": manifest(graph_sp, cop_sp),
             "web": {"redirectUris": redirects, "implicitGrantSettings": {"enableIdTokenIssuance": True}}}
     flt = urllib.parse.quote(f"displayName eq '{name}'")
-    found = g("GET", f"/applications?$filter={flt}&$select=id,appId").get("value", [])
+    found = g("GET", f"/applications?$filter={flt}&$select=id,appId,appRoles").get("value", [])
     if found:
         app = found[0]
+        body["appRoles"] = APP_ROLES + [r for r in app.get("appRoles") or [] if r["id"] not in {x["id"] for x in APP_ROLES}]
         g("PATCH", f"/applications/{app['id']}", body)
         _log("Reused the app registration " + name)
     else:
-        app = g("POST", "/applications", {"displayName": name, "signInAudience": "AzureADMyOrg", **body})
+        app = g("POST", "/applications", {"displayName": name, "signInAudience": "AzureADMyOrg", "appRoles": APP_ROLES, **body})
         _log("Created the app registration " + name)
     sp = _sp(g, app["appId"]) or g("POST", "/servicePrincipals", {"appId": app["appId"]})
     end = (datetime.now(timezone.utc) + timedelta(days=730)).strftime("%Y-%m-%dT%H:%M:%SZ")
@@ -260,10 +280,10 @@ def provision(token):
             _log("Admin consent needs a Global Administrator: " + str(e)[:160])
             break
 
-    apply(app["appId"], secret, rid, arm, app_res)
+    apply(app["appId"], secret, rid, arm, app_res, admin)
 
 
-def apply(client_id, secret, rid=None, arm=None, app_res=None):
+def apply(client_id, secret, rid=None, arm=None, app_res=None, admin=""):
     """Store the secret, switch on sign-in, restart the app with its new identity."""
     if not rid:
         rid, arm, app_res = _arm_app()
@@ -289,8 +309,13 @@ def apply(client_id, secret, rid=None, arm=None, app_res=None):
     tmpl = props["template"]
     for c in tmpl["containers"]:
         env = [e for e in c.get("env", []) if e["name"] not in ("CLIENT_ID", "COCKPIT_TRUST_EASYAUTH")]
+        if admin and entra:       # with another sign-in in front (Cloudflare) the address may differ: there the first person in is the admin
+            had = next((e.get("value") or "" for e in env if e["name"] == "COCKPIT_ADMINS"), "")
+            env = [e for e in env if e["name"] != "COCKPIT_ADMINS"] + [{"name": "COCKPIT_ADMINS", "value": ",".join(dict.fromkeys(x for x in [*had.split(","), admin] if x))}]
         env += [{"name": "CLIENT_ID", "value": client_id}, {"name": "COCKPIT_TRUST_EASYAUTH", "value": "1" if entra else "0"}]
         c["env"] = env
+    if admin and entra:
+        _log("You are this cockpit's first admin")
     STATE.update(phase="restarting", client_id=client_id)
     _log("Restarting with the new sign-in (about a minute)")
     code, d = _req("PATCH", f"https://management.azure.com{rid}?api-version={ARM_API}", arm,
@@ -300,22 +325,32 @@ def apply(client_id, secret, rid=None, arm=None, app_res=None):
     return status()
 
 
-def manual(client_id, secret):
+def manual(client_id, secret, admin=""):
     """For tenants that block device-code sign-in: an admin pastes values from deploy/register-app.sh."""
     if not needed():
         return {"error": "This cockpit already has its app registration."}
     if not (client_id and secret):
         return {"error": "Both the client ID and the secret are needed."}
-    client_id, secret = client_id.strip(), secret.strip()
+    client_id, secret, admin = client_id.strip(), secret.strip(), admin.strip().lower()
+    if admin and not re.fullmatch(r"[^@\s,;]+@[^@\s,;]+", admin):
+        return {"error": "Enter one sign-in name for the first admin, such as sara@contoso.com."}
     # Prove the pair is a working app registration in THIS tenant before switching sign-in over to it.
     code, d = _req("POST", f"https://login.microsoftonline.com/{config.TENANT_ID}/oauth2/v2.0/token",
                    form={"client_id": client_id, "client_secret": secret, "grant_type": "client_credentials",
                          "scope": "https://graph.microsoft.com/.default"})
     if code != 200:
         return {"error": "That client ID and secret do not work in this tenant: " + _err(d)[:200]}
+    if admin:                    # people often type their mail address; Entra signs them in by user principal name
+        v = admin.replace("'", "''")
+        flt = urllib.parse.quote(f"userPrincipalName eq '{v}' or mail eq '{v}'")
+        code, u = _req("GET", f"https://graph.microsoft.com/v1.0/users?$filter={flt}&$select=id,userPrincipalName", d.get("access_token"))
+        if code == 200:          # otherwise consent is still missing: keep what was typed
+            if len(u.get("value", [])) != 1:
+                return {"error": f"Nobody in this tenant signs in as {admin}. Check the spelling, or leave it empty."}
+            admin = u["value"][0]["id"] if "#EXT#" in u["value"][0]["userPrincipalName"] else u["value"][0]["userPrincipalName"].lower()
     STATE.clear(); STATE.update(phase="working", log=["Using the app registration you entered"])
     try:
-        return apply(client_id, secret)
+        return apply(client_id, secret, admin=admin)
     except Exception as e:
         STATE.update(phase="failed", error=str(e)[:400])
         return status()

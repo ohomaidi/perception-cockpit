@@ -27,7 +27,7 @@ A guided first run of the Deploy to Azure path, the setup wizard and the questio
 
 3. **Check in Entra:** App registrations → **Perception Cockpit (<app name>)** → API permissions shows every line as **Granted**.
 
-4. **Sign in at `cockpitUrl`.** Sign in with a tenant account.
+4. **Sign in at `cockpitUrl`** with the account you used in step 2: it is the cockpit's first admin. Another account sees **You need access** until you allow it on the **People** page.
    ✔ The setup wizard opens on **Connect**.
 
 5. **Connect step.**
