@@ -223,6 +223,10 @@ def run_now(actions, store, mcp, body):
     return r
 
 
+# The only paths served before the cockpit has its app registration (and so before sign-in is on).
+FIRST_RUN_PATHS = {"/setup", "/api/health", "/api/bootstrap", "/core/schedule-editor.css", "/core/schedule-editor.js"}
+
+
 def make_handler(store, collector, watchdog, actions=None):
     class H(BaseHTTPRequestHandler):
         protocol_version = "HTTP/1.1"
@@ -272,6 +276,9 @@ def make_handler(store, collector, watchdog, actions=None):
             from . import cf_access
             if cf_access.ENABLED and p != "/api/health" and not self._cf_user():
                 return self._json({"error": "sign in through perception.zaatarlabs.com"}, 403)
+            from . import bootstrap
+            if bootstrap.needed() and p not in FIRST_RUN_PATHS:   # before sign-in exists, nothing but the first-run page
+                return self._json({"error": "first run: open /setup"}, 403) if p.startswith("/api/") else self._redirect("/setup")
             try:
                 if p == "/api/health":
                     return self._json({"collector": collector.status, "watchdog": watchdog.status,
@@ -424,7 +431,8 @@ def make_handler(store, collector, watchdog, actions=None):
                 if u.path == "/api/bootstrap/manual":
                     return self._json(bootstrap.manual(str(body.get("client_id", "")), str(body.get("secret", ""))))
                 return self._json({"error": "not found"}, 404)
-            if not self._allowed():
+            from . import bootstrap
+            if bootstrap.needed() or not self._allowed():
                 return self._json({"error": "forbidden"}, 403)
             n = int(self.headers.get("Content-Length") or 0)
             body = json.loads(self.rfile.read(n) or b"{}") if n else {}

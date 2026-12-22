@@ -43,14 +43,19 @@ def main():
         for a in s["agents"]:
             print(f"  {a['key']:14} {a['state']:8} runs={a['runs_total']} step={a.get('step')!r}")
         return
-    from cockpit import cf_access
-    if config.BIND not in ("127.0.0.1", "localhost", "::1") and not (config.TRUST_EASYAUTH or cf_access.ENABLED):
+    from cockpit import bootstrap, cf_access
+    first_run = bootstrap.needed()      # no app registration yet: only the first-run page is served (server.py)
+    if config.BIND not in ("127.0.0.1", "localhost", "::1") and not (config.TRUST_EASYAUTH or cf_access.ENABLED or first_run):
         sys.exit("Refusing to listen on %s without sign-in in front (set COCKPIT_TRUST_EASYAUTH=1 behind Azure Container Apps authentication)." % config.BIND)
     import atexit, signal
     if config.BACKUP_DIR:
         threading.Thread(target=loop, args=("backup", store.backup, config.BACKUP_EVERY_S, {}), daemon=True).start()
         atexit.register(store.backup)
         signal.signal(signal.SIGTERM, lambda *a: (store.backup(), sys.exit(0)))
+    if first_run:                       # nothing to poll without an identity; the app restarts once it has one
+        srv = serve(store, col, wd)
+        log.info("Perception Cockpit first run on http://%s:%s: waiting for its app registration", config.BIND, config.PORT)
+        return srv.serve_forever()
     acts = Actions(store, col.mcp)
     wd.actions = acts
     sch = Scheduler(store, acts)
