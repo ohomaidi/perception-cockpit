@@ -2,7 +2,9 @@
 
 [![Deploy to Azure](https://aka.ms/deploytoazurebutton)](https://portal.azure.com/#create/Microsoft.Template/uri/https%3A%2F%2Fraw.githubusercontent.com%2Fohomaidi%2Fperception-cockpit%2Fmain%2Fdeploy%2Fazuredeploy.json)
 
-One cockpit per customer tenant, deployed into the customer's own subscription. One button: nothing to prepare, nothing to paste.
+One cockpit per customer tenant, deployed into the customer's own subscription. One button, and nothing to paste. Perception itself must already work in the tenant.
+
+**Read first:** [Permissions and prerequisites](../docs/PERMISSIONS.md) lists who you need at each step, every permission the app gets, and what each Perception agent needs.
 
 ## What gets deployed
 
@@ -12,10 +14,10 @@ One cockpit per customer tenant, deployed into the customer's own subscription. 
 | Built-in authentication (Entra ID, this tenant only) | Every page and API requires sign-in and a role. Only `/api/health` is open |
 | Key Vault (RBAC, private endpoint) | The app secret, and the Perception sign-in the cockpit keeps renewed |
 | Premium file share over NFS (private endpoint) | Database snapshots every 5 minutes, and the account profile |
-| User-assigned managed identity | Reads Key Vault. Key Vault Secrets Officer on that vault only |
+| User-assigned managed identity | Turns on sign-in and restarts the app on first run (Contributor on this resource group), and keeps the secrets (Key Vault Secrets Officer on this vault) |
 | VNet, private DNS, Log Analytics | Private networking and container logs |
 
-Rough cost: a few dollars a day for the infrastructure. Perception sessions use Security Compute Units, and the monthly budget you give the wizard is a hard limit: when it is used up (at a planning figure of $6 a run), automatic runs stop until next month.
+Rough cost: a few dollars a day for the infrastructure. Microsoft bills Perception separately, for each agent outcome. The monthly budget you give the wizard stops automatic runs when it is used up, counted at a planning figure of $6 a run. It is an estimate, not your bill; people can still start runs after that. Track real spending in Defender under **Cost & usage**.
 
 For a guided first run with checks at every step, see [TEST_RUNBOOK.md](TEST_RUNBOOK.md).
 
@@ -31,12 +33,12 @@ For a guided first run with checks at every step, see [TEST_RUNBOOK.md](TEST_RUN
 
    The one-time sign-in uses Microsoft's public Graph Command Line Tools app, so nothing needs to exist beforehand. Its token is used for these steps only and never stored. Only an account in this tenant can complete it.
 4. **Sign in and run the setup wizard:**
-   - **Connect.** A Security Administrator who can run Perception signs in once. Then one click completes each agent's Defender role and device access.
+   - **Connect.** A Security Administrator who can run Perception signs in once. That sets up any missing agents, and every run starts under that account. Then **Sign in and fix** completes each agent's Defender role and device access. [What each sign-in needs](../docs/PERMISSIONS.md#who-you-need-and-when).
    - **Questions.** Eleven essential questions, or 33 in Detailed setup, on the SOC, incidents, threat intelligence, exposure, identity, websites and budget. Each says what it changes.
    - **Review the plan.** Every schedule, why it exists, and what it costs per month. Untick anything you don't want.
    - **Apply.** Start in dry run (decisions logged, nothing started), then switch to live when the customer is ready.
 
-Perception must already be set up in the tenant; step 3 says so if it is not.
+Perception must already be set up in the tenant; step 3 says so if it is not. The Recon, Risk Reduction and web app agents also need [a few steps by hand](../docs/PERMISSIONS.md#steps-nobody-can-do-for-you).
 
 **If the subscription is new or locked down** and the deployment fails at the Container Apps environment, run `deploy/prepare-subscription.sh <subscription-id>` once in Cloud Shell, then redeploy.
 

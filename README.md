@@ -1,17 +1,83 @@
 # Perception Cockpit
 
-A live, animated command view over Microsoft Perception, the multi-agent SOC in Microsoft Defender. Two jobs:
+**See your security agents work. Know what needs you. Leave the rest to the schedule.**
 
-1. **Make Perception actually used.** A setup questionnaire turns a customer's SOC, alert volumes, threats, estate and budget into schedules for Perception's built-in playbooks. A watchdog starts an investigation on any incident no agent has picked up.
-2. **Show what the agents are doing.** A 3D (or 2D) show of every agent, hand-off and finding, with replay, briefings and a wall mode, so no one has to open the portal to know where things stand.
+A cockpit for Microsoft Perception, the team of AI security agents in Microsoft Defender. It runs the agents for you, picks up incidents nobody has taken, and turns their reports into a short list of things to do.
 
-Standard-library Python, no dependencies. Runs on a laptop or on Azure Container Apps.
-
-## Deploy to your tenant
+![The Live view: every agent, incident and hand-off, moving as it happens](docs/images/live.gif)
 
 [![Deploy to Azure](https://aka.ms/deploytoazurebutton)](https://portal.azure.com/#create/Microsoft.Template/uri/https%3A%2F%2Fraw.githubusercontent.com%2Fohomaidi%2Fperception-cockpit%2Fmain%2Fdeploy%2Fazuredeploy.json)
 
-Click **Deploy to Azure**, pick a subscription, a new resource group and a region (UAE North keeps data in the UAE), then **Review + create**. When it finishes, open the **cockpitUrl** from the deployment's Outputs. On first visit the cockpit asks one admin to sign in, creates its own app registration with every permission and admin consent, and turns on sign-in. Then the setup wizard starts. Details: [deploy/README.md](deploy/README.md).
+[Permissions and prerequisites](docs/PERMISSIONS.md) · [Deployment guide](deploy/README.md) · [First-run checklist](deploy/TEST_RUNBOOK.md) · [Setup questions](QUESTIONNAIRE.md)
+
+## What you get
+
+### Start the day with what needs you
+
+Confirmed threats, incidents without an agent, and what the agents are working on now.
+
+![Today](docs/images/today.jpg)
+
+### Read a verdict, not a transcript
+
+Each report opens with the answer and what to do about it. Critical steps carry a red **!**, asset names are blue, and crown jewels stand out.
+
+![A briefing on one incident](docs/images/briefing.jpg)
+
+### One to-do list for every team
+
+Steps from all the reports, most urgent first, without duplicates. Filter by the team that owns them.
+
+![To do](docs/images/todo.jpg)
+
+### Put the agents on a schedule, within a budget
+
+Answer 11 questions about your SOC and the cockpit suggests what to run and when. New incidents can get an agent by themselves. Automatic runs stop at your daily limit and monthly budget.
+
+![Schedule](docs/images/schedule.jpg)
+
+### Show what it was worth
+
+Incidents covered, threats confirmed, response times and hours of analyst work, ready to export as a PDF.
+
+![Weekly summary](docs/images/weekly.jpg)
+
+### Put it on the wall
+
+The Live view comes in four themes with the same information. Prefer rows and numbers? **Data view** shows it all as a table.
+
+| Hologram | Heist City |
+|---|---|
+| ![Hologram theme](docs/images/theme-holo.jpg) | ![Heist City theme](docs/images/theme-heist.jpg) |
+| **Blocks** | **Radar** |
+| ![Blocks theme](docs/images/theme-blocks.jpg) | ![Radar theme](docs/images/theme-radar.jpg) |
+
+<details>
+<summary><b>More screenshots:</b> Results, Data view, People</summary>
+
+![Results](docs/images/results.jpg)
+![Data view](docs/images/data-view.jpg)
+![People](docs/images/people.jpg)
+</details>
+
+*Contoso, its people and its incidents are made up.*
+
+## Deploy to your tenant
+
+**Before you click,** make sure Perception already works in the tenant, and that you have:
+
+| Who | For |
+|---|---|
+| **Owner** on an Azure subscription | The deployment |
+| **Global Administrator**, about 5 minutes | Creating the cockpit's app and approving its permissions |
+| **Security Administrator** who can run Perception | Signing in once. Every agent run starts under this account |
+
+1. Click **Deploy to Azure**. Pick a subscription, a new resource group and a region, then **Review + create**. It takes 10 to 15 minutes.
+2. Open **cockpitUrl** from the deployment's **Outputs**.
+3. Sign in once as an admin. The cockpit creates its app, approves its permissions and turns on sign-in.
+4. Follow the setup wizard: connect Perception, answer the questions, review the schedule. Start in dry run, where nothing really starts, and go live when you're happy.
+
+**Which permissions does it get?** Read-only access to incidents, agent roles and threat intelligence, plus permission to run Perception as the person who signed in. Every one of them, and what breaks without it: [Permissions and prerequisites](docs/PERMISSIONS.md).
 
 ## Run locally
 ```bash
@@ -40,12 +106,14 @@ python3 run.py --once                   # one poll, print agent states, exit
 | Store | cockpit/store.py | SQLite; snapshots to a share in Azure |
 | Access | cockpit/access.py | Roles (viewer, analyst, admin), the People page, the activity log, and the list of which role each route needs. Checked by tests/test_access.py |
 | API | cockpit/server.py | /api/state, /api/sessions/<id>, /api/events, /stream (SSE), /replay/<id>, /api/setup, /api/actions |
-| Show | web/show.html, web/core/, web/themes/ | Event engine, shared HUD, themes (`holo` 3D, `radar` 2D). Theme contract in [THEMES.md](THEMES.md) |
+| Show | web/show.html, web/core/, web/themes/ | Event engine, shared HUD, themes (`holo`, `heist` and `blocks` in 3D, `radar` in 2D). Theme contract in [THEMES.md](THEMES.md) |
 
-## Show controls
-Space play/pause replay · T next theme · M sound · V voice · B brief me · W wall mode · Esc back · drag to orbit · click an agent or incident for details.
+## Live view controls
+Drag to orbit · click an agent or incident for details · Space play or pause a replay · T next theme · D data view · B briefing · W wall mode · Esc back.
 
 ## Identity
+Full list: [Permissions and prerequisites](docs/PERMISSIONS.md).
+
 - **Perception:** an admin signs in once in the setup wizard; the cockpit keeps that sign-in renewed (Key Vault in Azure). Locally it can also use the Azure CLI sign-in. App-only does not work for Perception, by design: the Security Copilot API offers Perception.* application roles, but with them the app sees the playbook catalogue only. It lists no sessions, cannot open one, and cannot start one ("Perception request was forbidden"). Sessions belong to people, and Microsoft documents the Perception APIs as delegated only.
 - **Defender incidents and roles (Graph):** the app registration's own identity (client credentials).
 - **Fixes to agent roles and device access:** a one-time admin sign-in in the wizard; nothing is stored.

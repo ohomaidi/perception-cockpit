@@ -125,7 +125,7 @@ function renderReview() { if (!PLAN) return '<h1>Review the schedule</h1><p clas
 
 function renderApply() { return `<h1>Apply</h1><p class="why">Choose how the cockpit starts. You can switch from dry run to live at any time in the cockpit's settings.</p>
   <div class="radio"><label class="${MODE === 'dry_run' ? 'on' : ''}"><input type="radio" name="m" value="dry_run" ${MODE === 'dry_run' ? 'checked' : ''}><b>Dry run (recommended first)</b><div class="h">The watchdog and scheduler make every decision and log it, but start nothing. Check a few days, then go live.</div></label>
-  <label class="${MODE === 'live' ? 'on' : ''}"><input type="radio" name="m" value="live"><b>Live</b><div class="h">Sessions start on schedule and on uncovered incidents, within your monthly budget and daily limit. Uses Security Compute Units.</div></label></div>
+  <label class="${MODE === 'live' ? 'on' : ''}"><input type="radio" name="m" value="live"><b>Live</b><div class="h">Sessions start on schedule and on uncovered incidents, within your monthly budget and daily limit. Microsoft bills Perception for each agent outcome.</div></label></div>
   ${Me.mode === 'local' ? '' : '<p class="h" style="margin-top:18px">Only you have access so far. After applying, open <b>People</b> to add your team as viewers, analysts or admins.</p>'}
   <div style="margin-top:20px"><button class="btn primary" id="applyBtn">Apply and open the cockpit</button> <span class="h" id="applyMsg"></span></div>`; }
 

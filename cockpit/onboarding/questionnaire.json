@@ -163,7 +163,7 @@
   {
    "id": "platform",
    "title": "Budget",
-   "why": "Every agent run spends Security Compute Units (SCU).",
+   "why": "Microsoft bills Perception for each agent outcome.",
    "questions": [
     {
      "id": "platform.scu_budget",

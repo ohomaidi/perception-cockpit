@@ -4,9 +4,11 @@ A guided first run of the Deploy to Azure path, the setup wizard and the questio
 
 ## Before you start
 
+The full list, with every permission: [Permissions and prerequisites](../docs/PERMISSIONS.md).
+
 | Need | Why |
 |---|---|
-| Perception set up in the tenant, with at least the Triage, Attack Investigation and Threat Intelligence agents | The cockpit schedules Perception's own playbooks |
+| Perception set up in the tenant, with at least the Triage, Attack Investigation and Threat Intelligence agents | The cockpit schedules Perception's own playbooks. Run one in the Defender portal first: if it finishes there, the cockpit can run it |
 | Microsoft 365 E5 or E7 (or Defender XDR with Defender Threat Intelligence) | Actor, tool and CVE runs use threat intelligence through Microsoft Graph |
 | A **Global Administrator** for about 5 minutes | Creating the app registration and granting admin consent |
 | A **Security Administrator** who can run Perception | Signs in to Perception once in the wizard; scheduled sessions run under this person |
@@ -32,13 +34,15 @@ A guided first run of the Deploy to Azure path, the setup wizard and the questio
 
 5. **Connect step.**
    - **Sign in to Perception:** the Security Administrator signs in.
-   - **Sign in and fix:** completes agent roles and device-access group membership. It only adds; nothing is removed.
-   - **Run checks again.** ✔ All five checks are green:
-     - App registration
-     - Perception connection
-     - Defender incidents
+   - **Sign in and fix:** a Global Administrator completes agent roles and device-access group membership. It only adds; nothing is removed.
+   - **Check again.** ✔ All five checks are green:
+     - Admin consent
+     - Perception
+     - Perception agents
      - Agent permissions
      - Threat intelligence
+
+     ✘ One stays open: see [When something doesn't work](../docs/PERMISSIONS.md#when-something-doesnt-work).
 
 6. **Questionnaire.** Answer for the real SOC: team sizes, incident volume, tracked actors, subscriptions (use **List my subscriptions**), websites only if verified and inside agreed test windows, and the monthly budget.
 
