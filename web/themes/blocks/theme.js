@@ -16,6 +16,7 @@ let C, M, U, on, stage, labels, W, cam;
 const V3 = THREE.Vector3, S = 10, N = 15, RING = 8;
 const ANG = { triage: 200, investigation: 228, threat_intel: 256, detection: 284, recon: 330, pentest: 4, posture: 62, identity: 100, remediation: 138 };
 const BIOME = { blue: [186, 298], red: [314, 378], green: [46, 154] };
+const readable = hex => '#' + new THREE.Color(hex).lerp(new THREE.Color('#ffffff'), .42).getHexString();      // team colours as text
 const TEAMHEX = { blue: '#3C8DFF', red: '#E8484F', green: '#58C84A' }, VIOLET = new THREE.Color('#B98CFF');
 const col = h => new THREE.Color(h);
 
@@ -53,7 +54,7 @@ const ore = hex => tex(x => { noisy(x, '#7A7A7A', .12); x.fillStyle = hex; [[3, 
 const lam = t => new THREE.MeshLambertMaterial({ map: t });
 
 /* ---------- scene ---------- */
-let renderer, scene, camera, hemi, sun, sunS, moonS, STARS, CLOUDS = [], beam, beamCore, bcLbl, tip, banner, PT, pMeta, pNext = 0, BOX;
+let renderer, scene, camera, hemi, sun, sunS, moonS, STARS, CLOUDS = [], beam, beamCore, bcLbl, tip, PT, pMeta, pNext = 0, BOX;
 const AG = {}, ITEMS = [], ORES = {}, PICK = [], SCRL = [];
 const domLbl = (cls, text, color) => { const e = document.createElement('div'); e.className = cls; e.textContent = text; e.style.color = color; labels.appendChild(e); return e; };
 const core = { flash: 0, color: VIOLET.clone(), running: 0 }, H = {};
@@ -90,7 +91,7 @@ function buildScene() {
   instanced(BOX, new THREE.MeshLambertMaterial({ map: T_.leaves, transparent: true, opacity: .95 }), L.leaves);
   const wm = instanced(new THREE.BoxGeometry(S, S * .8, S), new THREE.MeshLambertMaterial({ map: T_.water, transparent: true, opacity: .78 }), L.water); if (wm) wm.position.y = -S * .1;
   { const sea = new THREE.Mesh(new THREE.PlaneGeometry(4000, 4000), new THREE.MeshLambertMaterial({ color: 0x3466C8 })); sea.rotation.x = -Math.PI / 2; sea.position.y = S * .65; scene.add(sea); }
-  Object.entries(BIOME).forEach(([t, [a0, a1]]) => { const m = (a0 + a1) / 2 * Math.PI / 180; SCRL.push({ el: domLbl('bioLbl', W.TEAM[t], TEAMHEX[t]), p: new V3(Math.cos(m) * 12.6 * S, 1.5 * S, Math.sin(m) * 12.6 * S) }); });
+  Object.entries(BIOME).forEach(([t, [a0, a1]]) => { const m = (a0 + a1) / 2 * Math.PI / 180; SCRL.push({ el: domLbl('bioLbl', W.TEAM[t], readable(TEAMHEX[t])), p: new V3(Math.cos(m) * 12.6 * S, 1.5 * S, Math.sin(m) * 12.6 * S) }); });
   SCRL.push({ el: domLbl('bioLbl clk', 'Incidents · last 7 days', '#FFE066'), p: new V3(0, 1 * S, -16.5 * S) });
   [[0, 'now'], [72, '3 days'], [168, '7 days']].forEach(([h, t]) => { const a = (-20 - Math.min(1, h / 168) * 140) * Math.PI / 180; SCRL.push({ el: domLbl('bioLbl clk', t, '#FFE066'), p: new V3(Math.cos(a) * 17 * S, 1 * S, Math.sin(a) * 17 * S) }); });
   const base = []; for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) base.push([a, 3, b]); instanced(BOX, lam(T_.iron), base);
@@ -104,7 +105,6 @@ function buildScene() {
   PT = { p: new Float32Array(1000 * 3), c: new Float32Array(1000 * 3) }; const pg = new THREE.BufferGeometry(); pg.setAttribute('position', new THREE.BufferAttribute(PT.p, 3)); pg.setAttribute('color', new THREE.BufferAttribute(PT.c, 3)); PT.g = pg;
   scene.add(new THREE.Points(pg, new THREE.PointsMaterial({ size: 2.6, vertexColors: true }))); pMeta = [...Array(1000)].map(() => ({ life: 0 }));
   tip = document.createElement('div'); tip.id = 'blocksTip'; document.body.appendChild(tip);
-  banner = document.createElement('div'); banner.id = 'blocksBanner'; banner.innerHTML = '<div class="b1"></div><div class="b2"></div>'; document.body.appendChild(banner);
   cam = W.OrbitCam(camera, renderer.domElement, { target: [0, 25, -20], dist: 330, yaw: 0, pitch: .72, min: 40, max: 1000 });
   addEventListener('resize', resize); resize();
 }
@@ -147,7 +147,6 @@ function throwItem(from, to, c, dur, onArrive) { if (M.fastForward || ITEMS.leng
   const m = new THREE.Mesh(new THREE.BoxGeometry(4, 4, 4), new THREE.MeshBasicMaterial({ color: c })); scene.add(m); ITEMS.push({ m, from: from.clone(), to: to.clone(), t: 0, dur: U.reduced ? .01 : dur, c, onArrive, tail: 0 }); }
 function puff(p, c, n = 10, up = 26) { if (M.fastForward) return; for (let i = 0; i < n; i++) { const k = pNext = (pNext + 1) % 1000; Object.assign(pMeta[k], { life: 1, x: p.x + U.rand(-5, 5), y: p.y + U.rand(-2, 5), z: p.z + U.rand(-5, 5), vx: U.rand(-12, 12), vy: U.rand(8, up), vz: U.rand(-12, 12), c, dec: 1, g: 1 }); } }
 function typeInto(el, text) { clearInterval(el._ti); if (U.reduced || M.fastForward) { el.textContent = text; return; } let i = 0; el.textContent = ''; el._ti = setInterval(() => { i += 2; el.textContent = text.slice(0, i); if (i >= text.length) clearInterval(el._ti); }, 26); }
-let bannerT; function showBanner(t1, t2, cls) { if (M.fastForward) return; clearTimeout(bannerT); banner.className = 'on ' + (cls || ''); banner.querySelector('.b1').textContent = t1; banner.querySelector('.b2').textContent = t2 || ''; bannerT = setTimeout(() => banner.className = '', 5000); }
 const BEAM_TOP = () => new V3(0, 5 * S, 0);
 const GREEN = col('#7CFF6B'), RED = col('#FF4040'), AMBER = col('#FFB020'), BLUE = col(W_RUNNING());
 function W_RUNNING() { return '#4DA3FF'; }
@@ -158,7 +157,7 @@ function wire() {
   on('enter', () => { AU.init(); core.flash = 1; AU.note(392, 2, .05); AU.note(523.3, 2, .04, 'triangle', .25); });
   on('settings', s => AU.set(s.sound)); on('layout', () => resize());
   on('mission_start', p => { core.flash = 1; puff(BEAM_TOP(), VIOLET, 40, 50); bcLbl.querySelector('.ses').textContent = (p.title || '').slice(0, 90); bcLbl.querySelector('.cap').textContent = '';
-    showBanner(p.playbook || 'New mission', (p.title || '').slice(0, 80), 'start'); [392, 523.3, 659.3].forEach((f, i) => AU.note(f, 1.5, .04, 'triangle', i * .12)); });
+    [392, 523.3, 659.3].forEach((f, i) => AU.note(f, 1.5, .04, 'triangle', i * .12)); });
   on('reset', () => M.order.forEach(k => { const A = AG[k]; if (A) { A.el.querySelector('.tx').textContent = ''; A.el.querySelector('.ac').textContent = ''; } }));
   on('agent_state', ({ agent, st }) => { const A = AG[agent]; if (!A) return; A.el.classList.toggle('working', st === 'working'); A.el.classList.toggle('blocked', st === 'blocked'); const s = A.el.querySelector('.st'); s.textContent = st === 'idle' ? '' : st === 'done' ? 'report in' : st;
     s.style.color = st === 'working' ? A.hex : st === 'blocked' ? '#FFB020' : st === 'done' ? '#7CFF6B' : ''; if (st === 'working') A.flash = 1; });
@@ -169,7 +168,7 @@ function wire() {
   on('blocked', p => { const A = AG[p.agent]; if (!A) return; if (p.hard) { A.anger = 3; A.flash = 1; puff(A.top, RED, 26, 34); AU.note(180, .4, .07, 'square', 0, 90); } else { A.flash = Math.max(A.flash, .6); puff(A.top, AMBER, 6); } });
   on('needs_input', () => { AU.note(880, .3, .05, 'square'); AU.note(880, .3, .05, 'square', .35); });
   on('agent_done', p => { const A = AG[p.agent]; if (!A) return; A.flash = 1; puff(A.top, GREEN, 24); for (let i = 0; i < 4; i++) setTimeout(() => throwItem(A.top, BEAM_TOP(), GREEN, 1, i ? null : () => { core.flash = .8; AU.note(1046.5, .5, .04, 'sine'); AU.note(1318.5, .6, .035, 'sine', .08); }), i * 90); });
-  on('mission_done', v => { core.flash = 1; showBanner(v.health === 'clean' ? 'Mission complete' : v.health === 'issues' ? 'Mission complete: results to review' : 'Mission did not complete', U.headline(v.headline || '').slice(0, 110), v.health === 'clean' ? 'good' : v.health === 'issues' ? 'warn' : 'bad');
+  on('mission_done', v => { core.flash = 1;
     (v.health === 'clean' ? [523.3, 659.3, 784, 1046.5] : [440, 523.3, 622.3, 740]).forEach((f, i) => AU.note(f, 1.6, .045, 'triangle', i * .14)); });
   on('mode', ({ mode }) => { if (mode === 'live') { bcLbl.querySelector('.ses').textContent = ''; bcLbl.querySelector('.cap').textContent = ''; } });
   on('focus', ({ agent }) => { const A = AG[agent]; if (!A) return; cam.flyTo({ target: [A.pos.x, A.pos.y + A.h / 2, A.pos.z], dist: 120, yaw: Math.atan2(A.pos.x, A.pos.z), pitch: .45 }, true); M.order.forEach(x => AG[x] && AG[x].el.classList.toggle('dim', x !== agent)); AU.note(1500, .12, .04, 'sine'); });
@@ -195,7 +194,7 @@ function pointer() { const dom = renderer.domElement; dom.style.cursor = 'grab';
 /* ---------- sky by local time ---------- */
 const SKY = [[0, '#0B1030'], [5, '#141A44'], [6.3, '#F2A36B'], [8, '#7FB0FF'], [16.5, '#7FB0FF'], [18.2, '#F08A5D'], [19.5, '#1A1F4E'], [24, '#0B1030']];
 const skyC = new THREE.Color(), cA = new THREE.Color(), cB = new THREE.Color();
-function sky(h) { let i = 0; while (i < SKY.length - 2 && h >= SKY[i + 1][0]) i++; const [h0, a] = SKY[i], [h1, b] = SKY[i + 1]; skyC.copy(cA.set(a)).lerp(cB.set(b), (h - h0) / (h1 - h0)); scene.background.copy(skyC); scene.fog.color.copy(skyC);
+function sky(h) { if (window.CockpitMode && window.CockpitMode.light) h = 12; let i = 0; while (i < SKY.length - 2 && h >= SKY[i + 1][0]) i++; const [h0, a] = SKY[i], [h1, b] = SKY[i + 1]; skyC.copy(cA.set(a)).lerp(cB.set(b), (h - h0) / (h1 - h0)); scene.background.copy(skyC); scene.fog.color.copy(skyC);
   const day = U.clamp(Math.sin((h - 6) / 12 * Math.PI) * 1.6, 0, 1); hemi.intensity = .35 + day * .5; sun.intensity = .15 + day * .75; STARS.material.opacity = 1 - U.clamp(day * 3, 0, 1);
   const a1 = (h - 6) / 12 * Math.PI; sunS.position.set(Math.cos(a1) * -900, Math.sin(a1) * 600, -800); moonS.position.set(Math.cos(a1) * 900, -Math.sin(a1) * 600, -800); sunS.visible = sunS.position.y > -40; moonS.visible = moonS.position.y > -40; }
 

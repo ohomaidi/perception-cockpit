@@ -5,7 +5,7 @@ The cockpit has three layers. A theme only touches the last one.
 | Layer | Files | Owns |
 |---|---|---|
 | Event engine | `web/core/engine.js` | data from the collector, agent state, replay and live stream, briefing text. Emits events. Knows nothing about looks |
-| Shared HUD | `web/core/hud.js`, `web/core/hud.css` | panels (Incoming, Mission log, Needs you, Findings, Agent focus), transport bar, readers, verdict card, boot screen, keys |
+| Shared HUD | `web/core/hud.js`, `web/core/hud.css` | panels (Incoming, Mission log, Needs you, Findings, Agent focus), transport bar, readers, the notice, boot screen, keys |
 | Theme | `web/themes/<id>/theme.js` + `theme.css` | the world in `#stage` and `#labels` and the HUD skin |
 
 Pick a theme with `?theme=<id>`, the picker in the top bar, the **T** key, or `theme_id` in the account profile (`cockpit/profile.json`). Register it in `web/themes/themes.json`.
@@ -35,6 +35,13 @@ Pick a theme with `?theme=<id>`, the picker in the top bar, the **T** key, or `t
 - `M.mode` `live | replay`, `M.replay` (clock, speed), `M.mission` (current playbook, title, orchestrator step), `M.focused`, `M.settings` `{ sound, voice, wall }`, `M.fastForward` (true while seeking: skip effects and sound).
 - `U`: helpers (`hhmm`, `localHours`, `activeIncidents`, `uncovered`, `headline`, `esc`, `clamp`, `lerp`, `rand`, `reduced` …).
 - Actions: `C.focus(key)`, `C.home()`, `C.openIncident(id)`, `C.openSession(id)`, `C.startReplay(id)`, `C.say(text)`.
+
+## Keep out of the way
+
+- **One notice.** The HUD shows the only pop-up, `#note`: top left, at most 320 px wide, gone after ten seconds. A theme may restyle it. It must not add its own banner or cover the middle of the screen.
+- **Readable everywhere.** Text needs a contrast of 4.5:1 against what is behind it (3:1 from 24 px). Labels over the scene sit on a plate (`background: rgba(…, .72)`), and nothing is smaller than 11 px.
+- **Dark and light.** `web/core/palette.css` holds every colour twice, and `<html data-look="light">` picks the light ones. Use the names (`var(--ink)`, `rgba(var(--a),.18)`), not fixed colours, and check both. In light mode the scene and its labels are inverted with their hues kept, so draw them for dark. A theme with a daylight scene of its own, like `blocks`, opts out in its `theme.css`.
+- **No ghost text.** `W.declutter` leaves out a label that has no room. Do not draw it half transparent.
 
 ## Events (all carry real Perception data)
 

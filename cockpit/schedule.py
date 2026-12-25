@@ -14,12 +14,14 @@ Entry
 """
 import json
 import math
+import re
 import time
 from datetime import timedelta
 
 from . import config, presets
 
 DAYN = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"]
+DAYFULL = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"]
 COST_PER_SESSION = 6.0         # USD, a planning figure for one agent run
 WEEKS_PER_MONTH = 4.345
 SEVS = ["high", "medium", "low", "informational"]
@@ -54,7 +56,7 @@ NOTES = {
                            "Runs safely: nothing is changed or left behind."],
     "assess-identity-risk": ["Needs the Recon Agent set up with roles on the identity's subscription.",
                              "Rerun after material identity or configuration changes."],
-    "investigate-incident": ["Incidents up to 30 days old.",
+    "investigate-incident": ["Covers incidents created from the moment you switch it on, not older ones.",
                              "The agent identity must be in the device groups it investigates (the setup wizard checks this)."],
     "triage-security-copilot": ["Perception can triage supported alert types automatically (Perception → Agents → Triage → Edit supported alerts). This rule covers alerts that are left uncovered.",
                                 "Supported: user-reported phishing, many identity, cloud, container and OAuth alerts, one endpoint alert type. Resolved alerts are not triaged."],
@@ -340,14 +342,58 @@ def describe_when(e):
     days, every = w.get("days") or [], int(w.get("every_weeks") or 1)
     if not days:
         return "No days chosen"
-    freq = {1: "", 2: "Every 2 weeks · ", 4: "Monthly · "}.get(every, f"Every {every} weeks · ")
+    freq = "" if every == 1 else f"Every {every} weeks · "
     return f"{freq}{', '.join(DAYN[d] for d in days)} at {w.get('time', '09:00')}"
+
+
+def tidy(plan):
+    """Whatever a page or an imported file sent, every entry ends up with values the scheduler can read. One bad value
+    (a cleared time, an empty number) must never stop the other playbooks."""
+    if plan.get("budget_usd") is not None:
+        plan["budget_usd"] = presets._num(plan["budget_usd"], None)
+    plan["daily_cap"] = max(1, presets._num(plan.get("daily_cap"), 6))
+    num = lambda v, d, lo, hi: min(hi, max(lo, presets._num(v, d)))
+    for e in plan["playbooks"]:
+        w = dict(e.get("when") or {})
+        w["days"] = sorted({int(d) for d in w.get("days") or [] if str(d).isdigit() and int(d) <= 6})
+        w["every_weeks"] = w.get("every_weeks") if w.get("every_weeks") in (1, 2, 4) else 1
+        t = re.fullmatch(r"(\d{1,2}):(\d{2})(:\d{2})?", str(w.get("time") or ""))
+        w["time"] = f"{int(t[1]):02d}:{t[2]}" if t and int(t[1]) < 24 and int(t[2]) < 60 else "09:00"
+        e["when"] = w
+        e["items"] = [i for i in e.get("items") or [] if isinstance(i, dict)]
+        r = e.get("rules")
+        if e.get("mode") == "reactive" or r:
+            r = e["rules"] = dict(r or {})
+            for k in ("severities", "after_hours_severities"):
+                if r.get(k) is not None:
+                    r[k] = [s for s in SEVS if s in [str(x).lower() for x in r[k]]]
+            for k in ("crown_jewels", "exclusions"):
+                if r.get(k) is not None:
+                    r[k] = [str(x).strip() for x in r[k] if str(x or "").strip()]
+            r["after_min"] = num(r.get("after_min"), 15, 1, 240)
+            for k, d, lo, hi in (("max_per_day", 0, 0, 500), ("max_alerts_per_incident", 5, 1, 20)):
+                if k in r:
+                    r[k] = num(r[k], d, lo, hi)
+    return plan
+
+
+def over_daily_limit(plan):
+    """A plain warning when the daily limit is lower than what the schedule asks for on its busiest day."""
+    ready = [e for e in plan["playbooks"] if e["status"] == "ready"]
+    inv = sum(e.get("est_per_day") or 0 for e in ready if e["mode"] == "reactive")
+    by_day = [sum(1 for e in ready if e["mode"] == "schedule" and d in e["when"]["days"]) for d in range(7)]
+    d = max(range(7), key=lambda i: by_day[i])
+    need, cap = math.ceil(by_day[d] + inv), plan["daily_cap"]
+    if need <= cap:
+        return ""
+    return (f"On {DAYFULL[d]}s about {_s(need, 'run')} can be due, more than the daily limit of {cap}. "
+            "Once the limit is reached, the rest do not start that day.") if by_day[d] else \
+        f"About {_s(need, 'investigation')} a day are expected, more than the daily limit of {cap}. Once it is reached, the rest do not start that day."
 
 
 def finish(plan, contracts=None):
     """Recompute status, estimate and the cockpit-facing summary after any change."""
-    if plan.get("budget_usd") is not None:
-        plan["budget_usd"] = presets._num(plan["budget_usd"], None)
+    tidy(plan)
     for e in plan["playbooks"]:
         if e.get("unique") == "investigate-incident" and plan.get("incidents_per_day"):
             e["est_per_day"] = round(investigations_per_day(plan, e), 2)
@@ -371,6 +417,7 @@ def finish(plan, contracts=None):
                         "budget_usd": plan.get("budget_usd"),
         "assumption": f"planning figure of ${COST_PER_SESSION:.0f} a session; Perception bills per agent outcome (see aka.ms/perceptioncostestimator)"}
     plan["counts"] = {s: sum(1 for e in plan["playbooks"] if e["status"] == s) for s in ("ready", "needs_input", "needs_setup", "off")}
+    plan["limit_note"] = over_daily_limit(plan)
     return plan
 
 
@@ -388,32 +435,52 @@ def update(plan, changes):
             if k in EDITABLE:
                 e[k] = v
                 e["suggested"] = False
-        w = e.get("when") or {}
-        w["days"] = sorted({int(d) for d in w.get("days") or [] if 0 <= int(d) <= 6})
-        w["every_weeks"] = int(w.get("every_weeks") or 1) if int(w.get("every_weeks") or 1) in (1, 2, 4) else 1
-        hh, mm = (str(w.get("time") or "09:00").split(":") + ["0"])[:2]
-        w["time"] = f"{min(23, max(0, int(hh))):02d}:{min(59, max(0, int(mm))):02d}"
-        e["when"] = w
     if "budget_usd" in changes:
-        plan["budget_usd"] = None if changes["budget_usd"] in (None, "") else max(0, int(changes["budget_usd"]))
+        plan["budget_usd"] = None if changes["budget_usd"] in (None, "") else changes["budget_usd"]
     if "daily_cap" in changes:
-        plan["daily_cap"] = max(1, int(changes["daily_cap"]))
+        plan["daily_cap"] = changes["daily_cap"]
     return finish(plan)
 
 
 # ---------------------------------------------------------------- running
+CATCH_UP_MIN = 180      # a run missed while the cockpit was restarting still starts, up to three hours late
+
+
+def slot_on(plan, e, day):
+    """The entry's start time on this day (account local time), or None when it does not run that day. Weeks are counted
+    on one unbroken line, so every two or four weeks stays that way over New Year."""
+    w, work = e["when"], plan.get("workdays") or []
+    if day.isoweekday() % 7 not in w["days"]:
+        return None
+    sunday_first = 0 in work and 5 not in work                # a Sunday to Thursday week starts on Sunday
+    if (day.toordinal() - 1 + sunday_first) // 7 % int(w.get("every_weeks") or 1):
+        return None
+    hh, mm = map(int, w["time"].split(":"))
+    return day.replace(hour=hh, minute=mm, second=0, microsecond=0)
+
+
+def _scheduled(plan):
+    return [e for e in plan.get("playbooks", []) if e.get("mode") == "schedule" and e.get("status") == "ready"]
+
+
+def next_time(plan, e, now):
+    return next((t for t in (slot_on(plan, e, now + timedelta(days=d)) for d in range(36)) if t and t > now), None)
+
+
+def recent(plan, now, hours=24):
+    """(entry, start time) for every scheduled start in the last hours, newest first (account local time)."""
+    for e in _scheduled(plan):
+        for d in range(int(hours // 24) + 2):
+            t = slot_on(plan, e, now - timedelta(days=d))
+            if t and t <= now < t + timedelta(hours=hours):
+                yield e, t
+
+
 def due(plan, now, window_min=10):
-    """Entries whose scheduled time is within the window right now (account local time)."""
-    dow = now.isoweekday() % 7
-    week = now.isocalendar()[1]
-    h = now.hour + now.minute / 60
-    for e in plan.get("playbooks", []):
-        if e.get("mode") != "schedule" or e.get("status") != "ready":
-            continue
-        w = e["when"]
-        hh, mm = w["time"].split(":")
-        if dow in w["days"] and week % int(w.get("every_weeks") or 1) == 0 and 0 <= (h - (int(hh) + int(mm) / 60)) * 60 < window_min:
-            yield e
+    """(entry, start time) for what should start now. Website tests never start late: they belong to a test window."""
+    for e, t in recent(plan, now):
+        if now - t < timedelta(minutes=window_min if e["unique"] in WEB else max(window_min, CATCH_UP_MIN)):
+            yield e, t
 
 
 def _site_key(e, item):
@@ -486,12 +553,11 @@ def inputs_for(store, e, item):
             elif item["kind"] == "cves":
                 art, why = ti_lookup.newest_exploited_cve_article(store)
             elif item["kind"] == "url":
-                return [{"key": "article", "type": "defenderThreatIntelligenceId", "values": [item["url"]]}], None
+                if item["url"] in ti_lookup._seen(store):
+                    return None, "this article has already been analysed"
+                return [{"key": "article", "type": "defenderThreatIntelligenceId", "values": [item["url"]]}], ("ti", item["url"])
             else:
-                arts = [x for x in ti_lookup.search_articles("Microsoft Threat Intelligence", top=10)]
-                seen = ti_lookup._seen(store)
-                art = next((x for x in arts if x["id"] not in seen), None)
-                why = None if art else "no new threat intelligence article since the last run"
+                art, why = ti_lookup.newest_article(store)
         except ti_lookup.TIUnavailable as ex:
             return None, str(ex)
         return (ti_lookup.article_input(art), ("ti", art["id"])) if art else (None, why)
@@ -513,16 +579,25 @@ def inputs_for(store, e, item):
     return None, "this playbook starts from incidents or alerts, not a schedule"
 
 
+def day_label(t, now):
+    d = (t.date() - now.date()).days
+    return ("Today" if d == 0 else "Tomorrow" if d == 1 else f"{t:%a} {t.day} {t:%b}") + f" {t:%H:%M}"
+
+
 def preview(store, plan):
-    """What the next scheduled run of each ready entry would use, without starting anything."""
-    out = {}
-    for e in plan.get("playbooks", []):
-        if e.get("mode") != "schedule" or e.get("status") != "ready":
-            continue
+    """When the next scheduled run of each ready entry is and what it would use, without starting anything."""
+    from .actions import local_now
+    out, now = {}, local_now()
+    for e in _scheduled(plan):
         k = KIND.get(e["unique"], "none")
-        item, ins, mark, why = runnable(store, e, peek=True)
+        t = next_time(plan, e, now)
+        at = day_label(t, now) if t else ""
+        try:
+            item, ins, mark, why = runnable(store, e, peek=True)
+        except Exception as ex:             # one lookup that fails must not hide the others
+            item, ins, why = None, None, f"could not look it up now ({str(ex)[:120]})"
         if ins is None:
-            out[e["unique"]] = {"item": item, "uses": None, "problem": why}
+            out[e["unique"]] = {"item": item, "uses": None, "problem": why, "at": at}
             continue
         who = (item or {}).get("name") or (item or {}).get("label") or (item or {}).get("domain") or ""
         if k == "none":
@@ -533,16 +608,18 @@ def preview(store, plan):
             label = ins[0].get("displayName") or ins[0]["values"][0]
         else:
             label = who or ins[0]["values"][0]
-        out[e["unique"]] = {"item": item, "uses": label, "problem": None}
+        out[e["unique"]] = {"item": item, "uses": label, "problem": None, "at": at}
     return out
 
 
 def legacy_schedules(plan):
     """Plan v2 -> the old flat 'schedules' list some views still read (agent slots on the dial)."""
-    out = []
-    for e in plan.get("playbooks", []):
-        if e.get("mode") == "schedule" and e.get("status") == "ready":
-            out.append({"id": e["unique"], "playbook": e["playbook"], "days": e["when"]["days"], "time": e["when"]["time"],
+    from .actions import local_now
+    out, now = [], local_now()
+    for e in _scheduled(plan):               # only the days it really runs in the coming week
+        days = sorted({t.isoweekday() % 7 for t in (slot_on(plan, e, now + timedelta(days=d)) for d in range(7)) if t})
+        if days:
+            out.append({"id": e["unique"], "playbook": e["playbook"], "days": days, "time": e["when"]["time"],
                         "why": e.get("why", ""), "owner": e.get("owner", ""), "runs_per_week": e.get("runs_per_week", 0)})
     return out
 
@@ -557,7 +634,7 @@ def watchdog_rules(plan):
             "severities": r.get("severities", ["high", "medium"]) if inv and inv.get("enabled") else [],
             "after_hours_severities": (r["after_hours_severities"] if r.get("after_hours_severities") is not None else r.get("severities", [])) if inv and inv.get("enabled") else [],
             "max_per_day": int(r.get("max_per_day") or 0),
-            "crown_jewels": r.get("crown_jewels", []), "exclusions": r.get("exclusions", []),
+            "crown_jewels": r.get("crown_jewels", []) if inv and inv.get("enabled") else [], "exclusions": r.get("exclusions", []),
             "triage": ({**(tri.get("rules") or {}), "enabled": True} if tri and tri.get("enabled") else {"enabled": False}),
             # when agents wait for business hours, a Friday evening incident must still be young enough on Monday morning
             "max_age_hours": 96 if inv and inv.get("enabled") and r.get("after_hours_severities") == [] else 48, "include_backlog": False}
@@ -569,7 +646,7 @@ def strip(plan):
     for e in keep.get("playbooks", []):
         for k in ("_inputs", "help", "notes", "status", "status_text", "when_text", "runs_per_week", "coverage", "kind"):
             e.pop(k, None)
-    for k in ("estimate", "counts", "month"):
+    for k in ("estimate", "counts", "month", "limit_note"):
         keep.pop(k, None)
     return keep
 

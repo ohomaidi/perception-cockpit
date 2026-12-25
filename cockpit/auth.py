@@ -4,6 +4,7 @@
   Phase 5 swaps this for the cockpit app's own sign-in or app-only roles.
 - Graph (app-only): client credentials of the "Perception Cockpit" app (SecurityIncident.Read.All).
 """
+import base64
 import json
 import subprocess
 import threading
@@ -114,7 +115,21 @@ def _graph_app():
         "scope": config.GRAPH_SCOPE, "grant_type": "client_credentials"}).encode()
     url = f"https://login.microsoftonline.com/{config.TENANT_ID}/oauth2/v2.0/token"
     d = json.load(urllib.request.urlopen(url, body, timeout=30))
-    return d["access_token"], time.time() + int(d.get("expires_in", 3600))
+    # A token lists what was approved when it was made, and lasts an hour. Until everything is approved, ask for a new one
+    # every minute, so the cockpit starts working soon after the approval instead of up to an hour later.
+    keep = int(d.get("expires_in", 3600))
+    return d["access_token"], time.time() + (min(keep, 360) if missing_permissions(d["access_token"]) else keep)
+
+
+def missing_permissions(token):
+    """The application permissions of the cockpit that nobody has approved yet, read from its own Graph token."""
+    from .bootstrap import GRAPH_ROLES
+    try:
+        part = token.split(".")[1]
+        have = json.loads(base64.urlsafe_b64decode(part + "=" * (-len(part) % 4))).get("roles") or []
+    except (IndexError, ValueError, AttributeError):
+        return []                        # not readable: the other checks still say what does not work
+    return [r for r in GRAPH_ROLES if r not in have]
 
 
 perception_token = _Cached(_perception)

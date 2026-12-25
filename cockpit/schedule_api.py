@@ -53,6 +53,7 @@ def review(mcp, answers, fresh=False):
     return {"plan": plan, "kept": bool(same and not fresh), "replaces_edits": bool(p.get("onboarded") and edited and not same)}
 
 
+@config.one_at_a_time
 def save(mcp, plan, mode=None):
     """Persist a plan (v2) and sync the watchdog and daily cap it drives."""
     plan = schedule.finish(plan, contracts(mcp))
@@ -73,6 +74,7 @@ def save(mcp, plan, mode=None):
     return plan
 
 
+@config.one_at_a_time
 def update(mcp, changes):
     plan = current(mcp)
     plan = schedule.update(plan, changes)

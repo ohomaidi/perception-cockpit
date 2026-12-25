@@ -6,11 +6,20 @@ Inputs per playbook come from profile.json > automation > scheduler:
   Extract threat intelligence / Protect against a threat -> newest unprocessed post from ti_feeds (an HTTP(S) URL is accepted)
   Assess identity risks         -> identity_targets [{subscription, identity}]
   Web pen test / Protect web app -> never scheduled (needs an approved test window)
-A slot fires once, within window_min minutes after its time; missed slots are not back-filled.
+With a plan from the setup wizard (tick_v2, every current cockpit) each playbook has one entry; see schedule.py. A run
+missed while the cockpit was down still starts up to three hours late (website tests never do), and one that was missed
+altogether is logged and shown on Today. Changing an entry, or going live, never starts a time that has already passed.
 """
+import ipaddress
+import json
 import logging
+import socket
+import time
+import urllib.parse
 import urllib.request
 import xml.etree.ElementTree as ET
+
+from datetime import datetime, timedelta, timezone
 
 from . import config
 from .actions import automation, local_now
@@ -19,12 +28,34 @@ log = logging.getLogger("scheduler")
 NEVER = {"pentest", "remediation"}
 
 
+def _public(url):
+    """Only https, and never an address inside a private network or on this machine (file://, the vault, Azure's own endpoints)."""
+    u = urllib.parse.urlsplit(url)
+    if u.scheme != "https" or not u.hostname:
+        raise ValueError("a feed address must start with https://")
+    for *_, addr in socket.getaddrinfo(u.hostname, u.port or 443, type=socket.SOCK_STREAM):
+        if not ipaddress.ip_address(addr[0].split("%")[0]).is_global:
+            raise ValueError("a feed address must be on the public internet")
+
+
+class _PublicRedirects(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        _public(newurl)
+        return super().redirect_request(req, fp, code, msg, headers, newurl)
+
+
+def _read_feed(url):
+    _public(url)
+    req = urllib.request.Request(url, headers={"User-Agent": "perception-cockpit"})
+    with urllib.request.build_opener(_PublicRedirects).open(req, timeout=20) as r:
+        return r.read(5_000_000)
+
+
 def newest_feed_item(store, feeds):
     seen = set(filter(None, (store.meta("ti_seen") or "").split("\n")))
     for url in feeds:
         try:
-            req = urllib.request.Request(url, headers={"User-Agent": "perception-cockpit/0.1"})
-            root = ET.fromstring(urllib.request.urlopen(req, timeout=20).read())
+            root = ET.fromstring(_read_feed(url))
         except Exception as e:
             log.warning("feed %s: %s", url, e)
             continue
@@ -49,6 +80,7 @@ class Scheduler:
     def __init__(self, store, actions):
         self.store, self.actions = store, actions
         self.status = {"last_tick": None, "last_error": None, "fired": 0}
+        self.later = {}         # key -> local time of the next try, after a run that had nothing to run on or hit a limit
 
     def due(self):
         """(agent_key, slot_hour) pairs whose slot is within the window right now."""
@@ -149,32 +181,65 @@ class Scheduler:
                     mark_seen(self.store, extra[1])
             self.status["fired"] += 1
 
+    AGAIN_MIN = 10
+
+    def _in_force_since(self, p, now):
+        """entry -> local time from which its current settings count. A change (or going live) starts a new count, so a
+        start time that had already passed when the change was made is not run."""
+        dry, out = bool(automation().get("dry_run")), {}
+        saved = json.loads(self.store.meta("sched_since") or "{}")
+        for e in p["playbooks"]:
+            sig = json.dumps([dry, e["enabled"], e["mode"], e["when"]], sort_keys=True)
+            old = saved.get(e["unique"])
+            out[e["unique"]] = old if old and old[0] == sig else [sig, (now - timedelta(seconds=90)).isoformat()]
+        if out != saved:
+            self.store.meta("sched_since", json.dumps(out))
+        return {u: datetime.fromisoformat(v[1]) for u, v in out.items()}
+
     def tick_v2(self, p):
         """Plan v2: one entry per playbook; each due entry takes the next item in its rotation."""
         from . import schedule
-        p = schedule.finish(p)
+        p, now = schedule.finish(p), local_now()
         win = automation().get("scheduler", {}).get("window_min", 10)
-        day = local_now().strftime("%Y-%m-%d")
-        for e in schedule.due(p, local_now(), win):
-            key = f"plan:{e['unique']}:{day}:{e['when']['time']}"
-            if self.actions.started_before(key):
-                continue
-            item, inputs, mark, problem = schedule.runnable(self.store, e, peek=True)
-            mark = mark if inputs is not None else problem
-            label = (item or {}).get("name") or (item or {}).get("domain") or (item or {}).get("label") or ""
-            if inputs is None:
-                self.actions._refuse("scheduler", key, e["playbook"], [], f"{e['playbook']} {label}".strip(), mark or "no input")
-                continue
-            r = self.actions.start("scheduler", e["playbook"], inputs, key, reason=(f"Scheduled: {label}" if label else "Scheduled")[:160])
-            if r["status"] not in ("refused", "duplicate"):       # refused by a limit: the same item is still next
-                schedule.advance(self.store, e, item)
-            if isinstance(mark, tuple) and r["status"] in ("started", "dry_run"):
-                from . import ti_lookup
-                ti_lookup.mark_seen(self.store, mark[1])
-            self.status["fired"] += 1
+        since = self._in_force_since(p, now)
+        starting = list(schedule.due(p, now, win))
+        for e, t in starting:
+            if t >= since[e["unique"]]:
+                key = f"plan:{e['unique']}:{t:%Y-%m-%d}:{e['when']['time']}"
+                try:
+                    self._run(schedule, e, key, t, now)
+                except Exception as ex:           # one playbook that fails must not hold up the others
+                    log.warning("%s: %s", key, ex)
+                    self.actions._refuse("scheduler", key, e["playbook"], [], "Scheduled", f"could not prepare it: {str(ex)[:200]}")
+                    self.later[key] = now + timedelta(minutes=self.AGAIN_MIN)
+        for e, t in schedule.recent(p, now):
+            key = f"plan:{e['unique']}:{t:%Y-%m-%d}:{e['when']['time']}"
+            if (e, t) not in starting and t >= since[e["unique"]] and not self.store.q("SELECT 1 FROM actions WHERE key=? LIMIT 1", (key,)):
+                self.actions._refuse("scheduler", key, e["playbook"], [], "Scheduled", f"missed at {t:%H:%M}: the cockpit was not running")
+        self.later = {k: t for k, t in self.later.items() if t > now}
+
+    def _run(self, schedule, e, key, t, now):
+        if self.actions.started_before(key) or self.later.get(key, now) > now:
+            return
+        item, inputs, mark, problem = schedule.runnable(self.store, e, peek=True)
+        label = (item or {}).get("name") or (item or {}).get("domain") or (item or {}).get("label") or ""
+        if inputs is None:
+            self.actions._refuse("scheduler", key, e["playbook"], [], f"{e['playbook']} {label}".strip(), problem or "no input")
+            self.later[key] = now + timedelta(minutes=self.AGAIN_MIN)
+            return
+        utc = datetime.now(timezone.utc) - (now - t) - timedelta(minutes=1)
+        r = self.actions.start("scheduler", e["playbook"], inputs, key, reason=(f"Scheduled: {label}" if label else "Scheduled")[:160],
+                               since=utc.strftime("%Y-%m-%dT%H:%M:%S"))
+        if r["status"] not in ("started", "dry_run"):       # the same item is still next
+            self.later[key] = now + timedelta(minutes=5)
+            return
+        schedule.advance(self.store, e, item)
+        if isinstance(mark, tuple):
+            from . import ti_lookup
+            ti_lookup.mark_seen(self.store, mark[1])
+        self.status["fired"] += 1
 
     def tick(self):
-        import time
         self.status["last_tick"] = time.time()
         p = plan()
         if p and p.get("version") == 2:

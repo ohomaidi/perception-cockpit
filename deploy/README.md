@@ -4,17 +4,17 @@
 
 One cockpit per customer tenant, deployed into the customer's own subscription. One button, and nothing to paste. Perception itself must already work in the tenant.
 
-**Read first:** [Permissions and prerequisites](../docs/PERMISSIONS.md) lists who you need at each step, every permission the app gets, and what each Perception agent needs.
+**Read first:** [Permissions and prerequisites](../docs/PERMISSIONS.md) lists who you need at each step, every permission the app gets, and what each Perception agent needs. [Security](../docs/SECURITY.md) answers the questions a security team asks, and has a hardening checklist.
 
 ## What gets deployed
 
 | Resource | Why |
 |---|---|
 | Container App (1 replica, single revision) | Runs the cockpit: collector, watchdog, scheduler, web app |
-| Built-in authentication (Entra ID, this tenant only) | Every page and API requires sign-in and a role. Only `/api/health` is open |
+| Built-in authentication (Entra ID, this tenant only) | Every page and API requires sign-in and a role. Only `/api/health` is open, and it shows no incident or account data |
 | Key Vault (RBAC, private endpoint) | The app secret, and the Perception sign-in the cockpit keeps renewed |
 | Premium file share over NFS (private endpoint) | Database snapshots every 5 minutes, and the account profile |
-| User-assigned managed identity | Turns on sign-in and restarts the app on first run (Contributor on this resource group), and keeps the secrets (Key Vault Secrets Officer on this vault) |
+| User-assigned managed identity | Turns on sign-in and restarts the app on first run, and installs updates when an admin asks (Contributor on this resource group), and keeps the secrets (Key Vault Secrets Officer on this vault) |
 | VNet, private DNS, Log Analytics | Private networking and container logs |
 
 Rough cost: a few dollars a day for the infrastructure. Microsoft bills Perception separately, for each agent outcome. The monthly budget you give the wizard stops automatic runs when it is used up, counted at a planning figure of $6 a run. It is an estimate, not your bill; people can still start runs after that. Track real spending in Defender under **Cost & usage**.
@@ -50,7 +50,7 @@ Anyone in the customer tenant can reach the sign-in page, but only people with a
 
 - **Viewer** reads everything.
 - **Analyst** also starts agents, settles to-do steps and dismisses cards.
-- **Admin** also changes the schedule and budget, goes live, runs setup and decides who has access.
+- **Admin** also changes the schedule and budget, goes live, runs setup, installs updates and decides who has access.
 
 The admin who creates the app registration on the first page is the cockpit's first admin. (With `register-app.sh`, that page asks for the first admin's sign-in name; left empty, the first person to sign in becomes admin.) They add others on the **People** page. Anyone else who signs in sees a page saying they need access, and shows up under **Waiting for access**, on People and on the admin's Today. The People page can also let everyone in the tenant in as a viewer.
 
@@ -68,11 +68,30 @@ With Cloudflare Access in front instead of Entra (`signIn` = `cloudflareAccess`)
 
 ## Updating
 
-The image is `ghcr.io/ohomaidi/perception-cockpit`, built by `.github/workflows/release.yml` on every push to `main` and on version tags. To move a deployment to a new image:
+The cockpit looks for a new version every six hours. When there is one, the bottom of the menu says **Update ready** and admins get a card on **Today**.
+
+1. Open **Updates** (the version number at the bottom of the menu). It shows what is new.
+2. An **Admin** clicks **Install**. The page follows the update and opens the new version by itself, normally in one to two minutes.
+
+Agents that are working carry on, because they run in Perception. Data and settings stay. During the switch, scheduled runs and changes wait, so nothing starts twice or gets lost. If the new version does not start within ten minutes, the cockpit goes back to the one it was running and says why.
+
+**Two permissions are needed**, and the page says which one is missing:
+
+| Message | Who is missing what | Fix |
+|---|---|---|
+| **You don't have permission to install updates** | You are a Viewer or an Analyst in the cockpit | Ask one of the admins it names, or have them make you an Admin on **People** |
+| **The cockpit doesn't have permission to update itself in Azure** | The cockpit's managed identity has lost Contributor on its resource group | An Owner of the resource group runs the command on the page, waits five minutes, and you try again |
+| **An Azure policy blocked the update** | Your organisation's Azure Policy | Have the policy's owner allow images from `ghcr.io` for this app |
+| **The cockpit is locked in Azure** | A lock on the app or the resource group | Remove the lock, update, and put it back |
+
+Looking for versions needs outbound access to `github.com` and `release-assets.githubusercontent.com`. Nothing about your tenant is sent. **Activity** on the People page keeps who started each update, and who was refused.
+
+**From a version without the Updates page,** or by hand at any time, someone with Contributor on the resource group runs:
 ```bash
-az containerapp update -g <rg> -n <app> --image ghcr.io/ohomaidi/perception-cockpit:<tag>
+az containerapp update -g <rg> -n <app> --image ghcr.io/ohomaidi/perception-cockpit:1.0.0
 ```
-Data survives updates: the database is restored from the share when the new revision starts, and the profile lives on the share.
+
+**Releasing a version** (maintainers): add an entry at the top of `cockpit/releases.json` and push to `main`. The workflow tests it, builds the image, and only then publishes the release that cockpits look for. A push without a new entry builds an image named after its commit and reaches nobody.
 
 ## Changing the template
 

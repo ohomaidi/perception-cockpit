@@ -3,7 +3,10 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23B794FF' stroke-width='2'%3E%3Ccircle cx='12' cy='12' r='3.6' fill='%23B794FF'/%3E%3Ccircle cx='12' cy='12' r='9.5'/%3E%3C/svg%3E">
 <title>Perception Cockpit</title>
+<link rel="stylesheet" href="/core/palette.css">
+<script src="/core/mode.js"></script>
 <link rel="stylesheet" href="core/hud.css">
 </head>
 <body>
@@ -15,7 +18,7 @@
  <div id="brand">
   <svg width="30" height="30" viewBox="0 0 24 24" fill="none" stroke="var(--accent)" stroke-width="1.5" aria-hidden="true"><circle cx="12" cy="12" r="3.4"/><circle cx="12" cy="12" r="7" stroke-opacity=".6"/><circle cx="12" cy="12" r="10.4" stroke-dasharray="2.5 2.5" stroke-opacity=".5"/></svg>
   <div><div class="t">PERCEPTION COCKPIT</div><div class="s" id="acct">Connecting…</div></div>
-  <a href="/" style="margin-left:14px;font-size:12px;color:var(--ink2);text-decoration:none;border:1px solid rgba(150,170,255,.18);border-radius:8px;padding:4px 9px;pointer-events:auto" title="Back to Today, Results and To do">← Back to the app</a>
+  <a href="/" style="margin-left:14px;font-size:12px;color:var(--ink2);text-decoration:none;border:1px solid rgba(150,170,255,.18);border-radius:8px;padding:4px 9px;pointer-events:auto" title="Back to Today, Results and To do" aria-label="Back to the app">←<span class="bk"> Back to the app</span></a>
  </div>
  <div id="kpis">
   <button class="kpi" id="kNeedsW" data-tab="needs" title="Things that need a person"><b id="kNeeds">0</b><span>Need you</span></button>
@@ -27,13 +30,14 @@
   <button id="mode" title="Switch between live and replay"><span class="d"></span><span id="modeTxt">LIVE</span><span class="clk" id="modeClk"></span></button>
   <div id="clock"><b id="clk">--:--</b><span id="hand"></span></div>
   <button class="dvBtn" id="dataBtn" title="See this as data (D)">▤ Data view</button>
-  <button class="ib" id="brief" title="Briefing (B)" aria-label="Briefing"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3zM19 10v2a7 7 0 0 1-14 0v-2M12 19v3"/></svg></button>
+  <button class="ib" id="brief" title="Briefing (B)" aria-label="Briefing"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M4 5h16v11H10l-4 4v-4H4zM8 9h8M8 12h5"/></svg></button>
   <button class="ib" id="wallBtn" title="Wall mode (W)" aria-label="Wall mode"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M3 4h18v13H3zM8 21h8M12 17v4"/></svg></button>
   <button class="ib" id="menuBtn" title="Settings" aria-label="Settings" aria-expanded="false"><svg width="17" height="17" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="5" cy="12" r="1.8"/><circle cx="12" cy="12" r="1.8"/><circle cx="19" cy="12" r="1.8"/></svg></button>
   <div id="menu" class="panel" role="menu">
    <a class="row" href="/schedule" style="display:block;color:var(--accent);text-decoration:none;font-weight:600">Schedule: what runs and when →</a>
    <div class="row" id="meRow" style="display:block;font-size:12.5px"></div>
    <label>Theme <select id="themeSel" aria-label="Theme"></select></label>
+   <label>Dark or light <button class="btn sm" data-modebtn="text"></button></label>
    <label>Wall mode <input type="checkbox" id="optWall"></label>
    <div class="row" style="display:block;font-size:12px;color:var(--ink2);line-height:1.6" id="autoState">Automation status loading…</div>
    <div class="keys"><kbd>Space</kbd> play or pause replay · <kbd>B</kbd> briefing · <kbd>W</kbd> wall mode · <kbd>T</kbd> next theme · <kbd>Esc</kbd> back</div>
@@ -55,7 +59,7 @@
  <div class="pane" data-pane="log" id="log"><div class="empty">Agent steps appear here as they happen.</div></div>
 </aside>
 
-<div id="cap"><div class="k" id="capK"></div><div class="t" id="capT"></div></div>
+<div id="cap"><div class="in"><div class="k" id="capK"></div><div class="t" id="capT"></div></div></div>
 
 <div id="tp" class="panel">
  <button class="pp" id="pp" aria-label="Play or pause"><svg id="ppI" width="15" height="15" viewBox="0 0 24 24" fill="var(--pp-fg)" aria-hidden="true"><path d="M7 4l13 8-13 8z"/></svg></button>
@@ -68,7 +72,7 @@
 <button class="btn" id="replayBtn" title="Replay the last mission">
  <svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M7 4l13 8-13 8z"/></svg>Replay last mission</button>
 
-<div class="panel" id="verdict"></div>
+<div class="panel" id="note" role="status"></div>
 <div id="scrim"></div>
 <div class="panel" id="reader"></div>
 

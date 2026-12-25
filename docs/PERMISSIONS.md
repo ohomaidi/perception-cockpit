@@ -133,9 +133,11 @@ The cockpit doesn't do these three. The runs that depend on them fail until they
 
 | Who | Role | Where | Why |
 |---|---|---|---|
-| The cockpit's managed identity | Contributor | Its own resource group | Turns on sign-in and restarts the app on first run |
+| The cockpit's managed identity | Contributor | Its own resource group | Turns on sign-in and restarts the app on first run. Installs updates when an admin asks |
 | The cockpit's managed identity | Key Vault Secrets Officer | Its own Key Vault | Keeps the app secret and the Perception sign-in |
 | The cockpit's app registration | Reader (**optional**, you assign it) | Subscriptions you want to pick from a list | **List my subscriptions** and the managed identity picker. Without it, type them in |
+
+**Keep both roles.** Without Contributor the cockpit keeps running, but it can't install updates.
 
 Deploy into a new, empty resource group, because the cockpit's identity can change anything in it.
 
@@ -147,7 +149,9 @@ Deploy into a new, empty resource group, because the cockpit's identity can chan
 | The Perception sign-in | Key Vault, which has no public access |
 | Incidents, agent reports, to-do steps, activity log | The cockpit's database, on a private file share in your subscription |
 
-The cockpit has no telemetry and sends nothing to its authors. It talks to Microsoft Graph, Security Copilot, Entra and Azure.
+The cockpit has no telemetry and sends nothing to its authors. It talks to Microsoft Graph, Security Copilot, Entra and Azure, and looks on GitHub for new versions without saying who is asking.
+
+How all of this is protected, and where the limits are: [Security of the Azure deployment](SECURITY.md).
 
 **Before the secret expires,** create a new one on the app registration (**Certificates & secrets**). Put its value in the container app under **Settings → Secrets → client-secret**, then restart the active revision.
 
@@ -156,13 +160,14 @@ The cockpit has no telemetry and sends nothing to its authors. It talks to Micro
 | What you see | Why | What to do |
 |---|---|---|
 | "Perception (Security Copilot) is not set up in this tenant yet" | The Security Copilot API is missing from the tenant | Set up Perception in the Defender portal, then start again |
-| **Admin consent** stays open | The admin couldn't approve permissions | Have a Global Administrator use **Grant admin consent** |
+| **Admin consent** stays open | The step names the permissions nobody has approved yet | Have a Global Administrator use **Grant admin consent**. Microsoft can take a few minutes to apply it, and the page checks by itself. If one stays missing, compare the app registration with [the list above](#application-permissions-the-app-acts-as-itself) |
 | **Perception** stays open, or was fine and turned red | Nobody signed in, the sign-in ended, or the account can't run Perception | Test the account in the Defender portal, then sign in again in **Setup** |
 | **Perception agents** stays open | The account isn't a Security Administrator | Set up the agents in the Defender portal |
 | "No Defender role is assigned to any identity of this agent" | The agent exists but has no role | Finish its setup in the Defender portal. The wizard can only add to a role that exists |
 | "is not in the 'Perception agent device access' group" | The agent can't see devices | **Sign in and fix** |
 | **Threat intelligence** stays open | No Defender Threat Intelligence license, or consent is missing | Check the license and the consent |
 | A run starts, then fails | Usually the agent's own access, not the cockpit's | Run the same playbook in the Defender portal and compare |
+| "You don't have permission to install updates", or "The cockpit doesn't have permission to update itself in Azure" | The first is your role in the cockpit; the second is the cockpit's identity in Azure | [Updating](../deploy/README.md#updating) |
 | "You need access" after signing in | You have no role in the cockpit | An admin adds you on **People**. [Locked out?](../deploy/README.md#who-can-sign-in-and-what-they-can-do) |
 
 ## Removing the cockpit

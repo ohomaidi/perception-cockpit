@@ -1,5 +1,5 @@
 /* Heist City theme: neon night city. Sunset pink and teal, heavy condensed headings. Style only: no real game fonts or art. */
-body[data-theme="heist"]{--bg:#0A0714;--ink:#FFF4FA;--ink2:#D9B8D6;--ink3:#9A7FA8;--accent:#FF4FA3;--accent-2:#2DE2E6;--line:rgba(255,79,163,.22);--corner:rgba(45,226,230,.7);
+body[data-theme="heist"]{--bg:#0A0714;--ink:#FFF4FA;--ink2:#D9B8D6;--ink3:#B59BC2;--panel-solid:rgba(16,8,30,.96);--accent:#FF4FA3;--accent-2:#2DE2E6;--line:rgba(255,79,163,.22);--corner:rgba(45,226,230,.7);
  --panel:rgba(16,8,30,.86);--panel-2:rgba(255,79,163,.06);--glass-blur:10px;--radius:4px;--needs-bg:rgba(40,16,6,.85);--needs-line:rgba(255,159,67,.55);--pp-fg:#1A0612;
  --head:"Impact","Haettenschweiler","Arial Narrow Bold","Helvetica Neue Condensed",sans-serif}
 body[data-theme="heist"] #stage canvas{position:absolute;inset:0;width:100%;height:100%;display:block}
@@ -14,30 +14,38 @@ body[data-theme="heist"] .agl .hu{font-size:11px;color:var(--ink2);text-shadow:1
 body[data-theme="heist"] .agl.working .hu,body[data-theme="heist"] .agl.blocked .hu,body[data-theme="heist"] .agl:hover .hu{display:block}
 body[data-theme="heist"] .agl .st{font:400 12px var(--head);letter-spacing:.12em;text-transform:uppercase;text-shadow:1px 1px 0 #000}.agl .st:empty{display:none}
 body[data-theme="heist"] .agl .cap{display:none;margin-top:4px;max-width:220px;font-size:12px;line-height:1.35;padding:6px 9px;background:rgba(10,4,20,.85);border-left:3px solid var(--accent);text-align:left}
-body[data-theme="heist"] .agl .cap .ac{display:block;margin-top:3px;font-size:10px;font-weight:700;letter-spacing:.12em;color:var(--ink3);text-transform:uppercase}
+body[data-theme="heist"] .agl .cap .ac{display:block;margin-top:3px;font-size:11px;font-weight:700;letter-spacing:.12em;color:var(--ink3);text-transform:uppercase}
 body[data-theme="heist"] .agl.working .cap,body[data-theme="heist"] .agl.blocked .cap{display:block}body[data-theme="heist"] .agl.blocked .cap{border-left-color:#FF9F43}
-body[data-theme="heist"] .agl.dim{opacity:.5}
+body[data-theme="heist"] .agl.dim{opacity:.8}body[data-theme="heist"] .agl.dim .facts{display:none}
 .hqLbl{position:absolute;transform:translate(-50%,0);text-align:center;width:340px}
-.hqLbl .nm{font:400 15px var(--head);font-style:italic;letter-spacing:.08em;color:#FF7FC0;text-shadow:2px 2px 0 #000}
+.hqLbl .nm{font:400 15px var(--head);font-style:italic;letter-spacing:.08em;color:#FFB3DC;text-shadow:2px 2px 0 #000}
 .hqLbl .cap{margin-top:5px;font-size:13px;color:#FFE9F5;text-shadow:1px 1px 0 #000,0 0 8px #000;min-height:18px}
 .hqLbl .ses{margin-top:3px;font-size:11px;color:var(--ink2);text-shadow:1px 1px 0 #000}
 .wantedLbl{position:absolute;transform:translate(-50%,-100%);font:400 13px var(--head);letter-spacing:.06em;color:#fff;text-shadow:2px 2px 0 #000;white-space:nowrap;text-align:center}
-.wantedLbl .stars{display:block;font-size:16px;color:#FFE066;letter-spacing:1px}.wantedLbl .stars i{font-style:normal;color:rgba(255,255,255,.22)}
-.wantedLbl.hunted{opacity:.7}
+.wantedLbl .stars{display:block;font-size:16px;color:#FFE066;letter-spacing:1px}.wantedLbl .stars i{font-style:normal;color:rgba(255,255,255,.6)}
+
 #heistTip{position:fixed;padding:9px 11px;background:rgba(14,6,26,.94);border-left:3px solid #FF4FA3;font-size:12px;pointer-events:none;display:none;z-index:6;max-width:260px}#heistTip span{color:#FFB3D6}
-#heistBanner{position:fixed;left:0;right:var(--drawer);top:38%;text-align:center;pointer-events:none;z-index:4;opacity:0;transform:scale(1.15);transition:opacity .5s,transform .5s}
-#heistBanner.on{opacity:1;transform:none}
-#heistBanner .b1{font:400 clamp(40px,6vw,86px) var(--head);font-style:italic;letter-spacing:.03em;color:#FFE066;text-shadow:4px 4px 0 #000,0 0 30px rgba(255,159,67,.5);text-transform:uppercase}
-#heistBanner.good .b1{color:#FFE066}#heistBanner.warn .b1{color:#FF9F43}#heistBanner.bad .b1{color:#FF3B5C}#heistBanner.start .b1{color:#fff;font-size:clamp(30px,4vw,56px)}
-#heistBanner .b2{margin-top:6px;font-size:15px;color:#fff;text-shadow:2px 2px 0 #000}
 body[data-theme="heist"] .agl .cap:has(.tx:empty):has(.ac:empty){display:none!important}
 body[data-theme="heist"] .agl .facts{font-size:11px;color:#FFE9F5;text-shadow:1px 1px 0 #000,0 0 6px #000;white-space:nowrap}
 .hqLbl .sum{margin-top:3px;font-size:12px;color:#fff;text-shadow:1px 1px 0 #000,0 0 6px #000}
 .wantedLbl .ag{display:block;font:600 11px var(--font,system-ui);letter-spacing:0;text-shadow:1px 1px 0 #000,0 0 6px #000}
 body[data-theme="heist"] #stage canvas{touch-action:none}
-.wantedLbl .dotk{display:inline-block;width:8px;height:8px;border-radius:50%;margin-right:4px;vertical-align:1px;box-shadow:0 0 6px currentColor}.wantedLbl small{font-size:10px;opacity:.75}.wantedLbl .stars{font-size:12px!important}
-.distLbl,.clkLbl{position:absolute;transform:translate(-50%,-50%);font:italic 400 15px Impact,"Arial Narrow Bold",sans-serif;letter-spacing:.08em;text-transform:uppercase;text-shadow:2px 2px 0 #000,0 0 8px #000;white-space:nowrap;opacity:.85;pointer-events:none}
-.clkLbl{font-size:11px;opacity:.9}.clkLbl.title{font-size:14px}
+.wantedLbl .dotk{display:inline-block;width:8px;height:8px;border-radius:50%;margin-right:4px;vertical-align:1px;box-shadow:0 0 6px currentColor}.wantedLbl small{font-size:11px;color:#F0DDEB}.wantedLbl .stars{font-size:12px!important}
+.distLbl,.clkLbl{position:absolute;transform:translate(-50%,-50%);font:italic 400 15px Impact,"Arial Narrow Bold",sans-serif;letter-spacing:.08em;text-transform:uppercase;text-shadow:2px 2px 0 #000,0 0 8px #000;white-space:nowrap;pointer-events:none}
+.clkLbl{font-size:12px}.clkLbl.title{font-size:14px}
 body[data-theme="heist"] .agl.compact .facts,body[data-theme="heist"] .agl.compact .hu{display:none}body[data-theme="heist"] .agl.compact:hover .facts{display:block}
-.faded{opacity:.22!important}body[data-theme="heist"] .agl.faded:hover{opacity:1!important}
+body[data-theme="heist"] .agl.faded:hover{opacity:1!important}
 body[data-theme="heist"] .agl{width:max-content!important;max-width:320px}
+
+/* every label sits on a plate, so it reads over any building or road */
+body[data-theme="heist"] .agl .nm,body[data-theme="heist"] .agl .facts,.hqLbl .nm,.hqLbl .sum,.hqLbl .cap,.hqLbl .ses,.distLbl,.clkLbl,.wantedLbl{background:rgba(10,5,20,.74);border-radius:3px;padding:1px 7px}
+.hqLbl{display:flex;flex-direction:column;align-items:center;gap:2px}.hqLbl div{margin:0!important;min-height:0!important}.hqLbl div:empty{display:none}
+body[data-theme="heist"] #note .nk{font:400 17px/1.25 var(--head);font-style:italic;letter-spacing:.03em;color:#FFE066}
+body[data-theme="heist"] #cap .in{background:rgba(10,5,20,.8)}
+body[data-theme="heist"] .agl .st:not(:empty){display:table;margin:2px auto 0;background:rgba(10,5,20,.74);padding:1px 7px;border-radius:3px;filter:brightness(1.3) saturate(.85)}
+
+html[data-look="light"] body[data-theme="heist"]{--bg:#FFF3F8;--ink:#2A1030;--ink2:#5A3860;--ink3:#6B4A72;--panel-solid:rgba(255,248,252,.98);--accent:#B8155F;--accent-2:#087E85;--line:rgba(184,21,95,.24);--corner:rgba(8,126,133,.6);
+ --panel:rgba(255,248,252,.93);--panel-2:rgba(184,21,95,.05);--pp-fg:#fff}
+html[data-look="light"] body[data-theme="heist"] .kpi b,html[data-look="light"] body[data-theme="heist"] #note .nk{color:var(--accent)}
+html[data-look="light"] body[data-theme="heist"] #cap .in{background:rgba(255,248,252,.86)}
+body[data-theme="heist"] .agl .hu{background:rgba(10,5,20,.74);padding:1px 7px;border-radius:3px}

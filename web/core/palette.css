@@ -1,0 +1,15 @@
+/* Every colour the pages use, once for dark and once for light. core/mode.js puts the person's choice on <html data-look>.
+   Pages and themes name a colour from here (var(--red-ink), rgba(var(--a),.18)) and never write one of their own. */
+:root{color-scheme:dark;--bg:#05070E;--side:#0A0E1C;--panel:#0C1020;--panel2:#111729;--raise:#141A2E;--ink:#F2F3FA;--ink2:#A8AEC8;--ink3:#949CB8;--ink-soft:#DADDEB;
+ --accent:#B794FF;--accent2:#7B5CFF;--on-accent:#120E22;--green:#34D399;--on-green:#04140C;--red:#FF6B7A;--amber:#FFC46B;--blue:#7CC4FF;--off:#273049;--line:rgba(150,170,255,.14);
+ --a-ink:#D9CCFF;--green-ink:#8EF0C6;--amber-ink:#FFD9A0;--red-ink:#FFB3BC;--blue-ink:#9AD8FF;--gold-ink:#FFE9A0;
+ --a:183,148,255;--g:52,211,153;--r:255,107,122;--am:255,196,107;--b:124,196,255;--y:255,224,102;--w:255,255,255;--glass:5,7,14;--scrim:rgba(3,4,10,.72);--shadow:rgba(0,0,0,.5)}
+html[data-look="light"]{color-scheme:light;--bg:#F3F5FB;--side:#FFFFFF;--panel:#FFFFFF;--panel2:#EDF0F8;--raise:#FFFFFF;--ink:#141931;--ink2:#454D6B;--ink3:#59617F;--ink-soft:#2A3150;
+ --accent:#6A3FD6;--accent2:#4F2BB5;--on-accent:#FFFFFF;--green:#0A6F4B;--on-green:#FFFFFF;--red:#C3243B;--amber:#7C4D00;--blue:#0F61AD;--off:#B9C0D6;--line:rgba(38,52,120,.17);
+ --a-ink:#5327B8;--green-ink:#07593B;--amber-ink:#6E4300;--red-ink:#9C1429;--blue-ink:#0A4F8F;--gold-ink:#5F4A00;
+ --a:106,63,214;--g:11,122,83;--r:195,36,59;--am:200,130,10;--b:15,97,173;--y:225,180,0;--w:30,42,100;--glass:243,245,251;--scrim:rgba(22,28,56,.42);--shadow:rgba(30,40,90,.22)}
+/* Paper is white whatever the screen shows. */
+@media print{html[data-look]{color-scheme:light;--bg:#F3F5FB;--side:#FFFFFF;--panel:#FFFFFF;--panel2:#EDF0F8;--raise:#FFFFFF;--ink:#141931;--ink2:#454D6B;--ink3:#59617F;--ink-soft:#2A3150;
+ --accent:#6A3FD6;--accent2:#4F2BB5;--on-accent:#FFFFFF;--green:#0A6F4B;--on-green:#FFFFFF;--red:#C3243B;--amber:#7C4D00;--blue:#0F61AD;--off:#B9C0D6;--line:rgba(38,52,120,.17);
+ --a-ink:#5327B8;--green-ink:#07593B;--amber-ink:#6E4300;--red-ink:#9C1429;--blue-ink:#0A4F8F;--gold-ink:#5F4A00;
+ --a:106,63,214;--g:11,122,83;--r:195,36,59;--am:200,130,10;--b:15,97,173;--y:225,180,0;--w:30,42,100;--glass:243,245,251;--scrim:rgba(22,28,56,.42);--shadow:rgba(30,40,90,.22)}}

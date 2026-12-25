@@ -35,8 +35,8 @@ Generated from `cockpit/onboarding/questionnaire.json` by `python3 -m cockpit.pr
 12. **Which incident severities should an agent pick up automatically?** Options: High / Medium / Low / Informational. Leave empty to derive it from your volumes. → Which incidents get an agent automatically during business hours.
 13. **Within how many minutes should every new incident get a first look?** Options: 15 / 30 / 60 / 240. → How long an incident waits for a person before an agent takes it: half your target, between 5 and 30 minutes.
 14. **Outside business hours, what should agents do?** Options: Same as daytime / Investigate everything medium and above / Wait until business hours. → Which incidents get an agent at night and on days off.
-15. **Crown jewels: devices, users, apps or tags that always get an investigation, whatever the severity.** → Incidents whose title or tags mention these are always investigated, at any hour and any severity.
-16. **Labs or test assets agents should ignore.** → Incidents whose title or tags mention these are never investigated automatically.
+15. **Crown jewels: devices, users, apps or tags that always get an investigation, whatever the severity.** → Incidents that mention these in the title or tags, or that involve these devices, users or apps, are always investigated, at any hour and any severity.
+16. **Labs or test assets agents should ignore.** → Incidents that mention these in the title or tags, or that only involve these devices, are never investigated automatically. Whole words count; lab* matches any name that starts with lab.
 
 ## Threat intelligence and detections
 

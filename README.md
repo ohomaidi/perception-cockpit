@@ -8,7 +8,7 @@ A cockpit for Microsoft Perception, the team of AI security agents in Microsoft 
 
 [![Deploy to Azure](https://aka.ms/deploytoazurebutton)](https://portal.azure.com/#create/Microsoft.Template/uri/https%3A%2F%2Fraw.githubusercontent.com%2Fohomaidi%2Fperception-cockpit%2Fmain%2Fdeploy%2Fazuredeploy.json)
 
-[Permissions and prerequisites](docs/PERMISSIONS.md) · [Deployment guide](deploy/README.md) · [First-run checklist](deploy/TEST_RUNBOOK.md) · [Setup questions](QUESTIONNAIRE.md)
+[Security](docs/SECURITY.md) · [Permissions and prerequisites](docs/PERMISSIONS.md) · [Deployment guide](deploy/README.md) · [First-run checklist](deploy/TEST_RUNBOOK.md) · [Setup questions](QUESTIONNAIRE.md)
 
 ## What you get
 
@@ -52,6 +52,12 @@ The Live view comes in four themes with the same information. Prefer rows and nu
 | **Blocks** | **Radar** |
 | ![Blocks theme](docs/images/theme-blocks.jpg) | ![Radar theme](docs/images/theme-radar.jpg) |
 
+### In the dark or in the light
+
+The switch in the top bar changes the whole cockpit, Live view included. Each person's browser remembers their choice.
+
+![Today in light mode](docs/images/today-light.jpg)
+
 <details>
 <summary><b>More screenshots:</b> Results, Data view, People</summary>
 
@@ -79,6 +85,25 @@ The Live view comes in four themes with the same information. Prefer rows and nu
 
 **Which permissions does it get?** Read-only access to incidents, agent roles and threat intelligence, plus permission to run Perception as the person who signed in. Every one of them, and what breaks without it: [Permissions and prerequisites](docs/PERMISSIONS.md).
 
+**How does it stay up to date?** The cockpit looks for new versions and says when one is ready. An admin installs it from the **Updates** page in one to two minutes. If it does not start, the cockpit goes back to the version it was running. [Updating](deploy/README.md#updating)
+
+## Security
+
+How the Azure deployment is protected. The full version, with answers to the questions a security team asks: [Security of the Azure deployment](docs/SECURITY.md).
+
+- **Your subscription, your data.** Everything runs in one resource group you own, in the region you choose. The authors have no access, and there is no telemetry.
+- **Two locks on every page and API.** A Microsoft Entra sign-in from your tenant, with your MFA and Conditional Access policies, and then a role in the cockpit. New people have no access until an admin gives it.
+- **No public access to secrets or storage.** Key Vault and the file share are reached through private endpoints. The cockpit's own address can be private too, if you choose that when you deploy.
+- **Read-only as an app.** It reads incidents, agent roles and threat intelligence. It can't change or close an incident, isolate a device or disable a user.
+- **Agents keep their own rights.** The cockpit starts Perception runs as the one person who connected it, and each agent can do only what Defender allows it.
+- **No stored admin passwords or sign-ins.** The one-time admin sign-ins are used and forgotten. Azure access uses a managed identity, limited to the cockpit's own resource group and vault.
+- **Spending limits.** It starts in dry run. Automatic runs stop at a daily limit and a monthly budget.
+- **Hostile text stays text.** Code hidden in an incident or a report is shown, never run.
+- **No silent updates.** A new version is installed only when your admin presses **Install**, and the old one comes back if it doesn't start.
+- **A record of who did what.** Runs, schedule changes, access and updates are in the activity log.
+
+**Limits you should know:** the sign-in page is on the internet unless you deploy privately, everyone in the cockpit sees what the connected account can see, and no outside company has audited the project. [All known limits, and what to do about each](docs/SECURITY.md#known-limits)
+
 ## Run locally
 ```bash
 az login --tenant <tenant-id>          # an account that can run Perception
@@ -105,6 +130,7 @@ python3 run.py --once                   # one poll, print agent states, exit
 | Agent permissions | cockpit/onboard.py | Checks each agent's Defender role against its documented permissions and their dependencies; fixes with an admin sign-in; never removes anything |
 | Store | cockpit/store.py | SQLite; snapshots to a share in Azure |
 | Access | cockpit/access.py | Roles (viewer, analyst, admin), the People page, the activity log, and the list of which role each route needs. Checked by tests/test_access.py |
+| Updates | cockpit/updates.py, cockpit/releases.json | Finds new versions, installs one when an admin asks, and goes back if it does not start. Checked by tests/test_updates.py |
 | API | cockpit/server.py | /api/state, /api/sessions/<id>, /api/events, /stream (SSE), /replay/<id>, /api/setup, /api/actions |
 | Show | web/show.html, web/core/, web/themes/ | Event engine, shared HUD, themes (`holo`, `heist` and `blocks` in 3D, `radar` in 2D). Theme contract in [THEMES.md](THEMES.md) |
 
@@ -123,7 +149,7 @@ Full list: [Permissions and prerequisites](docs/PERMISSIONS.md).
 |---|---|---|---|
 | Read Today, Results, To do, Weekly summary, Schedule, Live view | ✓ | ✓ | ✓ |
 | Start agents, settle to-do steps, dismiss cards | | ✓ | ✓ |
-| Change the schedule and budget, go live or dry run, setup, people, activity log | | | ✓ |
+| Change the schedule and budget, go live or dry run, setup, people, activity log, install updates | | | ✓ |
 
 The admin who sets the cockpit up is its first admin and adds others on the **People** page. Anyone else who signs in has no access until an admin allows them. Details, including roles from Entra: [deploy/README.md](deploy/README.md#who-can-sign-in-and-what-they-can-do). On a laptop there is no sign-in, and whoever uses it is an admin.
 

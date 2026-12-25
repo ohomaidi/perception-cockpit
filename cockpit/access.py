@@ -44,6 +44,7 @@ CREATE INDEX IF NOT EXISTS activity_t ON activity(t);"""
 OPEN, SIGNED_IN = "open", "signed_in"       # open: no sign-in at all; signed_in: any signed-in person, even without a role
 GET_RULES = [
     (r"/api/health", OPEN),
+    (r"/core/(palette\.css|mode\.js)", OPEN),      # colours and the dark/light switch: the "no access" page uses them too
     (r"/api/me", SIGNED_IN),
     (r"/api/app/articles", "analyst"),
     (r"/api/app/(today|results(/[^/]+)?|summary|assets|todo|tasks|incidents)", "viewer"),
@@ -53,9 +54,10 @@ GET_RULES = [
     (r"/api/sessions/[^/]+(/output)?", "viewer"),
     (r"/stream|/replay/[^/]+", "viewer"),
     (r"/api/setup(/export|/subscriptions)?|/api/bootstrap", "admin"),
+    (r"/api/updates", "viewer"),
     (r"/api/people(/find)?|/api/activity", "admin"),
     (r"/setup|/setup/login|/setup\.html", "admin"),
-    (r"/|/app|/today|/results|/todo|/run|/schedule|/summary|/people|/live|/app\.html|/show\.html", "viewer"),
+    (r"/|/app|/today|/results|/todo|/run|/schedule|/summary|/people|/updates|/live|/app\.html|/show\.html", "viewer"),
     (r"/(core|lib|themes)/[\w./-]+", SIGNED_IN),     # scripts, styles, theme files: the same in every deployment, no data
     (r"/favicon\.ico", SIGNED_IN),
 ]
@@ -67,6 +69,8 @@ POST_RULES = [
     (r"/api/app/mode", "admin"),
     (r"/api/schedule(/evaluate|/reset)?", "admin"),
     (r"/api/setup/(import|answers|plan|apply)", "admin"),
+    (r"/api/updates/check", "viewer"),              # looks on GitHub; changes nothing
+    (r"/api/updates/install", "admin"),
     (r"/api/people(/add|/change|/remove|/default)", "admin"),
 ]
 _GET = [(re.compile(p), r) for p, r in GET_RULES]

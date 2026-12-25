@@ -279,6 +279,9 @@ def provision(token, admin=""):
             STATE["consent_url"] = consent_url
             _log("Admin consent needs a Global Administrator: " + str(e)[:160])
             break
+    else:                                  # still not usable after half a minute: say so, and leave the link
+        STATE["consent_url"] = consent_url
+        _log("Admin consent could not be granted yet. Setup shows a button for it after the restart.")
 
     apply(app["appId"], secret, rid, arm, app_res, admin)
 
@@ -307,7 +310,10 @@ def apply(client_id, secret, rid=None, arm=None, app_res=None, admin=""):
     conf = dict(props["configuration"])
     conf["secrets"] = [{"name": "client-secret", "value": secret}]
     tmpl = props["template"]
+    from . import updates
     for c in tmpl["containers"]:
+        if c.get("image") == updates.IMAGE + ":latest":      # stay on this version until an admin updates; "latest" would change at any restart
+            c["image"] = f"{updates.IMAGE}:{updates.VERSION}"
         env = [e for e in c.get("env", []) if e["name"] not in ("CLIENT_ID", "COCKPIT_TRUST_EASYAUTH")]
         if admin and entra:       # with another sign-in in front (Cloudflare) the address may differ: there the first person in is the admin
             had = next((e.get("value") or "" for e in env if e["name"] == "COCKPIT_ADMINS"), "")

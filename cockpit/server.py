@@ -15,6 +15,7 @@ import json
 import mimetypes
 import os
 import re
+import secrets
 import time
 import urllib.parse
 from datetime import datetime, timezone
@@ -124,6 +125,15 @@ def incident_agent(store, sids):
     return {"k": "report", "label": lbl, "sid": s["id"], "verdict": v}
 
 
+def autopilot(store):
+    """Why nothing starts by itself right now, or None: the Live view shows this instead of a next run that will not happen."""
+    from .actions import Actions, automation
+    if automation().get("dry_run", True):
+        return {"label": "Dry run", "text": "Dry run: agents do not start by themselves"}
+    m = Actions(store, None).month()
+    return {"label": "Paused", "text": f"Budget used up: agents do not start by themselves until {m['resets']}"} if m["used_up"] else None
+
+
 def state(store, collector, watchdog):
     sessions = store.q("""SELECT id,title,playbook,status,status_detail,created_at,updated_at,health,
                           substr(summary,1,600) AS summary_head FROM sessions ORDER BY created_at DESC LIMIT 100""")
@@ -144,6 +154,7 @@ def state(store, collector, watchdog):
         "teams": config.ROSTER["teams"], "agents": agent_states(store),
         "profile": {k: v for k, v in config.load_profile().items() if k not in ("_note", "tenant_id", "automation", "plan", "answers")},
         "sessions": sessions, "incidents": incidents,
+        "autopilot": autopilot(store),
         "counters": {
             "sessions": len(sessions),
             "running": sum(1 for s in sessions if s["status"] not in ("succeeded", "failed")),
@@ -251,7 +262,7 @@ LOCAL = {"email": "", "name": "This computer", "role": "admin", "active": True, 
 
 
 # The only paths served before the cockpit has its app registration (and so before sign-in is on).
-FIRST_RUN_PATHS = {"/setup", "/core/me.js", "/api/health", "/api/bootstrap", "/core/schedule-editor.css", "/core/schedule-editor.js"}
+FIRST_RUN_PATHS = {"/setup", "/core/me.js", "/core/mode.js", "/core/palette.css", "/api/health", "/api/bootstrap", "/core/schedule-editor.css", "/core/schedule-editor.js"}
 
 
 def make_handler(store, collector, watchdog, actions=None):
@@ -260,6 +271,24 @@ def make_handler(store, collector, watchdog, actions=None):
 
         def log_message(self, *a):
             pass
+
+        def version_string(self):
+            return "cockpit"              # not which Python this is
+
+        nonce = None                      # set for a page: only its own scripts carry it
+
+        def end_headers(self):
+            """Every answer: no framing by other sites, no guessing of file types, and only the cockpit's own scripts may run."""
+            scripts = f"script-src 'self' 'nonce-{self.nonce}'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self'; " if self.nonce else ""
+            self.nonce = None
+            self.send_header("Content-Security-Policy", f"default-src 'none'; {scripts}base-uri 'none'; form-action 'self'; frame-ancestors 'none'")
+            self.send_header("X-Frame-Options", "DENY")
+            self.send_header("X-Content-Type-Options", "nosniff")
+            self.send_header("Referrer-Policy", "same-origin")
+            self.send_header("Cross-Origin-Opener-Policy", "same-origin")
+            if config.ENV.get("COCKPIT_ARM_APP_ID"):       # in Azure it is only ever reached over HTTPS
+                self.send_header("Strict-Transport-Security", "max-age=31536000")
+            super().end_headers()
 
         def parse_request(self):
             """Read the whole request, body included, whatever the method. Anything left on the connection would be taken for
@@ -364,6 +393,10 @@ def make_handler(store, collector, watchdog, actions=None):
                 return False
             if method == "POST" and role:
                 access.record(store, "Was refused", f"{path} needs {access.LABEL[need]}")
+            if path == "/api/updates/install" and role:
+                from . import updates
+                self._json(updates.not_allowed(store, self.person), 403)
+                return False
             detail = f"This needs the {access.LABEL[need]} role. Ask an admin of this cockpit." if role else "You do not have access to this cockpit yet."
             self._json({"error": "needs_role", "status": "refused", "need": need, "have": role, "detail": detail}, 403)
             return False
@@ -423,6 +456,9 @@ def make_handler(store, collector, watchdog, actions=None):
                                        "cursor": store.max_cursor(), "first_run": bootstrap.needed()})
                 if p == "/api/me":
                     return self._json(self._me())
+                if p == "/api/updates":
+                    from . import updates
+                    return self._json(updates.status(store, self.person))
                 if p == "/api/people":
                     return self._people(access.people(store))
                 if p == "/api/people/find":
@@ -441,6 +477,9 @@ def make_handler(store, collector, watchdog, actions=None):
                         n = access.waiting(store) if self.person["role"] == "admin" else 0
                         ask = [{"kind": "people", "level": 2, "title": f"{n} {'person is' if n == 1 else 'people are'} waiting for access",
                                 "text": "They signed in, but nobody has given them a role yet.", "primary": {"label": "Open People", "href": "#/people"}}] if n else []
+                        if self.person["role"] == "admin":
+                            from . import updates
+                            ask += updates.card(store)
                         return self._json(app_api.today(store, collector.mcp, ask))
                     if p == "/api/app/results":
                         return self._json(app_api.results(store, qs.get("category"), qs.get("q")))
@@ -468,7 +507,7 @@ def make_handler(store, collector, watchdog, actions=None):
                         return self._json(app_api.pick_articles(qs.get("q")))
                     if p == "/api/app/incidents":
                         return self._json({"incidents": [dict(r) for r in store.q("SELECT id, title, severity, status, created_at, covered_by FROM incidents WHERE status IN ('active','inProgress') ORDER BY created_at DESC LIMIT 60")]})
-                if p in ("/app", "/today", "/results", "/todo", "/run", "/schedule", "/summary", "/people"):
+                if p in ("/app", "/today", "/results", "/todo", "/run", "/schedule", "/summary", "/people", "/updates"):
                     return self.static("/app.html")
                 if p == "/live":
                     return self.static("/show.html")
@@ -504,7 +543,7 @@ def make_handler(store, collector, watchdog, actions=None):
                 if p == "/setup/login":
                     from . import setup_api
                     return self._redirect(setup_api.login_url(self, qs.get("for", "fix")))
-                if p == "/" and "code" in qs and "state" in qs and self.person["role"] == "admin":
+                if p == "/" and "state" in qs and ("code" in qs or "error" in qs) and self.person["role"] == "admin":
                     from . import setup_api
                     try:
                         self.server.last_fix = setup_api.callback(qs)
@@ -512,6 +551,10 @@ def make_handler(store, collector, watchdog, actions=None):
                         self.server.last_fix = {"ok": False, "detail": str(e)[:300]}
                     fix = self.server.last_fix
                     access.record(store, "Signed in to connect or repair", "; ".join(map(str, fix.get("fixed") or [])) or fix.get("detail", ""))
+                    return self._redirect("/setup#checks")
+                if p == "/" and ("admin_consent" in qs or "error" in qs) and self.person["role"] == "admin":       # back from Microsoft's approval page
+                    from . import setup_api
+                    self.server.last_fix = setup_api.consent_result(qs)
                     return self._redirect("/setup#checks")
                 if p == "/setup":
                     return self.static("/setup.html")
@@ -576,6 +619,17 @@ def make_handler(store, collector, watchdog, actions=None):
             if not self._gate("POST", u.path):
                 return
             body = json.loads(raw or b"{}")
+            from . import updates
+            if u.path == "/api/updates/check":
+                updates.check(updates.AGAIN_AFTER_S)
+                return self._json(updates.status(store, self.person))
+            if u.path == "/api/updates/install":
+                try:
+                    return self._json(updates.install(store, str(body.get("version") or "")), 202)
+                except updates.Problem as e:
+                    return self._json({"error": e.title, "title": e.title, "detail": e.text, "kind": e.kind, "command": e.command}, e.status)
+            if updates.busy():            # the next version already has its copy of the data: a change made now would be lost
+                return self._json({"error": "updating", "status": "refused", "detail": "The cockpit is being updated. Try again in a minute."}, 503)
             if u.path.startswith("/api/people/"):
                 try:
                     if u.path == "/api/people/add":
@@ -601,7 +655,7 @@ def make_handler(store, collector, watchdog, actions=None):
                             kind, _, ref = str(k).partition(":")
                             b = app_api.brief(store, ref) if kind in ("threat", "answer", "fail") else None
                             access.record(store, "Marked a threat as handled" if kind == "threat" else "Dismissed a card", b["title"] if b else
-                                          {"unc": "Incidents with no agent", "budget": "Monthly budget", "sched": "Schedule: " + ref}.get(kind, str(k)[:80]))
+                                          {"unc": "Incidents with no agent", "budget": "Monthly budget", "sched": "Schedule: " + ref, "stopped": "Runs that did not start", "update": "New version " + ref}.get(kind, str(k)[:80]))
                         return self._json(app_api.ack(store, keys))
                     if u.path.startswith("/api/app/todo/"):
                         tid = u.path.rsplit("/", 1)[1]
@@ -610,9 +664,10 @@ def make_handler(store, collector, watchdog, actions=None):
                         access.record(store, {"done": "Finished a step", "dismissed": "Marked a step as not needed"}.get(body.get("status"), "Reopened a step"), t_[0]["title"] if t_ else tid)
                         return self._json(r)
                     if u.path == "/api/app/mode":
-                        p_ = config.load_profile()
-                        p_.setdefault("automation", {})["dry_run"] = body.get("mode") != "live"
-                        config.save_profile(p_)
+                        with config.changing:
+                            p_ = config.load_profile()
+                            p_.setdefault("automation", {})["dry_run"] = body.get("mode") != "live"
+                            config.save_profile(p_)
                         access.record(store, "Switched to dry run" if p_["automation"]["dry_run"] else "Went live")
                         return self._json({"mode": "dry_run" if p_["automation"]["dry_run"] else "live"})
                     if u.path == "/api/app/run" and actions:
@@ -698,11 +753,14 @@ def make_handler(store, collector, watchdog, actions=None):
                 return self._json({"error": "not found"}, 404)
             b = f.read_bytes()
             if f.suffix == ".html":  # stamp local scripts and styles with the build, so a deploy is never hidden by a cached copy
+                from . import updates
                 v = ASSET_VERSION.encode()
                 js = lambda o: json.dumps(o).replace("<", "\\u003c").encode()
                 b = re.sub(rb'((?:src|href)="(?!https?:|//|#|data:)[^"?]+\.(?:js|css))"', rb'\1?v=' + v + rb'"', b)
-                b = b.replace(b"<head>", b'<head><script>window.COCKPIT_V="' + v + b'";window.COCKPIT_ME=' + js(self._me()) + b";window.COCKPIT_NOTICE=" + js(notice)
+                b = b.replace(b"<head>", b'<head><script>window.COCKPIT_V="' + v + b'";window.COCKPIT_VERSION="' + updates.VERSION.encode() + b'";window.COCKPIT_ME=' + js(self._me()) + b";window.COCKPIT_NOTICE=" + js(notice)
                               + b";document.documentElement.dataset.role=(COCKPIT_ME.role||'none')</script>", 1)
+                self.nonce = secrets.token_urlsafe(18)
+                b = re.sub(rb"<script(?=[ >])", b'<script nonce="' + self.nonce.encode() + b'"', b)
             self.send_response(code)
             self.send_header("Content-Type", mimetypes.guess_type(str(f))[0] or "application/octet-stream")
             self.send_header("Cache-Control", "no-store" if f.suffix in (".html", ".js", ".css", ".json") else "no-cache")
@@ -714,9 +772,10 @@ def make_handler(store, collector, watchdog, actions=None):
 
 
 def serve(store, collector, watchdog, port=None, actions=None):
-    from . import app_api
+    from . import app_api, updates
     app_api.init(store)
     access.init(store)
+    updates.started(store)
     srv = ThreadingHTTPServer((config.BIND, port or config.PORT), make_handler(store, collector, watchdog, actions))
     srv.daemon_threads = True
     return srv

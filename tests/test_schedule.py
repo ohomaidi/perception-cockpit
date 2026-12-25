@@ -175,6 +175,35 @@ class Budget(unittest.TestCase):
             json.dumps(p)
 
 
+class Junk(unittest.TestCase):
+    def test_no_answer_can_break_the_schedule_page(self):
+        """Answers are saved as sent; whatever they hold, the schedule made from them must still open."""
+        junk = ("<img src=x>", ["<b>"], {"x": 1}, 5, -1, None, [], [None], [{"x": 1}], "", [5], [{"domain": 5}], [{"subscription_id": 5}],
+                [{"subscription_id": "s", "name": 5}], 1e99, True)
+        for i in presets.QUESTIONS:
+            for v in junk:
+                with self.subTest(question=i, answer=v):
+                    a = presets.clean({**presets.defaults(), i: v})
+                    presets.key(a)
+                    json.dumps(schedule.finish(schedule.suggest(a, schedule.STANDARD)))
+
+
+class Feeds(unittest.TestCase):
+    def test_a_feed_cannot_reach_inside(self):
+        """A feed address someone added must not make the cockpit read its own files or Azure's internal addresses."""
+        from cockpit import scheduler
+        dns = lambda ip: mock.patch.object(scheduler.socket, "getaddrinfo", lambda *a, **k: [(2, 1, 6, "", (ip, 443))])
+        opened = mock.patch.object(scheduler.urllib.request, "build_opener", side_effect=AssertionError("fetched"))
+        for url, ip in (("file:///data/profile.json", "8.8.8.8"), ("http://example.com/feed", "8.8.8.8"), ("https://vault.example/feed", "10.61.2.4"),
+                        ("https://meta.example/", "169.254.169.254"), ("https://me.example/", "127.0.0.1"), ("https://six.example/", "::1")):
+            with self.subTest(url), dns(ip), opened, self.assertRaises(ValueError):
+                scheduler._read_feed(url)
+        with dns("10.0.0.5"), self.assertRaises(ValueError):          # nor by redirecting there
+            scheduler._PublicRedirects().redirect_request(None, None, 302, "", {}, "https://inside.example/")
+        with dns("8.8.8.8"):
+            scheduler._public("https://www.microsoft.com/en-us/security/blog/feed/")
+
+
 class Running(unittest.TestCase):
     """The limits at run time, against a scratch database and a stand-in for Perception."""
 
@@ -189,6 +218,8 @@ class Running(unittest.TestCase):
             def call(self, tool, args=None, **k):
                 if tool == "list_playbooks":
                     return {"value": [{**c, "id": c["uniqueName"]} for c in schedule.STANDARD]}
+                if tool == "list_sessions":
+                    return {"value": []}
                 test.calls.append(args)
                 return {"id": f"s{len(test.calls)}"}
         self.mcp = MCP()
@@ -217,6 +248,36 @@ class Running(unittest.TestCase):
         m = mock.patch.object(watchdog.Watchdog, "in_business_hours", staticmethod(lambda: open_))
         m.start()
         self.addCleanup(m.stop)
+
+    def test_poll_uses_the_wait_from_the_schedule(self):
+        """2 minutes on the Schedule page means 2 minutes, whatever the time of the 'uncovered' warning."""
+        self.use(platform__scu_budget=None)
+        self.profile["automation"]["watchdog"].update(after_min=2, severities=["high"], after_hours_severities=["high"])
+        ago = lambda m: (datetime.now(timezone.utc) - timedelta(minutes=m)).strftime("%Y-%m-%dT%H:%M:%SZ")
+        inc = {"id": 7, "severity": "high", "status": "active", "displayName": "Something", "alerts": []}
+        with mock.patch.object(config, "UNCOVERED_AFTER_MIN", 15):
+            for minutes, started in ((1, 0), (3, 1)):
+                with mock.patch.object(self.wd, "fetch", lambda: [{**inc, "createdDateTime": ago(minutes)}]):
+                    self.wd.poll()
+                self.assertEqual(len(self.calls), started, f"{minutes} min old")
+        self.assertEqual(self.st.q("SELECT id FROM events WHERE kind='uncovered'"), [])
+
+    def test_incident_shows_its_agent_at_once(self):
+        from cockpit import server
+        self.use(platform__scu_budget=None)
+        self.profile["automation"]["watchdog"].update(after_min=2, severities=["high"], after_hours_severities=["high"])
+        at = (datetime.now(timezone.utc) - timedelta(minutes=5)).strftime("%Y-%m-%dT%H:%M:%SZ")
+        inc = [{"id": n, "severity": sev, "status": "active", "displayName": "Something", "alerts": [{"id": f"al{n}"}], "createdDateTime": at}
+               for n, sev in ((7, "high"), (8, "low"), (9, "low"))]
+        label = lambda n: server.incident_agent(self.st, json.loads(self.st.q("SELECT covered_by FROM incidents WHERE id=?", (str(n),))[0]["covered_by"]))["label"]
+        with mock.patch.object(self.wd, "fetch", lambda: inc):
+            for _ in range(2):                                # the second look comes before the run itself is collected
+                self.wd.poll()
+                self.assertEqual([label(7), label(8)], ["Agent starting", "No agent yet"])
+            self.assertEqual(len(self.calls), 1)
+            self.actions.start("manual", "Triage alert", self.actions.inputs_for("Triage alert", "al8"), "m:al8")
+            self.assertEqual([label(8), label(9)], ["Agent starting", "No agent yet"])
+        self.assertEqual(self.st.q("SELECT COUNT(*) n FROM events WHERE kind='covered'")[0]["n"], 2)
 
     def test_wait_until_business_hours(self):
         self.use(reactive__after_hours=presets.AFTER_WAIT, reactive__crown_jewels=["VIP"], platform__scu_budget=None)

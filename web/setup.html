@@ -3,59 +3,62 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23B794FF' stroke-width='2'%3E%3Ccircle cx='12' cy='12' r='3.6' fill='%23B794FF'/%3E%3Ccircle cx='12' cy='12' r='9.5'/%3E%3C/svg%3E">
 <title>Perception Cockpit · Setup</title>
+<link rel="stylesheet" href="/core/palette.css">
+<script src="/core/mode.js"></script>
 <link rel="stylesheet" href="/core/schedule-editor.css">
 <style>
-:root{--bg:#05070E;--panel:#0C1020;--panel2:#111729;--ink:#F2F3FA;--ink2:#A8AEC8;--ink3:#737B98;--accent:#B794FF;--accent2:#7B5CFF;--green:#34D399;--red:#FF6B7A;--amber:#FFC46B;--line:rgba(150,170,255,.14);
- --font:"Segoe UI Variable Display","Segoe UI",-apple-system,"SF Pro Display",system-ui,sans-serif;--mono:"SF Mono",Menlo,Consolas,monospace}
+:root{--font:"Segoe UI Variable Display","Segoe UI",-apple-system,"SF Pro Display",system-ui,sans-serif;--mono:"SF Mono",Menlo,Consolas,monospace}
 *{box-sizing:border-box}html,body{margin:0;height:100%;background:var(--bg);color:var(--ink);font:14px/1.5 var(--font)}
 button,input,select,textarea{font:inherit;color:inherit}
 .app{display:grid;grid-template-columns:280px 1fr;height:100vh}
-nav{border-right:1px solid var(--line);padding:24px 16px;overflow:auto;background:linear-gradient(180deg,#0A0E1C,#05070E)}
+nav{border-right:1px solid var(--line);padding:24px 16px;overflow:auto;background:linear-gradient(180deg,var(--side),var(--bg))}
 .brand{display:flex;gap:10px;align-items:center;margin:0 8px 24px}.brand b{letter-spacing:.18em;font-size:13px}.brand span{display:block;font-size:12px;color:var(--ink2)}
 .step{display:flex;gap:10px;align-items:center;width:100%;text-align:left;background:none;border:0;padding:9px 10px;border-radius:9px;cursor:pointer;color:var(--ink2)}
-.step:hover{background:rgba(255,255,255,.03)}.step.on{background:rgba(183,148,255,.12);color:var(--ink)}
+.step:hover{background:rgba(var(--w),.03)}.step.on{background:rgba(var(--a),.12);color:var(--ink)}
 .step i{width:22px;height:22px;border-radius:50%;border:1px solid var(--line);display:inline-flex;align-items:center;justify-content:center;font:600 11px var(--font);font-style:normal;flex:none}
-.step.done i{background:var(--accent);border-color:var(--accent);color:#120E22}
+.step.done i{background:var(--accent);border-color:var(--accent);color:var(--on-accent)}
 main{overflow:auto;padding:36px 48px 120px}
-.wrap{max-width:920px}
+.wrap{max-width:920px}.corner{position:fixed;top:16px;right:22px;z-index:9;display:flex;gap:8px}.btn.icon{display:inline-flex;align-items:center;padding:8px 9px;color:var(--ink2)}
 h1{font-size:26px;margin:0 0 6px}.why{color:var(--ink2);margin:0 0 26px}
 .q{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:16px 18px;margin-bottom:12px}
 .q .t{font-weight:600}.q .h{font-size:12.5px;color:var(--ink3);margin-top:3px}.q .d{font-size:11.5px;color:var(--ink3);margin-top:8px}.q .d b{color:var(--ink2);font-weight:600}
 .ctl{margin-top:10px}
 input[type=text],input[type=number],textarea,select{width:100%;background:var(--panel2);border:1px solid var(--line);border-radius:9px;padding:9px 11px;outline:none}
-input:focus,textarea:focus,select:focus{border-color:rgba(183,148,255,.6)}
+input:focus,textarea:focus,select:focus{border-color:rgba(var(--a),.6)}
 textarea{min-height:84px;resize:vertical;font-family:var(--mono);font-size:12.5px}
 .seg{display:flex;flex-wrap:wrap;gap:6px}.seg button{padding:7px 12px;border-radius:999px;border:1px solid var(--line);background:var(--panel2);cursor:pointer;color:var(--ink2)}
-.seg button.on{background:rgba(183,148,255,.18);border-color:rgba(183,148,255,.6);color:var(--ink)}
-.sw{position:relative;width:44px;height:24px;border-radius:999px;background:#273049;border:0;cursor:pointer}.sw::after{content:"";position:absolute;top:3px;left:3px;width:18px;height:18px;border-radius:50%;background:#fff;transition:.2s}
+.seg button.on{background:rgba(var(--a),.18);border-color:rgba(var(--a),.6);color:var(--ink)}
+.sw{position:relative;width:44px;height:24px;border-radius:999px;background:var(--off);border:0;cursor:pointer}.sw::after{content:"";position:absolute;top:3px;left:3px;width:18px;height:18px;border-radius:50%;background:#fff;transition:.2s}
 .sw.on{background:var(--accent)}.sw.on::after{left:23px}
 .grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}.grid label{font-size:12.5px;color:var(--ink2)}.grid input{margin-top:4px}
 table{width:100%;border-collapse:collapse}th{font-size:11px;letter-spacing:.08em;text-transform:uppercase;color:var(--ink3);text-align:left;padding:6px 6px;font-weight:600}
 td{padding:4px 6px;vertical-align:middle}td input[type=text]{padding:7px 9px}
 .btn{color:var(--ink);padding:10px 16px;border-radius:10px;border:1px solid var(--line);background:var(--panel2);cursor:pointer;font-weight:600;text-decoration:none;display:inline-flex;gap:8px;align-items:center}
-.btn.primary{background:var(--accent);border-color:var(--accent);color:#120E22}.btn.sm{padding:6px 10px;font-size:12px}.btn[disabled]{opacity:.5;cursor:not-allowed}
-.bar{position:fixed;left:280px;right:0;bottom:0;padding:14px 48px;border-top:1px solid var(--line);background:rgba(5,7,14,.92);backdrop-filter:blur(10px);display:flex;gap:10px;align-items:center}
+.btn.primary{background:var(--accent);border-color:var(--accent);color:var(--on-accent)}.btn.sm{padding:6px 10px;font-size:12px}.btn[disabled]{opacity:.5;cursor:not-allowed}
+.bar{position:fixed;left:280px;right:0;bottom:0;padding:14px 48px;border-top:1px solid var(--line);background:rgba(var(--glass),.92);backdrop-filter:blur(10px);display:flex;gap:10px;align-items:center}
 .bar .sp{flex:1;color:var(--ink3);font-size:12.5px}
 .check{display:flex;gap:12px;align-items:flex-start;padding:12px 0;border-top:1px solid var(--line)}.check:first-child{border-top:0}
 .dot{width:10px;height:10px;border-radius:50%;margin-top:6px;flex:none}.ok{background:var(--green)}.bad{background:var(--red)}.wait{background:var(--ink3)}
 .plan td{border-top:1px solid var(--line);padding:10px 6px}.plan .why{font-size:12.5px;color:var(--ink2)}
-.pill{font-size:11px;font-weight:700;padding:2px 8px;border-radius:999px;background:rgba(183,148,255,.15);color:#D9CCFF;white-space:nowrap}
+.pill{font-size:11px;font-weight:700;padding:2px 8px;border-radius:999px;background:rgba(var(--a),.15);color:var(--a-ink);white-space:nowrap}
 .note{font-size:13px;color:var(--ink2);padding:6px 0}
 .cstep{display:flex;gap:14px;align-items:center;padding:12px 0;border-top:1px solid var(--line)}.cstep:first-child{border-top:0}
 .cnum{width:28px;height:28px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-weight:700;font-size:13px;flex:none;border:1px solid var(--line)}
-.cstep.done .cnum{background:var(--green);border-color:var(--green);color:#04140C}.cstep.todo .cnum{border-color:var(--amber);color:var(--amber)}
-.banner{border-radius:12px;padding:12px 14px;margin:0 0 14px;font-size:14px}.banner.good{background:rgba(52,211,153,.12);border:1px solid rgba(52,211,153,.4);color:#BDF5DC}.banner.bad{background:rgba(255,107,122,.1);border:1px solid rgba(255,107,122,.4);color:#FFD0D6}.note b{color:var(--amber)}
+.cstep.done .cnum{background:var(--green);border-color:var(--green);color:var(--on-green)}.cstep.todo .cnum{border-color:var(--amber);color:var(--amber)}
+.banner{border-radius:12px;padding:12px 14px;margin:0 0 14px;font-size:14px}.banner.good{background:rgba(var(--g),.12);border:1px solid rgba(var(--g),.4);color:var(--green-ink)}.banner.bad{background:rgba(var(--r),.1);border:1px solid rgba(var(--r),.4);color:var(--red-ink)}.note b{color:var(--amber)}
 .kpis{display:flex;gap:14px;flex-wrap:wrap;margin:6px 0 18px}.kpi{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:12px 16px}.kpi b{display:block;font-size:22px}.kpi span{font-size:12px;color:var(--ink2)}
 .radio{display:flex;gap:12px;flex-wrap:wrap}.radio label{flex:1;min-width:260px;background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:14px;cursor:pointer}
-.radio input{accent-color:var(--accent);margin-right:8px}.radio label.on{border-color:rgba(183,148,255,.7)}
+.radio input{accent-color:var(--accent);margin-right:8px}.radio label.on{border-color:rgba(var(--a),.7)}
+@media (max-width:820px){.app{grid-template-columns:minmax(0,1fr);height:auto;overflow:visible}html,body{overflow:auto;height:auto}nav{border-right:0;border-bottom:1px solid var(--line);padding:14px 16px}nav #appnav{display:none}.brand b{letter-spacing:.06em;font-size:12px}.brand{max-width:190px}.brand span{font-size:11px}main{padding:22px 16px 110px;overflow:visible}.bar{left:0;padding:12px 16px}.corner{top:10px;right:12px}.cstep{flex-wrap:wrap}.grid{grid-template-columns:1fr}}
 </style>
 </head>
 <body>
 <div class="app">
- <nav><div class="brand"><svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="#B794FF" stroke-width="1.5" aria-hidden="true"><circle cx="12" cy="12" r="3.4"/><circle cx="12" cy="12" r="7" stroke-opacity=".6"/><circle cx="12" cy="12" r="10.4" stroke-dasharray="2.5 2.5" stroke-opacity=".5"/></svg>
+ <nav><div class="brand"><svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" style="color:var(--accent)" stroke-width="1.5" aria-hidden="true"><circle cx="12" cy="12" r="3.4"/><circle cx="12" cy="12" r="7" stroke-opacity=".6"/><circle cx="12" cy="12" r="10.4" stroke-dasharray="2.5 2.5" stroke-opacity=".5"/></svg>
   <div><b>PERCEPTION COCKPIT</b><span>Setup</span></div></div><div id="steps"></div><div id="appnav" style="margin-top:22px;border-top:1px solid var(--line);padding-top:14px"></div></nav>
- <a id="exitSetup" href="/" style="position:fixed;top:16px;right:22px;z-index:9;text-decoration:none" class="btn">✕ Exit setup</a>
+ <div class="corner"><button class="btn icon" data-modebtn></button><a id="exitSetup" href="/" style="text-decoration:none" class="btn">✕ Exit setup</a></div>
  <main><div class="wrap" id="page"><h1>Checking your setup…</h1><p class="why">Testing the connection to Perception and Defender, the agents' permissions and threat intelligence access. This takes a few seconds.</p></div></main>
 </div>
 <div class="bar"><span class="sp" id="hint"></span><button class="btn" id="back">Back</button><button class="btn primary" id="next">Next</button></div>
@@ -73,8 +76,8 @@ function buildSteps() { const qs = S.questionnaire.sections.flatMap(s => s.quest
 const post = (u, b) => fetch(u, { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Cockpit': '1' }, body: JSON.stringify(b) }).then(r => r.json());
 
 async function load() { S = await fetch('/api/setup').then(r => r.json()); A = { ...S.defaults, ...(S.answers || {}) };
-  buildSteps();
-  if (location.hash === '#checks') step = 0; render(); }
+  buildSteps(); if (S.last_fix && S.last_fix.consent) approvedAt = Date.now();
+  if (location.hash === '#checks') step = 0; render(); if (waiting() && !consentOk()) watchConsent(); }
 
 function visible(q) { if (!q.show_if) return true; return Object.entries(q.show_if).every(([k, vals]) => vals.includes(A[k])); }
 
@@ -95,11 +98,26 @@ function ctl(q) { const v = A[q.id], id = q.id;
 function renderSection(sec) { return `<h1>${esc(sec.title)}</h1><p class="why">${esc(sec.why)}</p>` + sec.questions.filter(visible).map(q => `<div class="q"><div class="t">${esc(q.text)}</div>${q.help ? `<div class="h">${esc(q.help)}</div>` : ''}
   <div class="ctl">${ctl(q)}</div><div class="d"><b>What it changes:</b> ${esc(q.changes)}</div></div>`).join(''); }
 
+// Microsoft can take a few minutes to apply an approval. After coming back from its page, look again by itself.
+let approvedAt = 0, watching = 0;
+const waiting = () => approvedAt && Date.now() - approvedAt < 180000;
+const consentOk = () => ((S.checks || []).find(x => x.name === 'Admin consent') || {}).ok;
+function consentText() { const m = S.consent_missing || [], why = ((S.checks || []).find(x => x.name === 'Admin consent') || {}).detail || '';
+  if (waiting()) return 'Approved. Microsoft can take a few minutes to apply it. This page checks again by itself.';
+  if (approvedAt && m.length) return `Still missing: ${m.join(', ')}. If you approved a moment ago, wait a few minutes and use Check again. If it stays, these permissions may not be on the cockpit's app registration.`;
+  if (m.length) return `A Global Administrator approves the cockpit's permissions once. Not approved yet: ${m.join(', ')}.`;
+  return why || "A Global Administrator approves the cockpit's permissions once."; }
+async function watchConsent() { if (watching) return; watching = 1;
+  while (waiting() && !consentOk()) { await new Promise(r => setTimeout(r, 5000)); if (STEPS[step].id !== 'connect') break;
+    const fix = S.last_fix, r = await fetch('/api/setup').then(r => r.json()).catch(() => null); if (!r || !r.checks || STEPS[step].id !== 'connect') continue;
+    S = r; if (!S.last_fix) S.last_fix = fix; render(); }
+  watching = 0; if (STEPS[step].id === 'connect') render(); }
+
 function renderConnect() { const c = S.checks || [], ag = S.agents, ok = n => (c.find(x => x.name.startsWith(n)) || {}).ok, det = n => (c.find(x => x.name.startsWith(n)) || {}).detail || '';
   const who = S.perception_user;
   const steps = [
-    { t: 'Admin consent', done: ok('Defender incidents') && ok('Agent permissions'), doneText: "Granted. The cockpit's permissions work.",
-      todo: 'A Global Administrator approves the cockpit\'s permissions once.', action: S.consent_url ? `<a class="btn primary" href="${esc(S.consent_url)}&redirect_uri=${encodeURIComponent(location.origin + '/')}">Grant admin consent</a>` : '' },
+    { t: 'Admin consent', done: ok('Admin consent'), doneText: "Granted. The cockpit has every permission it needs.",
+      todo: consentText(), action: S.consent_url && !waiting() ? `<a class="btn primary" href="${esc(S.consent_url)}&redirect_uri=${encodeURIComponent(location.origin + '/')}">Grant admin consent</a>` : '' },
     { t: 'Perception', done: ok('Perception connection'), doneText: who ? `Connected as ${who}. Scheduled runs start under this account.` : det('Perception connection'),
       todo: 'A Security Administrator who can run Perception signs in once. The cockpit keeps the sign-in renewed by itself.', action: '<a class="btn primary" href="/setup/login?for=perception">Sign in to Perception</a>' },
     { t: 'Perception agents', done: ok('Perception agents'), doneText: 'Every Perception agent is set up, each with its own Entra identity.',
@@ -111,7 +129,7 @@ function renderConnect() { const c = S.checks || [], ag = S.agents, ok = n => (c
   const n = steps.filter(s => s.done).length, all = n === steps.length;
   const fix = S.last_fix;
   return `<h1>Connect</h1><p class="why">${all ? 'Everything is connected. Continue to set up the schedule, or import one from another cockpit.' : `${n} of ${steps.length} done. Finish the steps marked below, then continue.`}</p>
-  ${fix ? `<div class="banner ${fix.ok ? 'good' : 'bad'}">${fix.ok ? '✓ ' + esc((fix.fixed || []).join(' · ')) : '<b>That sign-in did not complete.</b> ' + esc(fix.detail)}</div>` : ''}
+  ${fix && !fix.consent ? `<div class="banner ${fix.ok ? 'good' : 'bad'}">${fix.ok ? '✓ ' + esc((fix.fixed || []).join(' · ')) : `<b>${esc(fix.title || 'That sign-in did not complete.')}</b> ` + esc(fix.detail)}</div>` : ''}
   <div class="q">${steps.map((s, i) => `<div class="cstep ${s.done ? 'done' : 'todo'}"><div class="cnum">${s.done ? '✓' : i + 1}</div><div style="flex:1"><div class="t">${esc(s.t)}</div><div class="h">${esc(s.done ? s.doneText : s.todo)}</div></div>${s.done ? '' : s.action}</div>`).join('')}
    <div style="margin-top:10px"><button class="btn" id="recheck">Check again</button></div></div>
   <div class="q" style="display:flex;gap:14px;align-items:center;flex-wrap:wrap"><div style="flex:1;min-width:260px"><div class="t">Moving from another cockpit?</div><div class="h">Import a setup file to bring over its answers, schedule and automation settings. It arrives in dry run: nothing starts until you go live.</div></div>

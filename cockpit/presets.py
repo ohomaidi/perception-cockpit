@@ -51,14 +51,18 @@ def clean(answers):
         if t == "number":
             a[i] = None if q.get("blank_ok") and v in (None, "") else _num(v, a[i])
         elif t == "table" and q.get("rows"):
-            a[i] = {k: _num((v or {}).get(k, d), 0) for k, d in a[i].items()}
+            a[i] = {k: _num(v.get(k, d), 0) for k, d in a[i].items()} if isinstance(v, dict) else a[i]
         elif t == "times":
-            ok = [x for x in (v or []) if re.fullmatch(r"([01]?\d|2[0-3]):[0-5]\d", str(x))]
+            ok = [x for x in (v if isinstance(v, list) else []) if re.fullmatch(r"([01]?\d|2[0-3]):[0-5]\d", str(x))]
             a[i] = [f"{int(x.split(':')[0]):02d}:{x.split(':')[1]}" for x in ok] if len(ok) >= q.get("min", 0) else a[i]
         elif t in ("choice", "band"):
             a[i] = v if v in q["options"] or (v is None and q.get("default") is None) else a[i]
-        elif t in ("list", "multi", "table"):
-            a[i] = list(v or []) or ([] if t != "multi" else None)
+        elif t == "multi":                # only answers the question offers
+            a[i] = [x for x in v if x in q["options"]] or None if isinstance(v, list) else a[i]
+        elif t == "list":
+            a[i] = [x for x in v if isinstance(x, str)] if isinstance(v, list) else [] if v is None else a[i]
+        elif t == "table":
+            a[i] = [x for x in v if isinstance(x, dict)] if isinstance(v, list) else [] if v is None else a[i]
         elif v is not None:
             a[i] = v
     if str(got.get("reactive.after_hours", "")).startswith("Agents only recommend"):
@@ -66,8 +70,8 @@ def clean(answers):
     a["webapp.sites"] = [{"domain": s["domain"].strip(), "verified": bool(s.get("verified")),
                           "critical": bool(s.get("critical")) or str(s.get("criticality", "")).lower() in ("high", "critical"),
                           "staging": bool(s.get("staging")) or str(s.get("environment", "")).lower() == "staging"}
-                         for s in a["webapp.sites"] if (s.get("domain") or "").strip()]
-    a["exposure.subscriptions"] = [s for s in a["exposure.subscriptions"] if s.get("subscription_id")]
+                         for s in a["webapp.sites"] if isinstance(s.get("domain"), str) and s["domain"].strip()]
+    a["exposure.subscriptions"] = [s for s in a["exposure.subscriptions"] if isinstance(s.get("subscription_id"), str) and s["subscription_id"]]
     return a
 
 

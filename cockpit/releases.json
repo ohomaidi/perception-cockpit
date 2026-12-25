@@ -1,0 +1,20 @@
+[
+ {
+  "version": "1.0.0",
+  "date": "2026-12-25",
+  "notes": [
+   "Updates: the cockpit looks for new versions by itself, and an admin installs them from the Updates page. If a new version does not start, the previous one comes back.",
+   "A cockpit in Azure now stays on its version until an admin updates it. A restart no longer brings in a newer one.",
+   "Light and dark mode: the switch is in the top bar, and each browser remembers the choice.",
+   "Schedule: changing a schedule or going live no longer starts a run for a time that has already passed. A run that fails to start is tried again later, at most four times.",
+   "Schedule: a run missed while the cockpit was down starts up to three hours late. Any that did not run at all are shown on Today.",
+   "Budget: when the month's budget is used up, every page says so, and says when automatic runs start again.",
+   "Agents pick up incidents after the wait set on the Schedule page. Before, they waited at least 15 minutes. An incident shows its agent as soon as the agent starts.",
+   "Live view: one small notice in the corner replaces the large pop-ups, and text is readable in every theme.",
+   "Phones and small screens: the app, setup and the Live view now fit.",
+   "PDF: reports, the data view and the Live view export completely, and look the same from light and dark mode.",
+   "Setup: Admin consent turns green once it is approved. Before, it could stay yellow for up to an hour, or for as long as an agent still needed a fix (issue 1).",
+   "Security: browser protections on every page, news feeds limited to public addresses, and a security page for your own review (docs/SECURITY.md)."
+  ]
+ }
+]

@@ -42,6 +42,18 @@ def search_articles(query, top=15):
     return sorted(d.get("value", []), key=lambda a: a.get("createdDateTime") or "", reverse=True)
 
 
+def newest_articles(top=50):
+    """The newest articles, whatever they are about. A search ranks by relevance and leaves some of the newest out."""
+    d = _get(f"/articles?$orderby=createdDateTime%20desc&$top={top}&$select=id,title,createdDateTime") or {}
+    return sorted(d.get("value", []), key=lambda a: a.get("createdDateTime") or "", reverse=True)
+
+
+def newest_article(store):
+    seen = _seen(store)
+    art = next((a for a in newest_articles() if a["id"] not in seen), None)
+    return (art, None) if art else (None, "no new threat intelligence article since the last run")
+
+
 def profile(name):
     """The actor or tool profile for a name or alias: {'id','title','kind','aliases'} or None."""
     q = urllib.parse.quote(f'"{name}"')
@@ -84,9 +96,9 @@ CVE_RE = re.compile(r"CVE-\d{4}-\d{4,}", re.I)
 
 
 def newest_exploited_cve_article(store):
-    """Newest unseen vulnerability write-up; when it names CVEs, prefer one Graph marks as actively exploited."""
+    """Newest unseen write-up about an exploited vulnerability: Graph marks its CVE as exploited, or its title says so."""
     seen = _seen(store)
-    arts = [a for q in ("actively exploited", "vulnerability", "Vulnerability Profile") for a in search_articles(q)]
+    arts = newest_articles() + [a for q in ("actively exploited", "vulnerability", "Vulnerability Profile") for a in search_articles(q)]
     uniq, ids = [], set()
     for a in sorted(arts, key=lambda a: a.get("createdDateTime") or "", reverse=True):
         if a["id"] not in ids and a["id"] not in seen and re.search(r"vulnerab|CVE-|exploit", a["title"], re.I):
@@ -94,7 +106,7 @@ def newest_exploited_cve_article(store):
             uniq.append(a)
     for a in uniq:
         cves = CVE_RE.findall(a["title"])
-        if not cves:
+        if not cves and re.search(r"exploit", a["title"], re.I) and re.search(r"vulnerab|zero.?day|flaw", a["title"], re.I):
             return a, None
         for c in cves:
             v = _get(f"/vulnerabilities/{c.upper()}?$select=id,activeExploitsObserved,priorityScore") or {}

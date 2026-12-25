@@ -38,7 +38,7 @@ const AU = { ctx: null, on: true,
 };
 
 /* ---------- scene ---------- */
-let renderer, scene, camera, GLOW, WIN, crown, crownHalo, hqLbl, tip, banner, PT, pMeta, pNext = 0, skyTex, skyCtx;
+let renderer, scene, camera, GLOW, WIN, crown, crownHalo, hqLbl, tip, PT, pMeta, pNext = 0, skyTex, skyCtx;
 const AG = {}, CARS = [], INC = {}, ROADS = {}, PICK = [], SCRL = [];
 const domLbl = (cls, text, color) => { const e = document.createElement('div'); e.className = cls; e.textContent = text; e.style.color = color; labels.appendChild(e); return e; };
 const hq = { flash: 0 };
@@ -66,7 +66,7 @@ function buildScene() {
   Object.entries(SECTOR).forEach(([team, [a0, a1]]) => { const c = TEAMC[team], t0 = a0 * Math.PI / 180, tl = (a1 - a0) * Math.PI / 180;
     const w = new THREE.Mesh(new THREE.RingGeometry(70, 262, 48, 1, t0, tl), new THREE.MeshBasicMaterial({ color: c, transparent: true, opacity: .07, side: THREE.DoubleSide, depthWrite: false })); w.rotation.x = Math.PI / 2; w.position.y = .6; scene.add(w);
     const edge = new THREE.Mesh(new THREE.RingGeometry(258, 262, 48, 1, t0, tl), new THREE.MeshBasicMaterial({ color: c, transparent: true, opacity: .5, side: THREE.DoubleSide })); edge.rotation.x = Math.PI / 2; edge.position.y = .9; scene.add(edge);
-    const mid = (a0 + a1) / 2 * Math.PI / 180; SCRL.push({ el: domLbl('distLbl', W.TEAM[team] + ' district', '#' + c.getHexString()), p: new V3(Math.cos(mid) * 266, 0, Math.sin(mid) * 266) }); });
+    const mid = (a0 + a1) / 2 * Math.PI / 180; SCRL.push({ el: domLbl('distLbl', W.TEAM[team] + ' district', '#' + c.clone().lerp(new THREE.Color('#ffffff'), .35).getHexString()), p: new V3(Math.cos(mid) * 266, 0, Math.sin(mid) * 266) }); });
   { const pts = []; for (let i = 0; i <= 80; i++) { const a = (-20 - i * 140 / 80) * Math.PI / 180; pts.push(new V3(Math.cos(a) * PERIM, .4, Math.sin(a) * PERIM)); }
     scene.add(new THREE.Line(new THREE.BufferGeometry().setFromPoints(pts), new THREE.LineBasicMaterial({ color: COL.yellow, transparent: true, opacity: .45 })));
     [[0, 'now'], [24, '1 day'], [72, '3 days'], [168, '7 days']].forEach(([h, t]) => { const a = (-20 - Math.min(1, h / 168) * 140) * Math.PI / 180; SCRL.push({ el: domLbl('clkLbl', t, '#FFE066'), p: new V3(Math.cos(a) * (PERIM - 22), 0, Math.sin(a) * (PERIM - 22)) });
@@ -81,7 +81,6 @@ function buildScene() {
   PT = { p: new Float32Array(1200 * 3), c: new Float32Array(1200 * 3) }; const pg = new THREE.BufferGeometry(); pg.setAttribute('position', new THREE.BufferAttribute(PT.p, 3)); pg.setAttribute('color', new THREE.BufferAttribute(PT.c, 3)); PT.g = pg;
   scene.add(new THREE.Points(pg, new THREE.PointsMaterial({ size: 5, map: GLOW, vertexColors: true, transparent: true, depthWrite: false, blending: BLEND }))); pMeta = [...Array(1200)].map(() => ({ life: 0 }));
   tip = document.createElement('div'); tip.id = 'heistTip'; document.body.appendChild(tip);
-  banner = document.createElement('div'); banner.id = 'heistBanner'; banner.innerHTML = '<div class="b1"></div><div class="b2"></div>'; document.body.appendChild(banner);
   cam = W.OrbitCam(camera, renderer.domElement, { target: [0, 20, -30], dist: 560, yaw: 0, pitch: .8, min: 80, max: 1600 });
   addEventListener('resize', resize); resize(); sky(U.localHours());
 }
@@ -137,9 +136,8 @@ function car(k, c, back, onArrive) { const A = AG[k]; if (M.fastForward || CARS.
   CARS.push({ g, from: back ? b : a, to: back ? a : b, t: 0, dur: U.reduced ? .01 : 1.6, c, onArrive, tail: 0 }); ROADS[k].material.opacity = .55; AU.engine(1.6); }
 function burst(p, c, n = 10, up = 30) { if (M.fastForward) return; for (let i = 0; i < n; i++) { const k = pNext = (pNext + 1) % 1200; Object.assign(pMeta[k], { life: 1, x: p.x + U.rand(-5, 5), y: p.y + U.rand(0, 6), z: p.z + U.rand(-5, 5), vx: U.rand(-14, 14), vy: U.rand(8, up), vz: U.rand(-14, 14), c, dec: .9 }); } }
 function typeInto(el, text) { clearInterval(el._ti); if (U.reduced || M.fastForward) { el.textContent = text; return; } let i = 0; el.textContent = ''; el._ti = setInterval(() => { i += 2; el.textContent = text.slice(0, i); if (i >= text.length) clearInterval(el._ti); }, 26); }
-let bannerT; function showBanner(t1, t2, cls) { if (M.fastForward) return; clearTimeout(bannerT); banner.className = 'on ' + (cls || ''); banner.querySelector('.b1').textContent = t1; banner.querySelector('.b2').textContent = t2 || ''; bannerT = setTimeout(() => banner.className = '', 5200); }
 function focusOn(k, byUser) { const A = AG[k]; if (!A) return; cam.flyTo({ target: [A.pos.x, A.h / 2 + 10, A.pos.z], dist: 200, yaw: Math.atan2(A.pos.x, A.pos.z), pitch: .5 }, byUser); }
-function director(k) { if (M.focused || U.reduced || M.fastForward || cam.idle() < 25) return; const A = AG[k]; if (A) cam.flyTo({ target: [A.pos.x * .45, 30, A.pos.z * .45], dist: 430 }); }
+function director(k) { if (M.focused || U.reduced || M.fastForward || cam.idle() < 25) return; const A = AG[k]; if (A) cam.flyTo({ target: [A.pos.x * .15, 20, -30 + A.pos.z * .12], dist: 535 }); }
 
 /* ---------- engine events ---------- */
 function wire() {
@@ -147,7 +145,7 @@ function wire() {
   on('enter', () => { AU.init(); hq.flash = 1; });
   on('settings', s => AU.set(s.sound)); on('layout', () => resize());
   on('mission_start', p => { hq.flash = 1; burst(new V3(0, 126, 0), COL.pink, 40, 60); hqLbl.querySelector('.ses').textContent = (p.title || '').slice(0, 90); hqLbl.querySelector('.cap').textContent = '';
-    showBanner(p.playbook || 'New mission', (p.title || '').slice(0, 80), 'start'); AU.tone(196, .9, .06, 'sawtooth', 0, 392); });
+    AU.tone(196, .9, .06, 'sawtooth', 0, 392); });
   on('reset', () => M.order.forEach(k => { const A = AG[k]; if (A) { A.el.querySelector('.tx').textContent = ''; A.el.querySelector('.ac').textContent = ''; } }));
   on('agent_state', ({ agent, st }) => { const A = AG[agent]; if (!A) return; A.el.classList.toggle('working', st === 'working'); A.el.classList.toggle('blocked', st === 'blocked'); const s = A.el.querySelector('.st'); s.textContent = st === 'idle' ? '' : st === 'done' ? 'report in' : st;
     s.style.color = st === 'working' ? A.hex : st === 'blocked' ? '#FFB347' : st === 'done' ? '#7BFFC0' : ''; if (st === 'working') A.flash = 1; });
@@ -158,7 +156,7 @@ function wire() {
   on('blocked', p => { const A = AG[p.agent]; if (!A) return; if (p.hard) { A.siren = 4; A.flash = 1; AU.siren(); } else { A.flash = Math.max(A.flash, .6); burst(A.pos.clone().setY(A.h), COL.orange, 6); } });
   on('needs_input', () => AU.siren());
   on('agent_done', p => { const A = AG[p.agent]; if (!A) return; A.flash = 1; burst(A.pos.clone().setY(A.h + 10), COL.green, 26); car(p.agent, COL.green, true, () => { hq.flash = .8; AU.tone(880, .3, .05); }); });
-  on('mission_done', v => { hq.flash = 1; showBanner(v.health === 'clean' ? 'Mission complete' : v.health === 'issues' ? 'Mission complete · results to review' : 'Mission failed', U.headline(v.headline || '').slice(0, 110), v.health === 'clean' ? 'good' : v.health === 'issues' ? 'warn' : 'bad'); AU.fanfare(v.health !== 'failed' && v.health !== 'failed_inside'); });
+  on('mission_done', v => { hq.flash = 1; AU.fanfare(v.health !== 'failed' && v.health !== 'failed_inside'); });
   on('mode', ({ mode }) => { if (mode === 'live') { hqLbl.querySelector('.ses').textContent = ''; hqLbl.querySelector('.cap').textContent = ''; } });
   on('focus', ({ agent }) => { focusOn(agent, true); M.order.forEach(x => AG[x] && AG[x].el.classList.toggle('dim', x !== agent)); AU.tone(1500, .1, .04); });
   on('home', () => { M.order.forEach(k => AG[k] && AG[k].el.classList.remove('dim')); cam.flyHome(); });

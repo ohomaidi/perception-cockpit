@@ -41,8 +41,12 @@ class Collector:
             page = self.mcp.call("list_sessions", args)
             sessions += page.get("value", [])
             tok = page.get("continuationToken")
-            if not tok or not backfill:  # after the first full backfill, newest 50 is enough
+            if not tok:
                 break
+            if not backfill:             # after the first full backfill: until a page holds one we already have
+                ids = [s["id"] for s in page.get("value", [])]
+                if not ids or self.store.q(f"SELECT 1 FROM sessions WHERE id IN ({','.join('?' * len(ids))}) LIMIT 1", ids):
+                    break
         for s in sessions:
             try:
                 self.sync_session(s)

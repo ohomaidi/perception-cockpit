@@ -43,7 +43,7 @@ def main():
         for a in s["agents"]:
             print(f"  {a['key']:14} {a['state']:8} runs={a['runs_total']} step={a.get('step')!r}")
         return
-    from cockpit import bootstrap, cf_access
+    from cockpit import bootstrap, cf_access, updates
     first_run = bootstrap.needed()      # no app registration yet: only the first-run page is served (server.py)
     if config.BIND not in ("127.0.0.1", "localhost", "::1") and not (config.TRUST_EASYAUTH or cf_access.ENABLED or first_run):
         sys.exit("Refusing to listen on %s without sign-in in front (set COCKPIT_TRUST_EASYAUTH=1 behind Azure Container Apps authentication)." % config.BIND)
@@ -60,8 +60,9 @@ def main():
     wd.actions = acts
     sch = Scheduler(store, acts)
     threading.Thread(target=loop, args=("perception", col.poll, config.SESSION_POLL_S, col.status), daemon=True).start()
-    threading.Thread(target=loop, args=("scheduler", sch.tick, 60, sch.status), daemon=True).start()
-    threading.Thread(target=loop, args=("incidents", wd.poll, config.INCIDENT_POLL_S, wd.status), daemon=True).start()
+    threading.Thread(target=loop, args=("scheduler", updates.unless_updating(sch.tick), 60, sch.status), daemon=True).start()
+    threading.Thread(target=loop, args=("incidents", updates.unless_updating(wd.poll), config.INCIDENT_POLL_S, wd.status), daemon=True).start()
+    threading.Thread(target=loop, args=("updates", updates.check, 3600, {}), daemon=True).start()     # looks every six hours
     srv = serve(store, col, wd, actions=acts)
     log.info("Perception Cockpit on http://%s:%s (auth mode %s)", config.BIND, config.PORT, config.AUTH_MODE)
     srv.serve_forever()

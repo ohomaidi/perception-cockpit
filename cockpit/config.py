@@ -4,9 +4,12 @@ Local (Mac):   secrets in .env, data in ./var, Perception token from the Azure C
 Azure:         secrets as environment variables (Key Vault references), data in COCKPIT_DATA_DIR,
                Perception and Graph tokens from the app registration (client credentials).
 """
+import functools
 import json
 import os
 import shutil
+import threading
+from datetime import datetime
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -62,10 +65,34 @@ if not PROFILE_PATH.exists():
     shutil.copy(legacy if legacy.exists() else ROOT / "cockpit" / "profile.example.json", PROFILE_PATH)
 
 
+# Zones whose clock moves in summer; the others keep the offset they were saved with.
+SUMMER_TIME = {"UK": "Europe/London"}
+
+
 def load_profile():
-    return json.loads(PROFILE_PATH.read_text())
+    p = json.loads(PROFILE_PATH.read_text())
+    zone = SUMMER_TIME.get(p.get("tz_name"))
+    if zone:
+        try:
+            from zoneinfo import ZoneInfo
+            p["tz_offset_h"] = datetime.now(ZoneInfo(zone)).utcoffset().total_seconds() / 3600
+        except Exception:       # no time zone data on this machine: the saved offset stands
+            pass
+    return p
 
 
+changing = threading.RLock()     # hold it from load_profile to save_profile, so two people saving at once never undo each other
+
+
+def one_at_a_time(f):
+    @functools.wraps(f)
+    def g(*a, **k):
+        with changing:
+            return f(*a, **k)
+    return g
+
+
+@one_at_a_time
 def save_profile(p):
     tmp = PROFILE_PATH.with_suffix(".tmp")
     tmp.write_text(json.dumps(p, indent=1))

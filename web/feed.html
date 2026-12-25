@@ -56,7 +56,7 @@ async function refresh() {
   $("#sessions").innerHTML = s.sessions.map(x => `<div class="agent"><div>
     <div class="name">${esc(x.playbook)} <span class="tag h-${x.health}">${x.health || x.status}</span></div>
     <div class="sub">${esc(x.created_at?.slice(0,16).replace("T"," "))} · ${x.agents.length} agent runs
-    · <button onclick="replay('${x.id}')">Replay</button></div></div></div>`).join("");
+    · <button data-replay="${esc(x.id)}">Replay</button></div></div></div>`).join("");
 }
 
 function line(e) {
@@ -84,6 +84,7 @@ function replay(id) { $("#feed").innerHTML = ""; connect(`/replay/${id}?speed=60
   past.sort((a, b) => (a.t || "").localeCompare(b.t || "")).slice(-300).forEach(line);
   live(); refresh(); setInterval(refresh, 5000);
 })();
+document.addEventListener('click', e => { const b = e.target.closest('[data-replay]'); if (b) replay(b.dataset.replay); });
 </script>
 </body>
 </html>

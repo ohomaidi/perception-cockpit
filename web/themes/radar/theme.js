@@ -14,6 +14,7 @@ const BEAR = { triage: 200, investigation: 222, threat_intel: 244, detection: 26
 const A = {}, FX = [], typed = {}, view = { s: 1, x: 0, y: 0 };
 let marks = [], lastView = '';  // hit targets in world coordinates, rebuilt every frame
 const pos = (bearing, r) => { const a = (bearing - 90) * Math.PI / 180; return { x: cx + Math.cos(a) * r, y: cy + Math.sin(a) * r }; };
+const txt = (t, x, y) => { const c = g.strokeStyle, w = g.lineWidth; g.lineJoin = 'round'; g.strokeStyle = 'rgba(1,8,5,.9)'; g.lineWidth = 4 / view.s; g.strokeText(t, x, y); g.strokeStyle = c; g.lineWidth = w; g.fillText(t, x, y); };      // readable over any line
 const font = (w, px) => `${w} ${px}px ` + getComputedStyle(document.body).getPropertyValue('--font');
 function resize() { const dpr = Math.min(devicePixelRatio, 2); W = innerWidth; H = innerHeight; cv.width = W * dpr; cv.height = H * dpr;
   const L = M.layout || { right: 0, top: 76 }; const left = 40, right = L.right + 40, top = L.top || 0; cx = left + (W - left - right) / 2; cy = top + (H - top) / 2; RR = Math.min((W - left - right) / 2 - 70, (H - top) / 2 - 90); }
@@ -30,9 +31,9 @@ function draw(dt) { T += dt; sweep = (sweep + dt * (U.reduced ? 0 : 70)) % 360; 
   // 24h bezel: bearing = hour * 15
   g.font = font(400, 11); g.textAlign = 'center'; g.textBaseline = 'middle';
   for (let h = 0; h < 24; h++) { const a = pos(h * 15, RR), b = pos(h * 15, RR + (h % 3 ? 6 : 12)); g.strokeStyle = 'rgba(57,255,156,.5)'; g.beginPath(); g.moveTo(a.x, a.y); g.lineTo(b.x, b.y); g.stroke();
-    if (h % 3 === 0) { const l = pos(h * 15, RR + 26); g.fillStyle = 'rgba(111,214,160,.8)'; g.fillText(String(h).padStart(2, '0'), l.x, l.y); } }
+    if (h % 3 === 0) { const l = pos(h * 15, RR + 26); g.fillStyle = 'rgba(111,214,160,.8)'; txt(String(h).padStart(2, '0'), l.x, l.y); } }
   (M.profile.handovers || []).forEach(h => { const a = pos(h * 15, RR - 4), b = pos(h * 15, RR + 18); g.strokeStyle = '#B794FF'; g.lineWidth = 3 / view.s; g.beginPath(); g.moveTo(a.x, a.y); g.lineTo(b.x, b.y); g.stroke(); g.lineWidth = 1 / view.s;
-    const l = pos(h * 15, RR + 46); g.fillStyle = '#C9BAFF'; g.fillText('HANDOVER ' + String(h).padStart(2, '0'), l.x, l.y); });
+    const l = pos(h * 15, RR + 46); g.fillStyle = '#C9BAFF'; txt('HANDOVER ' + String(h).padStart(2, '0'), l.x, l.y); });
   const hNow = U.localHours(), dow = U.localDate(Date.now()).getUTCDay();
   M.order.forEach(k => (M.agents[k].slots || []).forEach(s => { const today = !s.days || s.days.includes(dow); const p = pos(s.h * 15, RR - 12); g.fillStyle = TEAM[M.agents[k].team]; g.globalAlpha = today ? (s.h > hNow ? 1 : .35) : .15; g.beginPath(); g.arc(p.x, p.y, 3.5, 0, Math.PI * 2); g.fill(); g.globalAlpha = 1;
     marks.push({ x: p.x, y: p.y, r: 7, kind: 'slot', k, s }); }));
@@ -41,22 +42,25 @@ function draw(dt) { T += dt; sweep = (sweep + dt * (U.reduced ? 0 : 70)) % 360; 
   const sg = g.createConicGradient ? g.createConicGradient((sweep - 90 - 40) * Math.PI / 180, cx, cy) : null;
   if (sg) { sg.addColorStop(0, 'rgba(57,255,156,0)'); sg.addColorStop(40 / 360, 'rgba(57,255,156,.18)'); sg.addColorStop(40.5 / 360, 'rgba(57,255,156,0)'); g.fillStyle = sg; g.beginPath(); g.moveTo(cx, cy); g.arc(cx, cy, RR, 0, Math.PI * 2); g.fill(); }
   // incident clock: outer band, newest at +60°, a week old at -60°
-  { const a0 = pos(-62, RR * .9), a1 = pos(62, RR * .9); g.fillStyle = 'rgba(255,224,102,.75)'; g.font = font(600, 10.5); g.fillText('7 DAYS', a0.x - 4, a0.y - 16); g.fillText('NOW', a1.x + 4, a1.y - 16);
-    const t = pos(0, RR * .78); g.fillText('INCIDENTS · LAST 7 DAYS', t.x, t.y); }
-  const INV = A.investigation;
+  { const a0 = pos(-62, RR * .9), a1 = pos(62, RR * .9); g.fillStyle = 'rgba(255,224,102,.75)'; g.font = font(600, 11); txt('7 DAYS', a0.x - 4, a0.y - 16); txt('NOW', a1.x + 30, a1.y + 4);
+    const t = pos(0, RR * .78); txt('INCIDENTS · LAST 7 DAYS', t.x, t.y); }
+  const INV = A.investigation, tags = [];
   WD.layoutIncidents(U.shownIncidents().slice(0, 24)).forEach(sp => { const inc = sp.inc, sev = WD.sevRank(inc.severity), ag = WD.agentOf(inc), col = (WD.incident[ag.k] || WD.incident.none)[0];
     const b = 60 - ((-20 - sp.deg) / 140) * 120, p = pos(b, RR * (.9 + sp.row * .06)), z = 4 + sev * 2;
     if (ag.k === 'working' && INV) { g.strokeStyle = WD.outcome.running; g.setLineDash([4 / view.s, 5 / view.s]); g.lineDashOffset = -T * 20; g.globalAlpha = .7; g.beginPath(); g.moveTo(p.x, p.y); g.lineTo(INV.x, INV.y); g.stroke(); g.setLineDash([]); g.globalAlpha = 1; }
     const lit = Math.max(0, 1 - (((sweep - ((b + 360) % 360)) + 360) % 360) / 120);
     g.globalAlpha = .55 + lit * .45; g.strokeStyle = col; g.fillStyle = col; g.lineWidth = 1.5 / view.s; g.beginPath(); g.moveTo(p.x, p.y - z - 2); g.lineTo(p.x + z, p.y + z * .8); g.lineTo(p.x - z, p.y + z * .8); g.closePath(); ag.k === 'none' ? g.stroke() : g.fill();
     if (ag.k === 'none') { g.beginPath(); g.arc(p.x, p.y, z + 6 + Math.sin(T * 4 + sp.u * 9) * 2, 0, Math.PI * 2); g.stroke(); } g.lineWidth = 1 / view.s;
-    g.font = font(600, 10.5); g.fillText('#' + inc.id + ' ' + ageTxt(sp.ageH), p.x, p.y - z - 12); g.globalAlpha = 1; marks.push({ x: p.x, y: p.y, r: z + 6, kind: 'inc', inc }); });
+    g.globalAlpha = 1; tags.push({ t: '#' + inc.id + ' ' + ageTxt(sp.ageH), x: p.x, y: p.y, z, col, w: (ag.k === 'none' ? 100 : 0) + sev * 10 - sp.ageH / 100 }); marks.push({ x: p.x, y: p.y, r: z + 6, kind: 'inc', inc }); });
+  // names go outward from the band, the ones that need someone first; a name with no room is left to the hover card
+  { g.font = font(600, 11); const placed = tags.map(t => [t.x - t.z, t.y - t.z, t.x + t.z, t.y + t.z]); tags.sort((a, b) => b.w - a.w).forEach(t => { const w = g.measureText(t.t).width + 6, own = placed.findIndex(q => q[0] === t.x - t.z && q[1] === t.y - t.z);
+      for (const [dx, dy] of [[t.z + 6 + w / 2, 0], [0, -t.z - 12], [0, t.z + 12], [-t.z - 6 - w / 2, 0]]) { const x = t.x + dx, y = t.y + dy, r = [x - w / 2, y - 7, x + w / 2, y + 7]; if (placed.some((q, i) => i !== own && r[0] < q[2] && r[2] > q[0] && r[1] < q[3] && r[3] > q[1])) continue; placed.push(r); g.fillStyle = t.col; txt(t.t, x, y); break; } }); }
   // core: colour is the overall status
   const tone = WD.toneColor[WD.tone(M, U)], c = (M.state && M.state.counters) || {}, unc = U.uncovered().length;
   const pulse = 1 + Math.sin(T * 3) * .15; g.fillStyle = tone; g.beginPath(); g.arc(cx, cy, 7 * pulse, 0, Math.PI * 2); g.fill(); g.strokeStyle = tone; g.beginPath(); g.arc(cx, cy, 15, 0, Math.PI * 2); g.stroke();
-  g.font = font(600, 12); g.fillStyle = 'rgba(200,255,224,.95)'; g.fillText('MAIN AGENT', cx, cy + 30); g.font = font(400, 11); g.fillStyle = 'rgba(111,214,160,.95)';
-  g.fillText([c.running ? c.running + ' running' : 'nothing running', c.needs_input ? c.needs_input + ' waiting for you' : '', unc ? unc + ' with no agent' : 'all incidents covered'].filter(Boolean).join(' · '), cx, cy + 45);
-  if (typed.orchestrator) { g.fillStyle = '#C8FFE0'; g.fillText(typed.orchestrator.text.slice(0, typed.orchestrator.n).slice(0, 70), cx, cy + 60); }
+  g.font = font(600, 12); g.fillStyle = 'rgba(200,255,224,.95)'; txt('MAIN AGENT', cx, cy + 30); g.font = font(400, 11); g.fillStyle = 'rgba(111,214,160,.95)';
+  txt([c.running ? c.running + ' running' : 'nothing running', c.needs_input ? c.needs_input + ' waiting for you' : '', unc ? unc + ' with no agent' : 'all incidents covered'].filter(Boolean).join(' · '), cx, cy + 45);
+  if (typed.orchestrator) { g.fillStyle = '#C8FFE0'; txt(typed.orchestrator.text.slice(0, typed.orchestrator.n).slice(0, 70), cx, cy + 60); }
   marks.push({ x: cx, y: cy, r: 16, kind: 'core' });
   // fx: hand-off tracers, returns, pings
   for (let i = FX.length - 1; i >= 0; i--) { const f = FX[i]; f.t += dt; const P = A[f.agent]; if (!P) { FX.splice(i, 1); continue; }
@@ -76,20 +80,20 @@ function draw(dt) { T += dt; sweep = (sweep + dt * (U.reduced ? 0 : 70)) % 360; 
     if (M.focused === k || (hover && hover.k === k && hover.kind === 'agent')) { g.strokeStyle = col; g.lineWidth = 2 / view.s; const s = 30; [[-1, -1], [1, -1], [1, 1], [-1, 1]].forEach(([sx, sy]) => { g.beginPath(); g.moveTo(P.x + sx * s, P.y + sy * (s - 8)); g.lineTo(P.x + sx * s, P.y + sy * s); g.lineTo(P.x + sx * (s - 8), P.y + sy * s); g.stroke(); }); g.lineWidth = 1 / view.s; }
     // labels sit toward the inside of the scope, so the left-hand agents never run off the screen
     // labels point outward, and turn inward only where outward would run off the screen
-    const nx = WD.nextRun(a, U), factTxt = a.st === 'idle' ? `${f.runs7} runs · ${f.open} open steps` : a.st.toUpperCase() + (a.tools ? ' · ' + a.tools + ' CALLS' : '') + (a.st === 'done' ? ' · REPORT IN' : '');
+    const nx = WD.nextRun(a, U), factTxt = a.st === 'idle' ? `${f.runs7} ${f.runs7 === 1 ? 'run' : 'runs'} · ${f.open} open ${f.open === 1 ? 'step' : 'steps'}` : a.st.toUpperCase() + (a.tools ? ' · ' + a.tools + ' CALLS' : '') + (a.st === 'done' ? ' · REPORT IN' : '');
     g.font = font(400, 11); const tw = Math.max(g.measureText(factTxt).width, 120) + 30, sx = x0 => (x0 - cx + view.x) * view.s + cx, Lr = (M.layout || {}).right || 0;
     let right = P.x >= cx; if (right && sx(P.x + tw) > W - Lr - 8) right = false; else if (!right && sx(P.x - tw) < 8) right = true;
     g.textAlign = right ? 'left' : 'right'; const tx = P.x + (right ? 28 : -28);
-    g.font = font(600, 13); g.fillStyle = col; g.fillText(a.short.toUpperCase(), tx, P.y - 8);
+    g.font = font(600, 13); g.fillStyle = col; txt(a.short.toUpperCase(), tx, P.y - 8);
     g.font = font(400, 11); g.fillStyle = 'rgba(111,214,160,.9)';
-    g.fillText(factTxt, tx, P.y + 7);
-    const ty = typed[k]; if (ty && (w || a.st === 'blocked')) { g.fillStyle = '#C8FFE0'; g.fillText(ty.text.slice(0, ty.n).slice(0, 46), tx, P.y + 22); }
+    txt(factTxt, tx, P.y + 7);
+    const ty = typed[k]; if (ty && (w || a.st === 'blocked')) { g.fillStyle = '#C8FFE0'; txt(ty.text.slice(0, ty.n).slice(0, 46), tx, P.y + 22); }
     g.textAlign = 'center'; g.globalAlpha = 1; marks.push({ x: P.x, y: P.y, r: 12, kind: 'agent', k }); });
   Object.values(typed).forEach(t => { if (t.n < t.text.length) t.n += dt * 60; });
   g.restore();
   // legend in screen space, bottom left
   g.font = font(400, 11); g.textAlign = 'left'; let lx = 24; const ly = H - 20;
-  [[WD.outcome.clean, 'completed'], [WD.outcome.issues, 'to review'], [WD.outcome.failed, "didn't complete"], [WD.outcome.running, 'running']].forEach(([c2, t]) => { g.fillStyle = c2; g.beginPath(); g.arc(lx + 4, ly, 4, 0, Math.PI * 2); g.fill(); g.fillStyle = 'rgba(111,214,160,.85)'; g.fillText(t, lx + 12, ly + 1); lx += g.measureText(t).width + 28; }); }
+  [[WD.outcome.clean, 'completed'], [WD.outcome.issues, 'to review'], [WD.outcome.failed, "didn't complete"], [WD.outcome.running, 'running']].forEach(([c2, t]) => { g.fillStyle = c2; g.beginPath(); g.arc(lx + 4, ly, 4, 0, Math.PI * 2); g.fill(); g.fillStyle = 'rgba(111,214,160,.85)'; txt(t, lx + 12, ly + 1); lx += g.measureText(t).width + 28; }); }
 
 function wire() {
   on('layout', resize);

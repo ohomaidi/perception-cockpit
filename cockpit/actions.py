@@ -3,13 +3,17 @@
 Every start goes through Actions.start(), which enforces, in order:
   1. the automation switch for that source (manual / watchdog / scheduler) in profile.json, read fresh each time
   2. de-duplication: one start per key (incident, alert, schedule slot) unless forced
-  3. the daily cap (all sources together, local day of the account)
-  4. dry-run mode (logs what it would do, starts nothing)
+  3. after a failed start, a growing wait; after four, it gives up and leaves it to a person
+  4. the monthly budget (automatic runs only) and the daily limit (all sources together, local day of the account)
+  5. dry-run mode (logs what it would do, starts nothing)
+  6. a last look in Perception: a run that already exists for the same thing is never paid for twice
+One start is decided at a time, so two that arrive together cannot both slip under a limit.
 Every attempt, started or refused, is written to the actions table with the person who asked for it, and emitted as
 an 'action' event.
 """
 import json
 import logging
+import threading
 import time
 from datetime import datetime, timedelta, timezone
 
@@ -42,19 +46,27 @@ def local_now():
     return datetime.now(timezone.utc) + timedelta(hours=profile().get("tz_offset_h", 0))
 
 
+def _why(e):
+    if isinstance(e, MCPError):
+        return str(e)
+    return ("Perception did not answer in time. The run may still have started: look in Results in a minute before you try again."
+            if isinstance(e, (TimeoutError, OSError)) else f"{type(e).__name__}: {e}")
+
+
 class Actions:
     def __init__(self, store, mcp):
         self.store, self.mcp = store, mcp
         with store.lock:
             store.db.executescript(SCHEMA)
         store.add_column("actions", "who")
-        self._pb = None
+        self._pb, self._pb_at, self.gate = None, 0, threading.RLock()
 
     # ---------- helpers
     def playbook_id(self, name):
-        if not self._pb:
+        if not (self._pb or {}).get(name) and time.time() - self._pb_at > 60:       # new or renamed since the last look
             self._pb = {p["displayName"]: p["id"] for p in self.mcp.call("list_playbooks").get("value", [])}
-        return self._pb.get(name)
+            self._pb_at = time.time()
+        return (self._pb or {}).get(name)
 
     @staticmethod
     def inputs_for(playbook, value=None, kind=None, display=None):
@@ -119,16 +131,53 @@ class Actions:
             self._record(source, key, playbook, inputs, "refused", reason=reason, detail=detail)
         return {"status": "refused", "session_id": None, "reason": reason, "detail": detail}
 
+    RETRY_MIN = (5, 15, 30)
+
+    def _waits(self, key):
+        """After a failed start: 'wait' until the next try is due, 'stop' after the last one, otherwise None."""
+        rows = self.store.q("SELECT t FROM actions WHERE key=? AND status='failed' ORDER BY id DESC", (key,))
+        if not rows:
+            return None
+        if len(rows) > len(self.RETRY_MIN):
+            return "stop"
+        last = datetime.strptime(rows[0]["t"], "%Y-%m-%dT%H:%M:%SZ").replace(tzinfo=timezone.utc)
+        return "wait" if datetime.now(timezone.utc) - last < timedelta(minutes=self.RETRY_MIN[len(rows) - 1]) else None
+
+    def _already_there(self, playbook, inputs, since):
+        """The session Perception already has for this: a start whose answer got lost, one made just before a restart, or
+        the same incident taken by someone else a moment ago."""
+        from . import normalize
+        want = sorted(str(v) for i in inputs or [] for v in i.get("values") or [])
+        for s in self.mcp.call("list_sessions", {"pageSize": 50}).get("value", []):
+            have = sorted(str(v) for i in s.get("inputs") or [] for v in (i.get("values") or [i.get("value")]) if v)
+            if since:
+                same = (s.get("createdAt") or "")[:19] >= since and normalize.playbook_of(s) == playbook and (not want or set(want) & set(have))
+            else:
+                same = bool(set(want) & set(have))
+            if same:
+                return s["id"]
+        return None
+
     # ---------- the gate
-    def start(self, source, playbook, inputs, key, reason="", force=False):
+    def start(self, source, playbook, inputs, key, reason="", force=False, since=None):
+        """since: for a scheduled run, its start time (UTC). A run of the same playbook created after it is this one."""
+        with self.gate:
+            return self._start(source, playbook, inputs, key, reason, force, since)
+
+    def _start(self, source, playbook, inputs, key, reason, force, since):
         a = automation()
         allowed = {"manual": a.get("manual_actions", True),
                    "watchdog": a.get("watchdog", {}).get("enabled", False),
                    "scheduler": a.get("scheduler", {}).get("enabled", False)}.get(source, False)
         if not allowed:
-            return self._refuse(source, key, playbook, inputs, reason, f"{source} automation is turned off in profile.json")
+            return self._refuse(source, key, playbook, inputs, reason, {"manual": "starting runs by hand is switched off for this cockpit", "watchdog": "the incident watchdog is off"}.get(source, "the schedule is off"))
         if not force and self.started_before(key):
-            return {"status": "duplicate", "reason": reason, "detail": "already started for " + key}
+            return {"status": "duplicate", "reason": reason, "detail": "This was already started a moment ago."}
+        wait = self._waits(key) if source != "manual" else None
+        if wait == "stop":
+            return self._refuse(source, key, playbook, inputs, reason, "it could not be started after four tries: start it by hand")
+        if wait:
+            return {"status": "waiting", "session_id": None, "reason": reason, "detail": "The last start failed; it is tried again in a few minutes."}
         if source != "manual":            # people can always start one themselves
             m = self.month()
             if m["used_up"]:
@@ -136,15 +185,44 @@ class Actions:
                                     f"monthly budget of ${m['budget_usd']:,} used up: automatic runs start again on {m['resets']}")
         cap = int(a.get("daily_cap", 6))
         if self.today_count() >= cap:
-            return self._refuse(source, key, playbook, inputs, reason, f"daily cap of {cap} reached")
-        pid = self.playbook_id(playbook)
+            return self._refuse(source, key, playbook, inputs, reason, f"the daily limit of {cap} runs is reached")
+        try:
+            pid = self.playbook_id(playbook)
+        except Exception as e:                  # Perception could not be reached at all
+            return self._record(source, key, playbook, inputs, "failed", reason=reason, detail=_why(e))
         if not pid:
             return self._refuse(source, key, playbook, inputs, reason, "playbook not found in this tenant")
         if a.get("dry_run"):
             return self._record(source, key, playbook, inputs, "dry_run", reason=reason, detail="dry run: nothing started")
         method = {"manual": "manual", "watchdog": "automatic", "scheduler": "scheduled"}[source]
         try:
-            res = self.mcp.call("start_session", {"playbookId": pid, "inputs": inputs, "method": method}, _write=True)
-        except MCPError as e:
-            return self._record(source, key, playbook, inputs, "failed", reason=reason, detail=str(e))
-        return self._record(source, key, playbook, inputs, "started", session_id=res.get("id"), reason=reason)
+            there = self._already_there(playbook, inputs, since) if source != "manual" else None
+            sid = there or self.mcp.call("start_session", {"playbookId": pid, "inputs": inputs, "method": method}, _write=True).get("id")
+        except Exception as e:                  # refused, timed out, or the connection dropped: never retried blindly
+            return self._record(source, key, playbook, inputs, "failed", reason=reason, detail=_why(e))
+        out = self._record(source, key, playbook, inputs, "started", session_id=sid, reason=reason,
+                           detail="already running in Perception, so it was not started again" if there else "")
+        self._link(inputs, sid)
+        threading.Thread(target=self._keep, daemon=True).start()
+        return out
+
+    def _keep(self):
+        """Save the run at once: a restart must not forget it and start it again."""
+        try:
+            self.store.backup()
+        except Exception as e:  # noqa: BLE001 - the regular snapshot follows
+            log.warning("snapshot after a start: %s", e)
+
+    def _link(self, inputs, sid):
+        """Show the agent on its incident at once: the next look at Defender is up to a minute away."""
+        given = {str(v) for i in inputs or [] for v in (i.get("values") or [i.get("value")]) if v}
+        if not (sid and given):
+            return
+        for r in self.store.q("SELECT id, title, severity, url, created_at, alert_ids, covered_by FROM incidents"):
+            if not given & {str(r["id"]), *map(str, json.loads(r["alert_ids"] or "[]"))}:
+                continue
+            covered = json.loads(r["covered_by"] or "[]")
+            if sid not in covered:
+                self.store.x("UPDATE incidents SET covered_by=? WHERE id=?", (json.dumps(covered + [sid]), r["id"]))
+            self.store.add_events([{"id": f"i:{r['id']}:cov:{sid}", "session": None, "t": r["created_at"], "kind": "covered", "incident": r["id"],
+                                    "title": r["title"], "severity": r["severity"], "url": r["url"], "session_id": sid}])

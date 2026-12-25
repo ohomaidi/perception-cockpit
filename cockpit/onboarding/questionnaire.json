@@ -241,14 +241,14 @@
      "type": "list",
      "text": "Crown jewels: devices, users, apps or tags that always get an investigation, whatever the severity.",
      "default": [],
-     "changes": "Incidents whose title or tags mention these are always investigated, at any hour and any severity."
+     "changes": "Incidents that mention these in the title or tags, or that involve these devices, users or apps, are always investigated, at any hour and any severity."
     },
     {
      "id": "reactive.exclusions",
      "type": "list",
      "text": "Labs or test assets agents should ignore.",
      "default": [],
-     "changes": "Incidents whose title or tags mention these are never investigated automatically."
+     "changes": "Incidents that mention these in the title or tags, or that only involve these devices, are never investigated automatically. Whole words count; lab* matches any name that starts with lab."
     }
    ]
   },

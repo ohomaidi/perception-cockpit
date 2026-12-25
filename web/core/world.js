@@ -69,16 +69,16 @@ const W = {
   tone(M, U) { const c = (M.state && M.state.counters) || {}; const unc = U.uncovered(); if (c.needs_input || unc.some(i => W.sevRank(i.severity) === 3)) return 'urgent'; return unc.length ? 'attention' : 'ok'; },
   toneColor: { ok: '#3DDC84', attention: '#FFB020', urgent: '#FF4D5E' },
   // next scheduled run for an agent, from its slots
-  nextRun(A, U) { const slots = A.slots || []; if (!slots.length) return null; const now = U.localHours(), dow = U.localDate(Date.now()).getUTCDay();
+  nextRun(A, U) { const slots = A.slots || [], s = window.Cockpit && window.Cockpit.M.state; if (!slots.length || (s && s.autopilot)) return null; const now = U.localHours(), dow = U.localDate(Date.now()).getUTCDay();
     for (let d = 0; d < 8; d++) { const day = (dow + d) % 7; const c = slots.filter(s => (!s.days || s.days.includes(day)) && (d > 0 || s.h > now)).sort((a, b) => a.h - b.h)[0];
       if (c) { const hh = String(Math.floor(c.h)).padStart(2, '0') + ':' + String(Math.round((c.h % 1) * 60)).padStart(2, '0'); return (d === 0 ? 'today ' : d === 1 ? 'tomorrow ' : ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'][day] + ' ') + hh; } } return null; },
   facts(A) { const l = A.live || {}; return { hist: (l.history || []).slice(0, 10), runs7: l.runs_7d || 0, open: l.open_steps || 0 }; },
   TEAM: { blue: 'Response', red: 'Offensive testing', green: 'Hardening' },
   // keep screen labels from landing on each other: higher priority keeps its details, the other drops to its name, then fades
-  declutter(items) { const placed = [], hit = r => placed.some(p => r.left < p.right && r.right > p.left && r.top < p.bottom && r.bottom > p.top);
+  declutter(items) { const placed = ['#rtChip', '#note.on', '#cap:not(.off) .in', '#replayBtn', '#tp'].map(q => document.querySelector(q)).filter(e => e && e.offsetWidth).map(e => e.getBoundingClientRect()), hit = r => placed.some(p => r.left < p.right && r.right > p.left && r.top < p.bottom && r.bottom > p.top);
     items.filter(x => x.el.style.display !== 'none').sort((a, b) => b.pri - a.pri).forEach(x => { x.el.classList.remove('compact', 'faded'); x.el.style.marginTop = '';
       let r = x.el.getBoundingClientRect(); if (hit(r)) { x.el.classList.add('compact'); r = x.el.getBoundingClientRect(); }
-      if (hit(r) && x.nudge) { for (const dy of [22, -22, 44, -44, 66]) { x.el.style.marginTop = dy + 'px'; r = x.el.getBoundingClientRect(); if (!hit(r)) break; } }
+      if (hit(r) && x.nudge) { for (const dy of [22, -22, 44, -44, 66, -66, 88, -88]) { x.el.style.marginTop = dy + 'px'; r = x.el.getBoundingClientRect(); if (!hit(r)) break; } }
       if (hit(r)) { if (x.nudge) x.el.style.marginTop = ''; else { x.el.classList.add('faded'); return; } r = x.el.getBoundingClientRect(); }
       placed.push(r); }); }
 };

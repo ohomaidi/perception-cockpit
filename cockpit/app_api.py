@@ -179,24 +179,19 @@ def set_todo(store, tid, status, note=None):
 
 
 # ---------------------------------------------------------------- today
-def _next_runs(plan, n=4):
+def _next_runs(plan, n=4, used_up=False):
+    """The next scheduled runs. With the budget used up nothing starts before the 1st, so neither does this list."""
     if not plan or plan.get("version") != 2:
         return []
     from .actions import local_now
-    now = local_now()
+    now = start = local_now()
+    if used_up:
+        start = (now.replace(day=1, hour=0, minute=0, second=0, microsecond=0) + timedelta(days=32)).replace(day=1) - timedelta(minutes=1)
     out = []
-    for e in plan["playbooks"]:
-        if e.get("mode") != "schedule" or e.get("status") != "ready":
-            continue
-        hh, mm = map(int, e["when"]["time"].split(":"))
-        for d in range(0, 35):
-            day = now + timedelta(days=d)
-            t = day.replace(hour=hh, minute=mm, second=0, microsecond=0)
-            if t <= now or (day.isoweekday() % 7) not in e["when"]["days"] or day.isocalendar()[1] % int(e["when"].get("every_weeks") or 1):
-                continue
-            out.append({"playbook": e["playbook"], "unique": e["unique"], "at": t.strftime("%Y-%m-%d %H:%M"),
-                        "label": ("Today" if d == 0 else "Tomorrow" if d == 1 else t.strftime("%a %d %b")) + " " + t.strftime("%H:%M")})
-            break
+    for e in schedule._scheduled(plan):
+        t = schedule.next_time(plan, e, start)
+        if t:
+            out.append({"playbook": e["playbook"], "unique": e["unique"], "at": t.strftime("%Y-%m-%d %H:%M"), "label": schedule.day_label(t, now)})
     return sorted(out, key=lambda x: x["at"])[:n]
 
 
@@ -258,6 +253,20 @@ def today(store, mcp, extra=()):
             continue
         needs.append({"kind": "failed", "level": 3, "ack": key, "session": bs[0]["id"], "title": f"{pb} " + (f"failed {len(bs)} times" if len(bs) > 1 else "didn't complete"),
                       "text": _first_sentence(bs[0]["problem"] or bs[0]["headline"], 200), "primary": {"label": "See why", "href": f"#/results/{bs[0]['id']}"}})
+    # automatic runs that did not start (last 24 h), with the reason; the budget has its own card
+    stopped = {}
+    for r in store.q("""SELECT id, playbook, detail, key FROM actions a WHERE source IN ('scheduler','watchdog') AND status IN ('refused','failed') AND t>=? AND detail NOT LIKE 'monthly budget%'
+                        AND id=(SELECT MAX(id) FROM actions b WHERE b.key=a.key) ORDER BY id DESC""", (_iso_ago(now, 24),)):
+        stopped.setdefault(r["detail"], []).append(r)
+    for why, rs in list(stopped.items())[:3]:
+        key = f"stopped:{rs[0]['id']}"
+        if _acked(store, key) or (why or "").startswith("no new"):          # nothing new to read is not a problem
+            continue
+        names = list(dict.fromkeys(r["playbook"] for r in rs))
+        needs.append({"kind": "stopped", "level": 2 if "limit" in why or "four tries" in why else 3, "ack": key,
+                      "title": f"{names[0]} did not start" if len(rs) == 1 else f"{len(rs)} runs did not start",
+                      "text": f"{', '.join(names)}: {why.rstrip('.')}." if len(rs) > 1 else f"{why[:1].upper()}{why[1:].rstrip('.')}.",
+                      "primary": {"label": "Open the schedule", "href": "#/schedule"}})
     # 5. scheduled work waiting for customer input
     try:
         plan = schedule_api.current(mcp)
@@ -285,15 +294,16 @@ def today(store, mcp, extra=()):
                         "state": state, "started": b["started"] if b else "", "agents": (b or {}).get("agents", [])})
     done = [r for r in results(store, limit=30)["results"] if not r["running"]]
     since = [r for r in done if (r.get("finished") or "") >= _iso_ago(now, 24)] or done[:3]
-    nxt = _next_runs(plan, 3)
+    nxt = _next_runs(plan, 3, used_up=bool(m and m["used_up"]))
     counts = {"todo_open": store.q("SELECT COUNT(*) n FROM todo WHERE status='open'")[0]["n"],
               "runs_7d": store.q("SELECT COUNT(*) n FROM sessions WHERE created_at>=?", (since7,))[0]["n"],
               "incidents_active": store.q("SELECT COUNT(*) n FROM incidents WHERE status IN ('active','inProgress')")[0]["n"]}
     urgent = [n for n in needs if n["level"] <= 2]
     busy = [w for w in working if w["state"] in ("working", "finishing")]
+    fresh = len([r for r in since if (r.get('finished') or '') >= _iso_ago(now, 24)])
     parts = [f"{len(urgent)} thing{'s' if len(urgent) != 1 else ''} need{'s' if len(urgent) == 1 else ''} you" if urgent else "Nothing needs you right now",
              f"{len(busy)} agent run{'s' if len(busy) != 1 else ''} in progress" if busy else "no agent is running",
-             f"{len([r for r in since if (r.get('finished') or '') >= _iso_ago(now, 24)])} result{'s' if len(since) != 1 else ''} in the last 24 hours"]
+             f"{fresh} result{'s' if fresh != 1 else ''} in the last 24 hours"]
     status = {"text": parts[0] + ", " + parts[1] + ", " + parts[2] + ".", "tone": "urgent" if any(n["level"] == 1 for n in needs) else "attention" if urgent else "ok"}
     auto = prof.get("automation", {})
     return {"status": status, "needs": sorted(needs, key=lambda n: n["level"]), "working": working, "since": since[:8], "next": nxt,
@@ -339,7 +349,7 @@ def run(store, actions, mcp, body):
     if not t:
         return {"status": "refused", "detail": "unknown task"}
     pb, v, label = t["playbook"], body.get("value"), body.get("label") or ""
-    ins = []
+    ins, used = [], None
     if t["pick"] == "incident":
         ins = [{"key": "incidentOrAlert", "type": "defenderIncidentId", "values": [str(v)]}]
     elif t["pick"] == "alert":
@@ -356,8 +366,7 @@ def run(store, actions, mcp, body):
                 if not arts:
                     return {"status": "refused", "detail": why or "no article found"}
                 art = arts[0]
-            ins, label = ti_lookup.article_input(art), art["title"]
-            ti_lookup.mark_seen(store, art["id"])
+            ins, label, used = ti_lookup.article_input(art), art["title"], art["id"]
     elif t["pick"] == "subscription":
         ins = [{"key": "subscription", "type": "azureSubscriptionId", "values": [v]}]
     elif t["pick"] == "identity":
@@ -365,11 +374,15 @@ def run(store, actions, mcp, body):
                {"key": "identity", "type": "azureIdentityId", "values": [v]}]
     elif t["pick"] == "domain":
         ins = [{"key": "target", "type": "target", "values": [v]}]
-        if pb == "Run web pen test":
-            ins.append({"key": "action-approval", "type": "actionApproval", "values": ["required"]})
+        if pb == "Run web pen test":        # what must not be tested stays that way, whoever starts it
+            e = next((x for x in (config.load_profile().get("plan") or {}).get("playbooks", []) if x["unique"] == "red-web-pentest"), {})
+            o = {**(e.get("options") or {}), "autonomous": False, "autonomous_staging": False}
+            ins, _ = schedule.inputs_for(store, {"unique": "red-web-pentest", "options": o}, {"domain": v})
     if t["pick"] and not v and not body.get("article_id"):
         return {"status": "refused", "detail": "choose what to run it on"}
     r = actions.start("manual", pb, ins, f"run:{t['id']}:{v or ''}:{int(time.time() // 60)}", reason=f"Started by hand: {label or v or t['title']}"[:160])
+    if used and r["status"] in ("started", "dry_run"):
+        ti_lookup.mark_seen(store, used)
     return r
 
 

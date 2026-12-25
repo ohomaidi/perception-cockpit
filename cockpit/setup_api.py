@@ -61,6 +61,16 @@ def status(mcp):
         who = {"signed-in": "the admin sign-in from this wizard", "cli": "your Azure CLI sign-in"}[ident]
         return f"{len(names)} playbooks available, using {who}"
     check("Perception connection", pb)
+    def consent():
+        from . import auth
+        left = auth.missing_permissions(auth.graph_token.get())
+        if left:                          # perhaps approved a moment ago: only a new token knows
+            left = auth.missing_permissions(auth.graph_token.get(force=True))
+        out["consent_missing"] = left
+        if left:
+            raise RuntimeError("Not approved yet: " + ", ".join(left))
+        return "every permission approved"
+    check("Admin consent", consent)       # before the checks below: they use the token this one renews
     def incidents():
         from . import auth
         req = urllib.request.Request("https://graph.microsoft.com/v1.0/security/incidents?$top=1", headers={"Authorization": "Bearer " + auth.graph_token.get()})
@@ -118,6 +128,7 @@ def discover_subscriptions():
 
 
 # ---------- answers, plan, apply ----------
+@config.one_at_a_time
 def save_answers(answers):
     p = config.load_profile()
     p["answers"] = answers
@@ -125,6 +136,7 @@ def save_answers(answers):
     return {"saved": True}
 
 
+@config.one_at_a_time
 def apply_v2(mcp, answers, plan, mode):
     """Save the customer's reviewed schedule (one entry per playbook) and finish onboarding."""
     from . import schedule_api
@@ -152,8 +164,9 @@ def export_setup():
             "setup": {k: p[k] for k in PORTABLE if k in p}}
 
 
+@config.one_at_a_time
 def import_setup(doc, mode="dry_run"):
-    if (doc or {}).get("kind") != "perception-cockpit-setup":
+    if not isinstance(doc, dict) or doc.get("kind") != "perception-cockpit-setup" or not isinstance(doc.get("setup"), dict):
         raise ValueError("That is not a Perception Cockpit setup file.")
     p = config.load_profile()
     for k, v in doc["setup"].items():
@@ -174,6 +187,14 @@ def login_url(handler, purpose="fix"):
          "scope": " ".join(SCOPES[purpose]), "state": state, "prompt": "select_account",
          "code_challenge": _b64(hashlib.sha256(verifier.encode()).digest()), "code_challenge_method": "S256"}
     return f"https://login.microsoftonline.com/{config.TENANT_ID}/oauth2/v2.0/authorize?" + urllib.parse.urlencode(q)
+
+
+def consent_result(query):
+    """What Microsoft's approval page answered. Only a message: whether it is approved is read from a new token (status)."""
+    if query.get("error"):
+        why = (query.get("error_description") or query["error"]).split(" Trace ID")[0].strip()
+        return {"ok": False, "title": "The permissions were not approved.", "detail": why[:300]}
+    return {"ok": True, "consent": True, "fixed": []}
 
 
 def callback(query):

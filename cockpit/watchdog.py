@@ -6,6 +6,7 @@ no session after UNCOVERED_AFTER_MIN raise an 'uncovered' event. Phase 3 adds st
 """
 import json
 import logging
+import re
 import time
 import urllib.parse
 import urllib.request
@@ -74,14 +75,17 @@ class Watchdog:
         return out
 
     def _session_inputs(self):
-        """value -> [session ids] for every input of every known session."""
+        """value -> [session ids] for every input of every known session, and of runs started here but not collected yet."""
         idx = {}
-        for r in self.store.q("SELECT id, raw FROM sessions"):
-            for i in json.loads(r["raw"] or "{}").get("inputs", []):
+        rows = [(r["id"], json.loads(r["raw"] or "{}").get("inputs") or []) for r in self.store.q("SELECT id, raw FROM sessions")]
+        rows += [(r["session_id"], json.loads(r["inputs"] or "[]")) for r in
+                 self.store.q("SELECT session_id, inputs FROM actions WHERE status='started' AND session_id IS NOT NULL AND session_id NOT IN (SELECT id FROM sessions)")]
+        for sid, inputs in rows:
+            for i in inputs:
                 vals = i.get("values") or [i.get("value")]
                 for v in vals:
                     if v:
-                        idx.setdefault(str(v), []).append(r["id"])
+                        idx.setdefault(str(v), []).append(sid)
         return idx
 
     @staticmethod
@@ -91,13 +95,49 @@ class Watchdog:
         plan = profile().get("plan") or {}
         if not plan.get("business_hours"):
             return True
-        now = local_now()
-        hm = now.strftime("%H:%M")
-        return (now.isoweekday() % 7) in plan.get("workdays", [1, 2, 3, 4, 5]) and plan["business_hours"][0] <= hm < plan["business_hours"][1]
+        now, (opens, closes) = local_now(), plan["business_hours"][:2]
+        hm, work = now.strftime("%H:%M"), plan.get("workdays", [1, 2, 3, 4, 5])
+        today, yesterday = now.isoweekday() % 7, (now.isoweekday() - 1) % 7
+        if opens < closes:
+            return today in work and opens <= hm < closes
+        if opens == closes:                                       # 00:00 to 00:00: open all day
+            return today in work
+        return (today in work and hm >= opens) or (yesterday in work and hm < closes)      # past midnight
+
+    @staticmethod
+    def mentions(terms, text):
+        """Does the text name one of these? Whole words, so 'lab' is not found in 'available'; 'lab*' takes any ending."""
+        for t in terms or []:
+            t = str(t).lower().split(":")[-1].strip()
+            end = "" if t.endswith("*") else r"(?![a-z0-9])"
+            if t.strip("*") and re.search(r"(?<![a-z0-9])" + re.escape(t.rstrip("*")) + end, text):
+                return True
+        return False
+
+    def covered_since(self, wd, dry):
+        """What the rules cover, with the moment each part was switched on: incidents from before it are left alone, so
+        switching on (or going live) never starts agents on everything that happened to be open."""
+        low = lambda xs: {str(x).lower() for x in xs or []}
+        inv = low(wd.get("severities", ["high", "medium"])) | low(wd.get("after_hours_severities")) | ({"jewel"} if wd.get("crown_jewels") else set())
+        tri = wd.get("triage") or {}
+        now, saved = _iso(datetime.now(timezone.utc) - timedelta(minutes=2)), json.loads(self.store.meta("wd_covers") or "null")
+        if saved is None:                                         # an earlier version kept one time for everything
+            old = self.store.meta("wd_enabled_at")
+            saved = {"dry": dry, **({"any": old} if old else {})}
+        same = saved.get("dry") == dry
+        out = {"dry": dry}
+        if wd.get("enabled"):
+            for part, on in (("inv", inv), ("tri", low(tri.get("severities")) if tri.get("enabled") else set())):
+                out[part] = {s: ((saved.get(part) or {}).get(s) or saved.get("any") or now) if same else now for s in on}
+        if out != saved:
+            self.store.meta("wd_covers", json.dumps(out))
+        return out
 
     def auto_start(self, inc, age):
         from .actions import automation
-        wd = automation().get("watchdog", {})
+        a = automation()
+        wd = a.get("watchdog", {})
+        since = self.covered_since(wd, bool(a.get("dry_run")))
         if not wd.get("enabled"):
             return
         severity = (inc.get("severity") or "").lower()
@@ -105,26 +145,28 @@ class Watchdog:
         day_sev, late = low(wd.get("severities", ["high", "medium"])), wd.get("after_hours_severities")
         closed = late is not None and not self.in_business_hours()
         sev = low(late) if closed else day_sev                    # [] after hours = wait until business hours
-        text = " ".join(str(inc.get(k) or "") for k in ("displayName", "tags", "customTags")).lower()
-        if any(x.lower().split(":")[-1] in text for x in wd.get("exclusions", []) if x):
+        text = " ".join(str(inc.get(k) or "") for k in ("displayName", "tags", "customTags", "systemTags")).lower()
+        assets = _assets(inc.get("alerts") or [])
+        tags = " ".join(str(e.get("tags") or "") for al in inc.get("alerts") or [] for e in al.get("evidence") or []).lower()
+        everything = " ".join([text, tags, *(x["n"].lower() for x in assets)])
+        jewel = self.mentions(wd.get("crown_jewels"), everything)       # always investigated
+        machines = [x["n"].lower() for x in assets if x["t"] == "device"]
+        labs = wd.get("exclusions")
+        # a lab machine next to a real one is still a real incident: skipped only when the lab is all there is
+        if not jewel and (self.mentions(labs, text) or (machines and all(self.mentions(labs, m) for m in machines))):
             return
-        jewel = any(x.lower().split(":")[-1] in text for x in wd.get("crown_jewels", []) if x)   # always investigated
-        # backlog guard: by default only incidents created after the watchdog was first switched on
-        since = self.store.meta("wd_enabled_at")
-        if not since:
-            since = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
-            self.store.meta("wd_enabled_at", since)
-        if not wd.get("include_backlog") and inc["createdDateTime"][:19] < since[:19]:
-            return
+        fresh = lambda part, what: wd.get("include_backlog") or inc["createdDateTime"][:19] >= (since.get(part, {}).get(what) or "9")[:19]
         if age < timedelta(minutes=wd.get("after_min", 15)) or age > timedelta(hours=wd.get("max_age_hours", 48)):
             return
         pb, tri = wd.get("playbook", "Investigate attack"), wd.get("triage") or {}
-        if not (jewel or severity in sev):
+        if not ((jewel and fresh("inv", "jewel")) or severity in sev):
             waiting = closed and not late and day_sev             # the customer asked agents to wait until they open
-            if tri.get("enabled") and severity in low(tri.get("severities")) and severity not in day_sev and not waiting:
+            if tri.get("enabled") and severity in low(tri.get("severities")) and severity not in day_sev and not waiting and fresh("tri", severity):
                 for a in inc.get("alerts", [])[:int(tri.get("max_alerts_per_incident", 5))]:
                     self.actions.start("watchdog", "Triage alert", self.actions.inputs_for("Triage alert", a["id"]), f"wd:alert:{a['id']}",
                                        reason=f"Triage: no agent on #{inc['id']} ({inc.get('severity')})")
+            return
+        if not jewel and not fresh("inv", severity):
             return
         most = int(wd.get("max_per_day") or 0)                    # set to fit the budget; never holds back what matters most
         if most and severity != "high" and not jewel and self.actions.today_count("watchdog", pb) >= most:
@@ -168,9 +210,13 @@ class Watchdog:
                             "t": _iso(created + timedelta(minutes=config.UNCOVERED_AFTER_MIN)),
                             "kind": "uncovered",
                             "text": f"No agent has picked this up after {config.UNCOVERED_AFTER_MIN} minutes"})
-            if (self.actions and not covered and inc.get("status") in ("active", "inProgress")
-                    and now - created > timedelta(minutes=config.UNCOVERED_AFTER_MIN)):
-                self.auto_start(inc, now - created)
+            # auto_start applies the wait set on the Schedule page (after_min), not the 'uncovered' warning time above
+            if self.actions and not covered and inc.get("status") in ("active", "inProgress"):
+                try:
+                    self.auto_start(inc, now - created)
+                except Exception as e:      # one incident that cannot be handled must not stop the ones after it
+                    log.warning("incident %s: %s", iid, e)
+                    self.status["last_error"] = f"{type(e).__name__}: {e}"[:300]
             for s in covered:
                 evs.append({**base, "id": f"i:{iid}:cov:{s}", "t": inc["createdDateTime"], "kind": "covered",
                             "session_id": s})

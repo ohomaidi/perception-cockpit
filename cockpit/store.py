@@ -39,10 +39,12 @@ def restore_if_needed(path=config.DB_PATH):
 
 
 class Store:
+    frozen = False      # during an update: the next version starts from the last snapshot (updates.py)
+
     def backup(self):
         """Atomic snapshot to BACKUP_DIR (NFS share in Azure)."""
         from pathlib import Path
-        if not config.BACKUP_DIR:
+        if not config.BACKUP_DIR or self.frozen:
             return
         import os
         dst = Path(config.BACKUP_DIR) / Path(config.DB_PATH).name

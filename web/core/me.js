@@ -12,8 +12,8 @@
   if (!can('analyst')) css.push(ANALYST.join(',') + '{display:none!important}', '.chk[data-todo]{pointer-events:none;opacity:.45}');
   if (!can('admin')) css.push(ADMIN.join(',') + '{display:none!important}');
   if (can('admin')) css.push('[data-notfor=admin]{display:none!important}');
-  css.push('.me b{display:block}.me a{color:inherit}', '#signedout{position:fixed;left:50%;top:18px;transform:translateX(-50%);z-index:99;display:flex;gap:14px;align-items:center;padding:12px 16px;border-radius:12px;background:#1A1430;border:1px solid rgba(183,148,255,.5);color:#F2F3FA;font:14px/1.4 "Segoe UI",-apple-system,system-ui,sans-serif;box-shadow:0 12px 40px rgba(0,0,0,.5);pointer-events:auto}',
-    '#signedout button{font:inherit;font-weight:600;padding:7px 14px;border-radius:9px;border:0;background:#B794FF;color:#120E22;cursor:pointer}');
+  css.push('.me b{display:block}.me a{color:inherit}', '#signedout{position:fixed;left:50%;top:18px;transform:translateX(-50%);z-index:99;display:flex;gap:14px;align-items:center;padding:12px 16px;border-radius:12px;background:var(--panel2);border:1px solid rgba(var(--a),.5);color:var(--ink);font:14px/1.4 "Segoe UI",-apple-system,system-ui,sans-serif;box-shadow:0 12px 40px var(--shadow);pointer-events:auto}',
+    '#signedout button{font:inherit;font-weight:600;padding:7px 14px;border-radius:9px;border:0;background:var(--accent);color:var(--on-accent);cursor:pointer}');
   const st = document.createElement('style'); st.textContent = css.join('\n'); document.head.appendChild(st);
 
   // A sign-in that ran out: say so and offer the way back, instead of a page that quietly stops updating.

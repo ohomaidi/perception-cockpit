@@ -2,7 +2,7 @@
 (function () {
 'use strict';
 const C = window.Cockpit, { M, U, on, emit } = C, $ = U.$, esc = U.esc;
-const HL = { clean: 'Clean', issues: 'Issues', failed_inside: 'Failed inside', failed: 'Failed' };
+const HL = { clean: 'Completed', issues: 'Results to review', failed_inside: "Didn't complete", failed: "Didn't complete" };      // how the run went, not what it found
 const DAY = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
 const colOf = k => (M.theme && M.theme.colorOf && M.theme.colorOf(k)) || '#A8AEC8';
 const nameOf = k => (M.agents[k] ? M.agents[k].name : k);
@@ -29,7 +29,7 @@ function applyLayout() { const wall = M.settings.wall; document.body.classList.t
 addEventListener('resize', applyLayout);
 
 /* ---------- caption + log ---------- */
-function caption(k, t) { $('#capK').textContent = k; $('#capT').innerHTML = String(t).split(/\s+/).map((w, i) => `<span style="animation-delay:${i * 30}ms">${esc(w)}</span> `).join(''); }
+let capT; function caption(k, t) { const c = $('#cap'); c.classList.remove('off'); clearTimeout(capT); if (M.mode !== 'replay') capT = setTimeout(() => c.classList.add('off'), 9000); $('#capK').textContent = k; $('#capT').innerHTML = String(t).split(/\s+/).map((w, i) => `<span style="animation-delay:${i * 30}ms">${esc(w)}</span> `).join(''); }
 function logLine(ms, col, text) { const L = $('#log'); const e = L.querySelector('.empty'); if (e) e.remove(); const d = document.createElement('div'); d.className = 'log';
   d.innerHTML = `<span class="tm">${U.hhmm(ms)}</span><span class="dot" style="background:${col}"></span><span>${esc(text)}</span>`; L.prepend(d); while (L.children.length > 60) L.lastChild.remove(); }
 
@@ -41,7 +41,8 @@ const postJ = (u, b) => fetch(u, { method: 'POST', headers: { 'Content-Type': 'a
 function needsList() { const out = ((APP && APP.needs) || []).map(n => ({ ...n }));
   (ONB && ONB.agents || []).filter(r => r.status === 'needs_fix').forEach(r => out.push({ kind: 'perm', level: 3, title: (M.agents[r.agent] || {}).name + ' is missing permissions', text: r.problems.join(' '), fixable: true }));
   return out; }
-function nextRun() { const now = U.localHours(), dow = U.localDate(Date.now()).getUTCDay(); let best = null;
+const paused = () => (M.state && M.state.autopilot) || null;
+function nextRun() { if (paused()) return null; const now = U.localHours(), dow = U.localDate(Date.now()).getUTCDay(); let best = null;
   M.order.forEach(k => (M.agents[k].slots || []).forEach(s => { for (let d = 0; d < 8; d++) { const day = (dow + d) % 7; if (s.days && !s.days.includes(day)) continue; if (d === 0 && s.h <= now) continue;
     const t = d * 24 + s.h; if (!best || t < best.t) best = { t, k, h: s.h, d, day }; break; } }));
   return best; }
@@ -52,7 +53,7 @@ function renderKpis() { const needs = needsList(), unc = U.uncovered().length, w
   $('#kNeeds').textContent = needs.length; $('#kNeedsW').className = 'kpi' + (needs.length ? ' warn' : '');
   $('#kUnc').textContent = unc; $('#kUncW').className = 'kpi' + (unc ? ' bad' : '');
   $('#kWork').textContent = work; $('#kWorkW').className = 'kpi' + (work ? ' on' : ''); $('#kWorkL').textContent = M.mode === 'replay' ? 'Agents working (replay)' : 'Agents working';
-  const n = nextRun(); $('#kNext').textContent = n ? hm(n.h) : '--:--'; $('#kNextL').textContent = n ? (M.agents[n.k].short + (n.d === 0 ? ' today' : n.d === 1 ? ' tomorrow' : ' ' + DAY[n.day])) : 'No schedule';
+  const n = nextRun(); $('#kNext').textContent = n ? hm(n.h) : '--:--'; $('#kNextL').textContent = n ? (M.agents[n.k].short + (n.d === 0 ? ' today' : n.d === 1 ? ' tomorrow' : ' ' + DAY[n.day])) : paused() ? paused().label : 'No schedule';
   $('#tNeeds').textContent = needs.length; $('#tNeeds').className = needs.length ? 'warn' : '';
   const inc = U.activeIncidents().length; $('#tInc').textContent = inc; $('#tInc').className = unc ? 'bad' : '';
   $('#tFind').textContent = ((M.state && M.state.sessions) || []).length; }
@@ -66,7 +67,7 @@ function renderNeeds() { const L = needsList(), clearable = L.filter(n => n.ack)
     ${(n.incidents || []).length ? `<div class="nincs">${n.incidents.map(i => `<div class="ni"><span class="pill p-${esc(String(i.severity || '').toLowerCase())}">${esc(i.severity)}</span><span class="mono">#${esc(i.id)}</span><span class="ell">${esc(i.title)}</span><button class="btn sm" data-investigate="${esc(i.id)}">Investigate</button></div>`).join('')}${n.more ? `<div class="muted" style="font-size:11.5px">and ${n.more} more in the Incidents tab</div>` : ''}</div>` : ''}
     <div class="act">${needAct(n.primary, n, true)}${needAct(n.secondary, n)}${n.fixable ? `<span class="muted" style="font-size:12px">${Me.can('admin') ? 'Fix it in Setup → Agent permissions' : 'An admin can fix this in Setup'}</span>` : ''}${n.ack ? `<button class="btn sm ghost" data-ack="${esc(n.ack)}">${n.kind === 'threat' ? 'Mark handled' : 'Dismiss'}</button>` : ''}</div></div>`).join('')
     : '<div class="empty">Nothing needs you right now. Dismissed items come back only if something new happens.</div>'); renderKpis(); }
-const AGC = { none: ['#FF9AA5', 'red'], working: ['var(--blue)', 'blue'], needs_you: ['var(--amber)', 'amber'], report: ['var(--green)', 'green'], failed: ['#FF9AA5', 'red'] };
+const AGC = { none: ['var(--red-ink)', 'red'], working: ['var(--blue)', 'blue'], needs_you: ['var(--amber)', 'amber'], report: ['var(--green)', 'green'], failed: ['var(--red-ink)', 'red'] };
 function agentTag(i) { const a = i.agent || { k: (i.covered_by || []).length ? 'working' : 'none', label: (i.covered_by || []).length ? 'Agent investigating' : 'No agent yet' }; const [col, dot] = AGC[a.k] || AGC.none;
   return `<span style="margin-left:auto;display:inline-flex;align-items:center;gap:6px;color:${col}"><span class="dot ${dot}${a.k === 'working' ? ' pulse' : ''}"></span>${esc(a.label)}</span>`; }
 const INCF = { sev: [['all', 'Any severity'], ['high', 'High'], ['medium', 'Medium'], ['low', 'Low'], ['informational', 'Informational']],
@@ -86,20 +87,20 @@ function renderIncoming() { const all = U.activeIncidents(), incs = U.shownIncid
     ${agentTag(i)}</div></div>`; }).join('')
     : `<div class="empty">${all.length ? 'No incidents match these filters.' : 'No active incidents.'}</div>`); renderKpis(); }
 function renderFindings() { const S = (M.state && M.state.sessions) || [];
-  $('#findList').innerHTML = S.length ? S.slice(0, 30).map(s => `<div class="item" data-ses="${s.id}"><div class="h">${esc(s.playbook)}</div>
+  $('#findList').innerHTML = S.length ? S.slice(0, 30).map(s => `<div class="item" data-ses="${esc(s.id)}"><div class="h">${esc(s.playbook)}</div>
     <div class="m"><span class="pill h-${s.health || 'running'}">${HL[s.health] || 'Running'}</span><span>${U.dayLbl(U.parseT(s.created_at))} ${U.hhmm(U.parseT(s.created_at))}</span><span>${s.agents.length} agent runs</span></div>
     <div class="b">${esc(U.headline(s.summary_head).slice(0, 150))}</div></div>`).join('') : '<div class="empty">No finished sessions yet.</div>'; renderKpis(); }
 function renderSessions() { const sel = $('#ses'); if (sel.options.length) return; sel.innerHTML = ((M.state && M.state.sessions) || []).map(s => `<option value="${s.id}">${esc(s.playbook)} · ${U.dayLbl(U.parseT(s.created_at))} ${U.hhmm(U.parseT(s.created_at))}</option>`).join('');
   const d = C.defaultSession(); if (d) sel.value = d; }
 function setTab(t, user) { tab = t; if (user) userPickedTab = true; document.querySelectorAll('#tabs button').forEach(b => b.classList.toggle('on', b.dataset.tab === t)); document.querySelectorAll('.pane').forEach(p => p.classList.toggle('on', p.dataset.pane === t)); }
 function idleLine() { const n = nextRun(), u = U.uncovered().length; const parts = []; if (u) parts.push(u + ' incidents waiting for an agent'); else parts.push('All quiet');
-  if (n) parts.push('next: ' + M.agents[n.k].short + ' at ' + hm(n.h)); return parts.join(' · '); }
+  if (paused()) parts.push(paused().text); if (n) parts.push('next: ' + M.agents[n.k].short + ' at ' + hm(n.h)); return parts.join(' · '); }
 function focusCard(k) { const A = M.agents[k]; const st = A.live || {}; const team = (M.teams[A.team] || {}).name || A.team;
-  $('#focus').innerHTML = `<div style="display:flex;justify-content:space-between;align-items:center"><span class="team" style="color:${colOf(k)}">${esc(team).toUpperCase()}</span><button class="lnk" data-home>Close</button></div>
+  $('#focus').innerHTML = `<div style="display:flex;justify-content:space-between;align-items:center"><span class="team" style="color:color-mix(in srgb,${colOf(k)} var(--keep,62%),var(--ink))">${esc(team).toUpperCase()}</span><button class="lnk" data-home>Close</button></div>
   <div class="n">${esc(A.name)}</div><div class="muted" style="font-size:12.5px">Works with the ${esc((A.human || '').toLowerCase())}</div>
   <div class="kv"><span>Now</span><span>${esc(A.st)}${A.step ? ': ' + esc(A.step) : ''}</span><span>Playbooks</span><span>${esc(((A.live && A.live.playbooks) || [A.playbook]).filter(Boolean).join(', ') || 'n/a')}</span><span>Schedule</span><span>${esc(A.schedule || 'n/a')}</span>
   <span>Runs</span><span>${st.runs_total ?? 0}${st.started_at ? ' · last ' + U.dayLbl(U.parseT(st.started_at)) + ' ' + U.hhmm(U.parseT(st.started_at)) : ''}</span>${A.tools ? `<span>Tool calls</span><span>${A.tools} this session</span>` : ''}</div>
-  <div class="muted" data-min="analyst" style="font-size:11.5px;margin:12px 0 6px;letter-spacing:.06em">RUN NOW</div><div class="row runrow">${runButtons(A)}${st.session ? `<button class="btn" data-ses="${st.session}">Last session</button>` : ''}</div>`;
+  <div class="muted" data-min="analyst" style="font-size:11.5px;margin:12px 0 6px;letter-spacing:.06em">RUN NOW</div><div class="row runrow">${runButtons(A)}${st.session ? `<button class="btn" data-ses="${esc(st.session)}">Last session</button>` : ''}</div>`;
   $('#focus').classList.add('on'); if (!TASKS) loadTasks().then(() => { if (M.focused === k) focusCard(k); }); }
 
 /* ---------- readers ---------- */
@@ -114,7 +115,7 @@ async function openSession(id) {
   <div class="rd-t">${esc(b ? b.title : s.title)}</div>
   <div class="rd-m"><span class="pill h-${s.health}">${esc(HL[s.health] || s.health || 'Running')}</span>
     <span>${U.dayLbl(U.parseT(s.created_at))} ${U.hhmm(U.parseT(s.created_at))} to ${U.hhmm(U.parseT(s.updated_at))} ${esc(M.profile.tz_name)}</span>${b && b.agents.length ? `<span>${esc(b.agents.join(', '))}</span>` : ''}</div>
-  <div class="rd-acts"><a class="btn primary" href="/#/results/${id}">Open in the app (PDF, tick off steps)</a><button class="btn" data-replay="${id}">Replay</button>${s.raw && s.raw.webUrl ? `<a class="btn" href="${esc(s.raw.webUrl)}" target="_blank" rel="noopener">Open in Defender</a>` : ''}</div>
+  <div class="rd-acts"><a class="btn primary" href="/#/results/${esc(id)}">Open in the app (tick off steps)</a><button class="btn" data-dvprint>Export PDF</button><button class="btn" data-replay="${id}">Replay</button>${s.raw && s.raw.webUrl ? `<a class="btn" href="${esc(s.raw.webUrl)}" target="_blank" rel="noopener">Open in Defender</a>` : ''}</div>
   ${b && b.running ? '<div class="rd-v other"><b>Still running</b><span>The verdict and steps appear when the agents finish.</span></div>' : ''}
   ${v ? `<div class="rd-v ${vc}"><div><b>${esc(v.label)}</b>${v.confidence ? `<small>${esc(v.confidence)} confidence</small>` : ''}</div><span>${vt}</span></div>` : ''}
   ${b && b.problem ? `<div class="rd-v bad"><b>Didn't complete</b><span>${esc(b.problem)}</span></div>` : ''}
@@ -162,7 +163,7 @@ function dataView() { const c = (M.state && M.state.counters) || {}, unc = U.unc
     const ok = hist.filter(r => r.h === 'clean').length, bad = hist.filter(r => r.h === 'failed').length;
     return `<tr><td><b>${esc(A.name)}</b><div class="dv-s">${esc((M.teams[A.team] || {}).name || A.team)}</div></td><td>${st}</td><td class="n">${l.runs_7d || 0}</td>
       <td>${hist.length ? `<div class="dv-runs">${hist.map(r => `<span class="dv-run" data-ses="${esc(r.session)}" title="${esc((OUTC[r.h] || ['', r.h])[1])} · ${esc(U.dayLbl(U.parseT(r.t)))} ${U.hhmm(U.parseT(r.t))}" style="background:${(OUTC[r.h] || ['#888'])[0]}"></span>`).join('')}</div><div class="dv-s">${[[ok, 'completed'], [hist.filter(r => r.h === 'issues').length, 'results to review'], [bad, "didn't complete"], [hist.filter(r => r.h === 'running').length, 'running']].filter(([n]) => n).map(([n, t]) => n + ' ' + t).join(' · ')}</div>` : '<span class="dv-s">No runs yet</span>'}</td>
-      <td class="n">${l.open_steps || 0}</td><td>${nx ? esc(nx) : '<span class="dv-s">Not scheduled</span>'}</td></tr>`; }).join('');
+      <td class="n">${l.open_steps || 0}</td><td>${nx ? esc(nx) : `<span class="dv-s">${(A.slots || []).length && paused() ? paused().label : 'Not scheduled'}</span>`}</td></tr>`; }).join('');
   const incRows = incs.map(i => { const a = W_ ? W_.agentOf(i) : { k: 'none', label: '' }, col = W_ ? (W_.incident[a.k] || W_.incident.none)[0] : '#888';
     return `<tr data-inc="${esc(i.id)}" class="dv-click"><td class="n">#${esc(i.id)}</td><td>${esc(i.title)}</td><td><span class="pill p-${esc(String(i.severity || '').toLowerCase())}">${esc(i.severity)}</span></td><td>${ageOf(i)}</td><td><span class="dv-dot" style="background:${col}"></span>${esc(a.label)}</td></tr>`; }).join('');
   openReader(`<button class="btn x" data-close>Close</button><div class="rd-k">Data view · ${esc(M.profile.account || '')} · ${new Date().toLocaleString(undefined, { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })}</div>
@@ -176,7 +177,7 @@ function dataView() { const c = (M.state && M.state.counters) || {}, unc = U.unc
   <div class="rd-h">Incidents${filtered ? ` · filtered: showing ${incs.length} of ${all.length}` : ''}</div>
   ${incs.length ? `<div class="tblw"><table class="dv"><tr><th class="n">ID</th><th>Incident</th><th>Severity</th><th>Age</th><th>Agents</th></tr>${incRows}</table></div>` : '<div class="dv-s">No incidents match.</div>'}`);
   $('#reader').classList.add('wide'); MD.decorate($('#reader')); }
-document.addEventListener('click', e => { if (e.target.closest('#dataBtn')) { e.preventDefault(); dataView(); } if (e.target.closest('[data-dvprint]')) { document.body.classList.add('printing-reader'); window.print(); setTimeout(() => document.body.classList.remove('printing-reader'), 500); } });
+document.addEventListener('click', e => { if (e.target.closest('#dataBtn')) { e.preventDefault(); dataView(); } if (e.target.closest('[data-dvprint]')) { const done = () => document.body.classList.remove('printing-reader'); addEventListener('afterprint', done, { once: true }); document.body.classList.add('printing-reader'); window.print(); } });
 addEventListener('keydown', e => { if (/input|textarea|select/i.test(e.target.tagName)) return; if ((e.key === 'd' || e.key === 'D') && !e.metaKey && !e.ctrlKey) dataView(); });
 
 Object.assign(C, { openSession, openIncident, closeReader, caption, dataView });
@@ -233,12 +234,14 @@ on('step', p => { logLine(p.t, colOf(p.agent), p.text); caption(nameOf(p.agent) 
 on('agent_done', p => logLine(p.t, '#34D399', nameOf(p.agent) + ' delivered its report' + (p.durationMs ? ' · ' + U.fmtDur(p.durationMs) : '')));
 on('agent_state', renderKpis);
 on('needs', () => { loadNeeds(true); if (!userPickedTab) setTab('needs'); });
-on('mission_done', v => { const hl = { clean: 'CLEAN', issues: 'ISSUES', failed_inside: 'FAILED INSIDE', failed: 'FAILED' }[v.health] || v.health; const V = $('#verdict');
-  V.innerHTML = `<div class="k">MISSION COMPLETE <span class="pill h-${v.health}">${hl}</span>${v.mode === 'replay' ? '<span class="tag">REPLAY</span>' : ''}<button class="lnk" style="margin-left:auto" data-close-verdict>Dismiss</button></div>
-  <div class="h">${esc(v.headline)}</div><ul>${v.bullets.map(b => `<li>${esc(b)}</li>`).join('')}</ul>
-  <div class="row"><button class="btn primary" data-ses="${v.session}">Open reports</button>${v.url ? `<a class="btn" href="${esc(v.url)}" target="_blank" rel="noopener">Open in Defender</a>` : ''}</div>`;
-  V.classList.remove('on'); void V.offsetWidth; V.classList.add('on'); clearTimeout(V._t); V._t = setTimeout(() => V.classList.remove('on'), 16000);
-  V.querySelector('[data-close-verdict]').onclick = () => V.classList.remove('on'); caption('Mission complete', v.headline.split(/[;.]/)[0]); });
+const DONE = { clean: 'finished', issues: 'finished: results to review', failed_inside: 'did not finish', failed: 'did not finish' };
+let noteT; const noteOff = ms => { clearTimeout(noteT); noteT = setTimeout(() => $('#note').classList.remove('on'), ms); };
+on('mission_done', v => { if (M.fastForward) return; if (v.mode !== 'replay') $('#cap').classList.add('off'); const N = $('#note'), what = (M.mission && M.mission.playbook) || 'Agent run', title = `${what} ${DONE[v.health] || 'finished'}`;
+  logLine(Date.now(), { clean: '#34D399', issues: '#FFC46B' }[v.health] || '#FF6B7A', title);
+  N.innerHTML = `<div class="nk"><span>${esc(title)}${v.mode === 'replay' ? ' <span class="tag">REPLAY</span>' : ''}</span><button class="nx" aria-label="Dismiss">✕</button></div><div class="nt">${esc(v.headline)}</div>
+  <div class="na">${v.session ? `<button class="lnk" data-ses="${esc(v.session)}">Open the report</button>` : ''}${v.url ? `<a class="lnk" href="${esc(v.url)}" target="_blank" rel="noopener">Open in Defender</a>` : ''}</div>`;
+  N.className = 'panel ' + (v.health || 'clean'); void N.offsetWidth; N.classList.add('on'); noteOff(10000); N.onmouseenter = () => clearTimeout(noteT); N.onmouseleave = () => noteOff(4000);
+  N.querySelector('.nx').onclick = () => N.classList.remove('on'); });
 on('focus', p => { if (M.settings.wall) C.setSetting('wall', false); focusCard(p.agent); }); on('home', () => $('#focus').classList.remove('on'));
 on('settings', () => applyLayout());
 const SRC = { manual: 'You', watchdog: 'Watchdog', scheduler: 'Scheduler' };

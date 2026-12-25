@@ -140,17 +140,19 @@ function switchTheme(id) { saveTheme(id); const u = new URL(location.href); u.se
 
 /* ---------- boot + loop ---------- */
 let health = {};
+function canDraw3D() { try { const c = document.createElement('canvas'), g = c.getContext('webgl2') || c.getContext('webgl'); if (!g) return false; const x = g.getExtension('WEBGL_lose_context'); if (x) x.loseContext(); return true; } catch (e) { return false; } }
 async function boot() {
   let st; try { [st, health] = await Promise.all([refreshState(), api('/api/health')]); } catch (e) { emit('boot_error', { error: String(e) }); return; }
-  const want = new URL(location.href).searchParams.get('theme') || savedTheme() || M.profile.theme_id || 'holo';
+  let want = new URL(location.href).searchParams.get('theme') || savedTheme() || M.profile.theme_id || 'holo'; const picked = want;
+  const no3d = want !== 'radar' && !canDraw3D(); if (no3d) want = 'radar';                       // virtual desktops and some wall screens have no 3D graphics
   try { await loadTheme(want); M.themeId = want; } catch (e) { console.warn(e.message, '- falling back to holo'); if (want !== 'holo') { await loadTheme('holo'); M.themeId = 'holo'; } }
-  document.body.dataset.theme = M.themeId; saveTheme(M.themeId);
+  document.body.dataset.theme = M.themeId; saveTheme(no3d ? picked : M.themeId); M.no3d = no3d;
   M.theme.init({ Cockpit: API, M, U, on, stage: $('#stage'), labels: $('#labels') }); M.themeLive = true;
   emit('state', st); emit('ready', { health, themes: await themeList() });
 }
 function enter() { emit('enter', {}); VO.pick(); connectLive(); setInterval(() => M.mode === 'live' && refreshState(), 30000);
   const incs = U.activeIncidents(), unc = U.uncovered().length;
-  setTimeout(() => { emit('caption', { k: (M.profile.account || 'Cockpit') + ' · online', t: liveLine() });
+  setTimeout(() => { emit('caption', M.no3d ? { k: 'Showing the Radar theme', t: 'This computer has no 3D graphics' } : { k: (M.profile.account || 'Cockpit') + ' · online', t: liveLine() });
     VO.say(`Cockpit online. ${incs.length} active incidents${unc ? ', ' + unc + ' still waiting for an agent' : ''}.` + (document.body.classList.contains('wall') ? ' Replaying the last mission.' : ''), 3); }, 2200);
   setTimeout(() => { if (document.body.classList.contains('wall')) startReplay(defaultSession()); }, 7000); }
 let last = performance.now();

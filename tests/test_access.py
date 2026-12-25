@@ -16,7 +16,7 @@ from unittest import mock
 
 os.environ.setdefault("COCKPIT_DATA_DIR", tempfile.mkdtemp())          # never the real database
 
-from cockpit import access, actions, app_api, bootstrap, cf_access, config, schedule, server, setup_api, store, watchdog  # noqa: E402
+from cockpit import access, actions, app_api, bootstrap, cf_access, config, schedule, server, setup_api, store, updates, watchdog  # noqa: E402
 
 SERVER = (Path(server.__file__)).read_text()
 GETS = {  # every GET route server.py answers, and the lowest role that may use it
@@ -29,12 +29,14 @@ GETS = {  # every GET route server.py answers, and the lowest role that may use 
     "/api/sessions/x": "viewer", "/api/sessions/x/output?path=y": "viewer", "/replay/x": "viewer", "/stream": "viewer",
     "/api/setup": "admin", "/api/setup/export": "admin", "/api/setup/subscriptions": "admin", "/setup/login": "admin", "/api/bootstrap": "admin",
     "/api/people": "admin", "/api/people/find?q=ab": "admin", "/api/activity": "admin", "/api/made-up": "admin", "/feed.html": "admin",
-    "/api/me": "none", "/core/me.js": "none", "/api/health": "open",
+    "/updates": "viewer", "/api/updates": "viewer",
+    "/api/me": "none", "/core/me.js": "none", "/api/health": "open", "/core/palette.css": "open", "/core/mode.js": "open",
 }
 POSTS = {
     "/api/actions/run": "analyst", "/api/app/ack": "analyst", "/api/app/run": "analyst", "/api/app/todo/x": "analyst", "/api/schedule/run": "analyst",
     "/api/app/mode": "admin", "/api/schedule": "admin", "/api/schedule/evaluate": "admin", "/api/schedule/reset": "admin",
     "/api/setup/import": "admin", "/api/setup/answers": "admin", "/api/setup/plan": "admin", "/api/setup/apply": "admin",
+    "/api/updates/check": "viewer", "/api/updates/install": "admin",
     "/api/people/add": "admin", "/api/people/change": "admin", "/api/people/remove": "admin", "/api/people/default": "admin", "/api/made-up": "admin",
 }
 LEVEL = {"open": 0, "none": 1, "viewer": 2, "analyst": 3, "admin": 4}
@@ -58,7 +60,7 @@ def principal(email, oid=None, roles=(), name="", role_typ="roles"):
 
 
 class Base(unittest.TestCase):
-    easyauth, onboarded = True, True
+    easyauth, onboarded, offline = True, True, True          # offline: never look for a new version on GitHub
 
     def setUp(self):
         d = tempfile.mkdtemp()
@@ -74,6 +76,7 @@ class Base(unittest.TestCase):
                   mock.patch.object(setup_api, "status", lambda mcp: {}), mock.patch.object(setup_api, "export_setup", lambda: {}),
                   mock.patch.object(setup_api, "discover_subscriptions", lambda: {}), mock.patch.object(app_api, "pick_articles", lambda q=None: {}),
                   mock.patch.object(app_api, "tasks", lambda mcp: {}), mock.patch.object(schedule, "preview", lambda *a: {}),
+                  mock.patch.object(updates, "check", lambda *a: None) if self.offline else mock.patch.object(access, "who", access.who),
                   mock.patch.object(access, "find", lambda q: {"people": []})):
             p.start()
             self.addCleanup(p.stop)
@@ -120,9 +123,30 @@ class Routes(Base):
                             self.assertEqual(code, 403 if email else 401, body[:200])
                             self.assertNotIn(b"Test", body)
 
+    def test_browser_protection_on_every_answer(self):
+        self.give("viewer@x.com", "viewer")
+        nonces = set()
+        for path, who in (("/", "viewer@x.com"), ("/live", "viewer@x.com"), ("/", "new@x.com"), ("/api/app/today", "viewer@x.com"), ("/core/me.js", "viewer@x.com"), ("/nothing", "viewer@x.com"), ("/api/state", None)):
+            c = http.client.HTTPConnection("127.0.0.1", self.srv.server_port, timeout=10)
+            c.request("GET", path, headers=principal(who) if who else {})
+            r = c.getresponse()
+            body, csp = r.read().decode(errors="replace"), r.getheader("Content-Security-Policy")
+            with self.subTest(path=path, who=who):
+                self.assertIn("frame-ancestors 'none'", csp)
+                self.assertEqual((r.getheader("X-Content-Type-Options"), r.getheader("X-Frame-Options")), ("nosniff", "DENY"))
+                self.assertNotIn("Python", r.getheader("Server"))
+                if "text/html" in r.getheader("Content-Type"):
+                    nonce = re.search(r"script-src 'self' 'nonce-([^']+)'", csp).group(1)
+                    self.assertEqual(body.count("<script"), body.count(f'<script nonce="{nonce}"'))
+                    self.assertNotIn("unsafe-inline", csp.split("style-src")[0])
+                    self.assertNotIn(nonce, nonces)                # a new one every time
+                    nonces.add(nonce)
+            c.close()
+        self.assertEqual(len(nonces), 4)              # an unknown address is for admins: a page says so
+
     def test_the_list_covers_the_server(self):
         """A route added to server.py must be added to access.py and to the table above."""
-        in_server = set(re.findall(r'(?:p|u\.path) (?:==|in) \(?"(/[^"]*)"', SERVER)) | set(re.findall(r'"(/(?:app|today|results|todo|run|schedule|summary|people))"', SERVER))
+        in_server = set(re.findall(r'(?:p|u\.path) (?:==|in) \(?"(/[^"]*)"', SERVER)) | set(re.findall(r'"(/(?:app|today|results|todo|run|schedule|summary|people|updates))"', SERVER))
         known = {k.split("?")[0] for k in {**GETS, **POSTS}} | {"/api/bootstrap/start", "/api/bootstrap/manual"}    # first run only
         self.assertEqual(in_server - known, set())
         for path, need in GETS.items():
