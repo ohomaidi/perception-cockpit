@@ -16,7 +16,7 @@ os.environ["COCKPIT_DATA_DIR"] = tempfile.mkdtemp()          # never the real da
 from cockpit import actions, app_api, config, presets, schedule, schedule_api, store, watchdog  # noqa: E402
 
 SUBS = [{"subscription_id": f"{i}" * 8 + "-0000-0000-0000-000000000000", "name": f"Sub {i}", "critical": i == 2} for i in (1, 2, 3)]
-IDS = [{"subscription_id": SUBS[0]["subscription_id"], "identity_resource_id": f"/x/id{i}", "label": f"id{i}"} for i in range(8)]
+IDS = [{"subscription_id": SUBS[0]["subscription_id"], "identity_resource_id": f"/subscriptions/{SUBS[0]['subscription_id']}/resourceGroups/rg/providers/Microsoft.ManagedIdentity/userAssignedIdentities/id{i}", "label": f"id{i}"} for i in range(8)]
 
 
 def site(domain, critical=False, staging=False, verified=True):

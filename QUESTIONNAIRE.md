@@ -32,8 +32,8 @@ Generated from `cockpit/onboarding/questionnaire.json` by `python3 -m cockpit.pr
 *Decides which incidents an agent investigates when no one has picked them up.*
 
 11. ★ **How many incidents per day?** Options: <5 / 5-20 / 20-100 / 100+. → Which severities get an agent automatically, the daily limit, and the cost estimate.
-12. **Which incident severities should an agent pick up automatically?** Options: High / Medium / Low / Informational. Leave empty to derive it from your volumes. → Which incidents get an agent automatically during business hours.
-13. **Within how many minutes should every new incident get a first look?** Options: 15 / 30 / 60 / 240. → How long an incident waits for a person before an agent takes it: half your target, between 5 and 30 minutes.
+12. **Which incident severities should an agent pick up automatically?** Options: High / Medium / Low / Informational. Leave empty to derive it from your volumes. → Which incidents get an agent automatically during business hours. The others wait: those covered outside business hours start when you close.
+13. **Within how many minutes should every new incident get a first look?** Options: 15 / 30 / 60 / 240. → How long an incident waits for a person before an agent takes it: half your target, between 5 and 30 minutes. An incident assigned to a person in Defender is left to them, unless it names a crown jewel.
 14. **Outside business hours, what should agents do?** Options: Same as daytime / Investigate everything medium and above / Wait until business hours. → Which incidents get an agent at night and on days off.
 15. **Crown jewels: devices, users, apps or tags that always get an investigation, whatever the severity.** → Incidents that mention these in the title or tags, or that involve these devices, users or apps, are always investigated, at any hour and any severity.
 16. **Labs or test assets agents should ignore.** → Incidents that mention these in the title or tags, or that only involve these devices, are never investigated automatically. Whole words count; lab* matches any name that starts with lab.
@@ -60,7 +60,7 @@ Generated from `cockpit/onboarding/questionnaire.json` by `python3 -m cockpit.pr
 
 *Decides which identities are assessed, and how often.*
 
-25. **Managed identities to assess (high privilege first).** The wizard can list high-privilege identities for you. → Switches on 'Assess identity risks'. With none listed, it stays off.
+25. **Managed identities to assess (high privilege first).** Not sure? Leave it empty. On the next step and on the Schedule page, Harden identities can list them for you. → Switches on 'Assess identity risks'. With none listed, it stays off.
 26. **How many identity findings can one engineer act on per week?** → How many times a week 'Assess identity risks' runs.
 27. **Is a Conditional Access or MFA rollout in progress?** → Runs 'Reduce credential phishing risk' every week instead of once a month.
 

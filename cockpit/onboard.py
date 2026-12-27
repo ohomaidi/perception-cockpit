@@ -91,10 +91,20 @@ def _resolve(token, ids):
         raise RuntimeError("Can't read agent identities yet: grant admin consent (it includes User.ReadBasic.All), then re-check.")
 
 
+def _all(token, path):
+    """Every page of a list."""
+    out = []
+    while path:
+        d = _call(token, "GET", path)
+        out += d.get("value", [])
+        path = (d.get("@odata.nextLink") or "").replace(GRAPH, "")
+    return out
+
+
 def check(token=None):
     token = token or auth.graph_token.get()
-    defs = {d["id"]: d for d in _call(token, "GET", "/roleManagement/defender/roleDefinitions")["value"]}
-    assigns = _call(token, "GET", "/roleManagement/defender/roleAssignments")["value"]
+    defs = {d["id"]: d for d in _all(token, "/roleManagement/defender/roleDefinitions")}
+    assigns = _all(token, "/roleManagement/defender/roleAssignments")
     ids = sorted({p for a in assigns for p in a.get("principalIds", [])})
     objs = _resolve(token, ids)
 

@@ -4,7 +4,7 @@ A guided first run of the Deploy to Azure path, the setup wizard and the questio
 
 ## Before you start
 
-The full list, with every permission: [Permissions and prerequisites](../docs/PERMISSIONS.md).
+The full list, with every permission: [Permissions and prerequisites](../docs/PERMISSIONS.md). In a tenant with strict policies, [ask these questions](../docs/PERMISSIONS.md#ask-your-azure-and-entra-teams-first) before the day.
 
 | Need | Why |
 |---|---|
@@ -18,14 +18,15 @@ The full list, with every permission: [Permissions and prerequisites](../docs/PE
 
 1. **Deploy.** Click **Deploy to Azure** in [README.md](README.md). Pick the subscription, a new resource group and the region. Leave the rest. **Review + create.**
    ✔ Succeeds in 10–20 minutes. The **Outputs** tab shows `cockpitUrl`.
-   ✘ Fails at the Container Apps environment with `ManagedEnvironmentOperationFailedDueToSubscriptionNotRegisteredForFeature`: run `./deploy/prepare-subscription.sh <subscription-id>` in Cloud Shell, let it finish, delete the resource group and deploy again.
+   ✘ Fails at the Container Apps environment with `ManagedEnvironmentOperationFailedDueToSubscriptionNotRegisteredForFeature`: run [the preparation script](README.md#when-a-deployment-fails) in Cloud Shell, let it finish, and deploy again into a **new** resource group. Don't reuse the old name: its Key Vault name stays taken for 30 days.
+   ✘ The container app stays "In progress" for more than 15 minutes: the same fix.
    ✘ Anything else: copy the failing resource's error from **Deployment details**.
 
 2. **Open `cockpitUrl`: Create the app registration.** The first page shows **Create for me**. Click it, open the sign-in page, enter the code, sign in as a Global Administrator and accept the permissions.
    ✔ The page lists: created the app registration, created its secret, granted admin consent, switched on sign-in, restarting. About a minute later it reloads and asks you to sign in.
    ✘ "Perception (Security Copilot) is not set up in this tenant yet": stop here.
    ✘ "Could not read this container app in Azure": the cockpit's new role is still applying. Wait five minutes and click **Try again**.
-   ✘ The tenant blocks device-code sign-in: use **My tenant blocks device-code sign-in** on the same page.
+   ✘ The tenant blocks device-code sign-in: open **My tenant blocks device-code sign-in** on the same page. It shows what to run.
 
 3. **Check in Entra:** App registrations → **Perception Cockpit (<app name>)** → API permissions shows every line as **Granted**.
 
@@ -50,7 +51,7 @@ The full list, with every permission: [Permissions and prerequisites](../docs/PE
 
 8. **Apply in dry run.** ✔ The cockpit opens. **⋯ → Automation** says dry run. Within a few minutes the log shows the scheduler's and watchdog's decisions, and nothing is started.
 
-9. **One live check (optional).** Pick an incident in the cockpit and click **Investigate now**.
+9. **One live check (optional).** In dry run nothing starts, not even a run you start yourself. On **Schedule**, switch every goal off and save, then **Go live**. Pick an incident and click **Investigate**.
     ✔ A session appears in Perception, under the Security Administrator's name, and on the cockpit.
 
 ## What to send back
@@ -64,4 +65,4 @@ The full list, with every permission: [Permissions and prerequisites](../docs/PE
 
 - **Sessions run under the admin's name.** Perception accepts only delegated sign-ins for running sessions. App-only access sees the playbook list and nothing else.
 - **Websites:** only verified domains can be tested, and only inside the test windows from the questionnaire.
-- **Cleaning up:** delete the resource group, then the **Perception Cockpit** app registration in Entra.
+- **Cleaning up:** delete the resource group, then the **Perception Cockpit** app registration in Entra. Use a new resource group name next time.

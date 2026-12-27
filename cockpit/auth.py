@@ -9,6 +9,7 @@ import json
 import subprocess
 import threading
 import time
+import urllib.error
 import urllib.parse
 import urllib.request
 
@@ -33,6 +34,26 @@ def _app_token(scope):
     return d["access_token"], time.time() + int(d.get("expires_in", 3600))
 
 
+class SignInEnded(RuntimeError):
+    """Microsoft no longer accepts the Perception sign-in: a person has to sign in again."""
+
+
+def _renew(body):
+    """A new token from the saved sign-in. Microsoft's own reason when it refuses, not just "Bad Request"."""
+    url = f"https://login.microsoftonline.com/{config.TENANT_ID}/oauth2/v2.0/token"
+    try:
+        return json.load(urllib.request.urlopen(url, urllib.parse.urlencode(body).encode(), timeout=30))
+    except urllib.error.HTTPError as e:
+        try:
+            d = json.loads(e.read())
+        except ValueError:
+            raise e
+        why = (d.get("error_description") or d.get("error") or "").split("Trace ID")[0].strip()[:240]
+        if d.get("error") in ("invalid_grant", "interaction_required", "login_required", "consent_required"):
+            raise SignInEnded("The Perception sign-in has ended. Sign in to Perception again in Setup. Microsoft says: " + why) from None
+        raise RuntimeError("Microsoft could not renew the Perception sign-in: " + why) from None
+
+
 def _refresh_perception(saved):
     """Delegated token from the refresh token an admin created in the setup wizard (rotated on every use)."""
     from . import secret_store
@@ -40,8 +61,7 @@ def _refresh_perception(saved):
             "scope": config.PERCEPTION_SCOPE + " offline_access"}
     if saved.get("confidential"):
         body["client_secret"] = config.CLIENT_SECRET
-    d = json.load(urllib.request.urlopen(f"https://login.microsoftonline.com/{config.TENANT_ID}/oauth2/v2.0/token",
-                                         urllib.parse.urlencode(body).encode(), timeout=30))
+    d = _renew(body)
     if d.get("refresh_token"):
         secret_store.put({**saved, "refresh_token": d["refresh_token"], "renewed": int(time.time())})
     return d["access_token"], time.time() + int(d.get("expires_in", 3600))
@@ -53,18 +73,13 @@ COPILOT_SCOPE = "https://api.securitycopilot.microsoft.com/Medeina.Access"
 def copilot_token():
     """Delegated token for the Security Copilot agents API (setting up Perception agents)."""
     from . import secret_store
-    saved = None
-    try:
-        saved = secret_store.get()
-    except Exception:
-        pass
+    saved = secret_store.get()
     if saved:
         body = {"client_id": config.CLIENT_ID, "grant_type": "refresh_token", "refresh_token": saved["refresh_token"],
                 "scope": COPILOT_SCOPE + " offline_access"}
         if saved.get("confidential"):
             body["client_secret"] = config.CLIENT_SECRET
-        d = json.load(urllib.request.urlopen(f"https://login.microsoftonline.com/{config.TENANT_ID}/oauth2/v2.0/token",
-                                             urllib.parse.urlencode(body).encode(), timeout=30))
+        d = _renew(body)
         if d.get("refresh_token"):
             secret_store.put({**saved, "refresh_token": d["refresh_token"], "renewed": int(time.time())})
         return d["access_token"]
@@ -78,21 +93,12 @@ def copilot_token():
 def perception_identity():
     """Which identity the cockpit uses for Perception: 'signed-in' (wizard sign-in), 'cli' or 'app'."""
     from . import secret_store
-    try:
-        if secret_store.get():
-            return "signed-in"
-    except Exception:
-        pass
-    return config.AUTH_MODE
+    return "signed-in" if secret_store.get() else config.AUTH_MODE
 
 
 def _perception():
     from . import secret_store
-    saved = None
-    try:
-        saved = secret_store.get()
-    except Exception:
-        pass
+    saved = secret_store.get()       # None when nobody has signed in. A vault that does not answer is an error, not "nobody":
     if saved:                        # an admin connected Perception in the setup wizard
         return _refresh_perception(saved)
     if config.AUTH_MODE == "app":    # app-only: needs Perception application roles granted to the app

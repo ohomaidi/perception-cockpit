@@ -262,7 +262,9 @@ def still_allowed(store, person):
 
 
 def admins(store):
-    return store.q("SELECT email, name FROM people WHERE role='admin' AND active=1 ORDER BY last_seen DESC LIMIT 3")
+    """Up to three admins to ask: those who have signed in, otherwise the ones named in COCKPIT_ADMINS."""
+    return store.q("SELECT email, name FROM people WHERE role='admin' AND active=1 ORDER BY last_seen DESC LIMIT 3") \
+        or [{"email": a, "name": ""} for a in sorted(named_admins()) if "@" in a][:3]
 
 
 # ---------------------------------------------------------------- the People page

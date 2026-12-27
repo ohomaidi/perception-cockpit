@@ -179,7 +179,7 @@ details.rep summary::-webkit-details-marker{display:none}details.rep summary .s{
 <script>
 'use strict';
 const $ = s => document.querySelector(s), esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
-const get = u => fetch(u).then(r => r.json()), post = (u, b) => fetch(u, { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Cockpit': '1' }, body: JSON.stringify(b) }).then(r => r.json());
+const get = u => fetch(u).then(async r => { const d = await r.json(); if (r.status >= 500) throw new Error(d.detail || d.error); return d; }), post = (u, b) => fetch(u, { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Cockpit': '1' }, body: JSON.stringify(b) }).then(r => r.json());
 const ICON = { incidents: '🚨', threats: '🎯', exposure: '🧭', identity: '🪪', web: '🌐', other: '•' };
 const CATS = [['all', 'All'], ['action', 'Needs action'], ['incidents', 'Incidents and alerts'], ['threats', 'Threats'], ['exposure', 'Exposure'], ['identity', 'Identity'], ['web', 'Websites']];
 let TZ = '', resCat = 'all', resQ = '', todoStatus = 'open';
@@ -311,7 +311,7 @@ function exportPdf() { const acct = $('#acct').textContent || '', dt = new Date(
 async function pageSchedule() { setTitle('Schedule', 'Agent schedule'); const [plan, d] = await Promise.all([get('/api/schedule'), get('/api/app/today')]); header(d);
   const live = d.mode === 'live';
   $('#page').innerHTML = `<div class="card" style="display:flex;gap:14px;align-items:center;margin-bottom:18px"><div style="flex:1"><b>${live ? 'Live: the agents run on this schedule' : 'Dry run: nothing starts on its own yet'}</b>
-      <div class="small muted">${live ? 'Scheduled runs and the incident watchdog start real Perception sessions, within the monthly budget and daily limit below.' : 'Every decision is logged in the cockpit so you can check the schedule first. Manual runs still work.'}</div></div>
+      <div class="small muted">${live ? 'Scheduled runs and the incident watchdog start real Perception sessions, within the monthly budget and daily limit below.' : 'Every decision is logged in the cockpit so you can check the schedule first. Runs you start yourself are logged too, not started. Go live when you are ready.'}</div></div>
       <button class="btn ${live ? '' : 'primary'}" data-mode="${live ? 'dry_run' : 'live'}">${live ? 'Switch to dry run' : 'Go live'}</button></div>
     <p class="muted" style="margin-top:0">Five things the agents can do for you. ${Me.can('admin') ? 'Switch each one on or off, or open Adjust to change when it runs and what it covers. Changes apply from the next scheduled time.' : 'Open one to see when it runs and what it covers. Admins of this cockpit change the schedule and the budget.'}</p><div id="se"></div>`;
   if (plan.error) { $('#se').textContent = plan.error; return; }
@@ -354,7 +354,17 @@ async function startRun() { const m = $('#runmsg'); m.textContent = 'Starting…
 
 /* ---------- people (admins) ---------- */
 let PPL = null, ACT = null, pplTab = 'people', pick = null, pplErr = '';
-const ROLE = { viewer: ['Viewer', 'Reads everything, changes nothing'], analyst: ['Analyst', 'Also starts agents and settles to-do steps'], admin: ['Admin', 'Also changes the schedule, budget, setup and people'] };
+const ROLE = { viewer: ['Viewer', 'Reads everything, changes nothing'], analyst: ['Analyst', 'Also starts agents and settles to-do steps'], admin: ['Admin', 'Also changes the schedule, budget, setup and people, and installs updates'] };
+// A role here never gives a role in Entra, Defender or Azure: say which ones a person needs of their own, and for what
+const DEFENDER = 'To open the links to incidents and reports in Defender they need their own access there, for example <b>Security Reader</b> in Entra.';
+const MSROLE = {
+  viewer: `No Microsoft role needed. ${DEFENDER}`, analyst: `No Microsoft role needed: agents run under the account that is connected to Perception. ${DEFENDER}`,
+  admin: `<b>This does not make them an admin in Entra, Defender or Azure.</b> They need a Microsoft role of their own only for these steps in Setup:
+    <table class="tbl need" style="margin-top:10px"><tr><th>Step in Setup</th><th>Role to assign in Entra</th></tr>
+    <tr><td>Grant admin consent</td><td><b>Global Administrator</b> or <b>Privileged Role Administrator</b></td></tr>
+    <tr><td>Sign in to Perception</td><td><b>Security Administrator</b>, permanent, on an account that can run Perception. For attack paths also Azure <b>Reader</b> on the subscriptions</td></tr>
+    <tr><td>Sign in and fix (agent permissions)</td><td><b>Global Administrator</b>, or <b>Security Administrator</b> plus <b>Groups Administrator</b></td></tr></table>` };
+const roleHint = r => `<b>${ROLE[r][0]}:</b> ${ROLE[r][1].toLowerCase()}. ${MSROLE[r]}`;
 const roleSel = (id, cur, extra) => `<select ${id} aria-label="Role">${extra || ''}${Object.entries(ROLE).map(([k, [t]]) => `<option value="${k}" ${k === cur ? 'selected' : ''}>${t}</option>`).join('')}</select>`;
 async function pagePeople() { setTitle('People', 'People and access'); [PPL, ACT] = await Promise.all([get('/api/people'), get('/api/activity')]); get('/api/app/today').then(header).catch(() => {}); renderPeople(); }
 function personRow(p) { const mine = p.email === PPL.me, fixed = p.source === 'azure' || p.source === 'entra';
@@ -376,7 +386,7 @@ function renderPeople() { const P = PPL.people, w = P.filter(p => p.state === 'w
     ${pplErr ? `<div class="problem">${esc(pplErr)}</div>` : ''}
     ${w.length ? `<div class="h2">Waiting for access</div>${w.map(personRow).join('')}` : ''}
     <div class="h2">Add someone</div><div class="card"><div class="padd"><input type="text" id="pmail" autocomplete="off" placeholder="${PPL.mode === 'entra' ? 'Name or work email' : 'Work email'}" value="${esc(pick ? pick.email : '')}">${roleSel('id="prole"', 'viewer')}<button class="btn primary" data-padd>Add</button></div>
-      <div id="pfound"></div><div class="small muted" id="phint">${ROLE.viewer[1]}.</div></div>
+      <div id="pfound"></div><div class="small muted" id="phint">${roleHint('viewer')}</div></div>
     ${local && !rest.length ? '' : `<div class="h2">People with access</div>${rest.map(personRow).join('') || '<div class="empty">Nobody yet.</div>'}`}
     <div class="h2">Everyone else who signs in</div><div class="card"><select id="pdef" aria-label="Everyone else"><option value="none" ${PPL.default === 'none' ? 'selected' : ''}>No access until an admin allows them</option><option value="viewer" ${PPL.default === 'viewer' ? 'selected' : ''}>Viewer: can read incidents and reports</option></select>
       <div class="small muted" style="margin-top:8px">${PPL.mode === 'entra' ? 'Anyone in your organisation can reach the sign-in page.' : PPL.mode === 'cloudflare' ? 'Only people your Cloudflare Access policy lets through can reach the cockpit, so add new people there too.' : ''}</div></div>`; }
@@ -389,9 +399,9 @@ document.addEventListener('click', async e => { const t = e.target.closest('[dat
     if (!confirm(`Remove ${d.label}? ${back}${back.startsWith('They lose') ? '' : ' To keep them out, use Turn off instead.'} What they did stays in the activity log.`)) return; return ppl('remove', { id: +d.prem }); }
   if (d.ppick) { pick = JSON.parse(d.ppick); $('#pmail').value = pick.email; $('#pfound').innerHTML = ''; return; }
   if ('padd' in d) { const m = $('#pmail').value.trim(), role = $('#prole').value, u = pick && pick.email === m ? pick : { email: m };
-    if (await ppl('add', { ...u, role })) toast(`Added. Send them ${PPL.address} to sign in.`); } });
+    if (await ppl('add', { ...u, role })) toast(`Added as ${ROLE[role][0]}. Send them ${PPL.address} to sign in.`); } });
 document.addEventListener('change', e => { const t = e.target; if (t.dataset.psel && t.value) return ppl('change', { id: +t.dataset.psel, role: t.value }).then(ok => ok && toast('Role changed. It applies from their next click.'));
-  if (t.id === 'pdef') return ppl('default', { value: t.value }); if (t.id === 'prole') $('#phint').textContent = ROLE[t.value][1] + '.'; });
+  if (t.id === 'pdef') return ppl('default', { value: t.value }); if (t.id === 'prole') $('#phint').innerHTML = roleHint(t.value); });
 document.addEventListener('input', e => { if (e.target.id !== 'pmail' || PPL.mode !== 'entra') return; const q = e.target.value.trim(); clearTimeout(window._pf); if (q.length < 2) { $('#pfound').innerHTML = ''; return; }
   window._pf = setTimeout(async () => { const r = await get('/api/people/find?q=' + encodeURIComponent(q)); const box = $('#pfound'); if (!box || $('#pmail').value.trim() !== q) return;
     box.innerHTML = r.error ? `<div class="small muted">${esc(r.error)}</div>` : (r.people || []).map(u => `<button class="pick" data-ppick="${esc(JSON.stringify(u))}">${esc(u.name)}<i>${esc(u.email)}</i></button>`).join(''); }, 300); });
@@ -434,9 +444,12 @@ function header(d) { if (!d) return; $('#acct').textContent = d.account || ''; T
   const m = $('#mode'); m.textContent = d.mode === 'live' ? 'Live' : 'Dry run'; m.className = 'mode ' + (d.mode === 'live' ? 'live' : 'dry'); m.title = d.mode === 'live' ? 'Schedules and the watchdog start real sessions' : 'Decisions are logged, nothing starts';
   const wp = d.needs.find(x => x.kind === 'people'); $('#nPpl').hidden = !wp; $('#nPpl').textContent = wp ? wp.title.split(' ')[0] : '';
   const n = d.needs.filter(x => x.level <= 2).length; $('#nNeeds').hidden = !n; $('#nNeeds').textContent = n; $('#nTodo').hidden = !d.counts.todo_open; $('#nTodo').textContent = d.counts.todo_open; }
-async function route() { const h = location.hash || '#/today', [, page, id] = h.split('/');
+async function route() { try { await open_(); } catch (e) {
+  $('#page').innerHTML = `<div class="card"><b>This page could not be loaded.</b><div class="small muted" style="margin:6px 0 12px">${esc(e.message)}</div><button class="btn sm" id="again">Try again</button></div>`; $('#again').onclick = route; } }
+async function open_() { const h = location.hash || '#/today', [, page, id] = h.split('/');
   document.querySelectorAll('[data-nav]').forEach(a => a.classList.toggle('on', a.dataset.nav === page));
-  if (page === 'results' && id) return pageBrief(id); if (page === 'results') return pageResults(); if (page === 'todo') return pageTodo(); if (page === 'schedule') return pageSchedule(); if (page === 'people' && Me.can('admin')) return pagePeople(); if (page === 'summary') return pageSummary(); if (page === 'updates') { updErr = null; return pageUpdates(); } return pageToday(); }
+  if (page === 'results' && id) return pageBrief(id); if (page === 'results') return pageResults(); if (page === 'todo') return pageTodo(); if (page === 'schedule') return pageSchedule(); if (page === 'people') { if (Me.can('admin')) return pagePeople(); setTitle('People', 'People and access'); get('/api/app/today').then(header).catch(() => {});
+    $('#page').innerHTML = `<div class="card"><b>Only admins open People.</b><div class="small muted" style="margin-top:6px">You are signed in as ${esc(Me.label || 'Viewer')}. To change what you or someone else may do, ask an admin of this cockpit.</div></div>`; return; } if (page === 'summary') return pageSummary(); if (page === 'updates') { updErr = null; return pageUpdates(); } return pageToday(); }
 window.addEventListener('hashchange', route); $('#foot').innerHTML = Me.chip(); verFoot(); get('/api/updates').then(verFoot).catch(() => {});
 let BRIEF = null;
 document.addEventListener('click', async e => { const md_ = e.target.closest('button[data-mode]'); if (md_) { const to = md_.dataset.mode;

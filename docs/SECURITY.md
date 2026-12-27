@@ -46,7 +46,7 @@ flowchart LR
 ### Access
 
 **Can someone on the internet open it?**
-They can reach the address and get Microsoft's sign-in page. Without an account in your tenant they get no further, and without a role they see only a page that says to ask an admin. To take the address off the internet, deploy with **internalOnly** set to true. That can't be changed later.
+They can reach the address and get Microsoft's sign-in page. Without an account in your tenant they get no further, and without a role they see only a page that says to ask an admin. To keep it to your own network, limit the container app's ingress to your IP ranges, or deploy with **internalOnly**. [internalOnly needs network work first](../deploy/README.md#reachable-only-from-your-network), and can't be changed later.
 
 **Do MFA and Conditional Access apply?**
 Yes. The cockpit is an app in your Entra tenant, so your policies apply at sign-in. You can also target **Perception Cockpit** with a policy of its own, for example MFA and a compliant device.
@@ -58,7 +58,7 @@ The cockpit reads identity only from the headers Azure's sign-in adds. Azure doe
 Turn them off on **People** and it works from their next click. Disabling the account in Entra stops new sign-ins, but a browser that is already signed in can stay so until its session ends. Do both.
 
 **What about the minutes between deployment and the first sign-in?**
-The setup page is open then, because sign-in doesn't exist yet. There is no data to see. Finishing it takes an administrator of **your** tenant, or a working app ID and secret from your tenant. Do it right after deploying, and only enter a sign-in code you started yourself.
+The setup page is open then, because sign-in doesn't exist yet. There is no data to see. Nobody outside your tenant can finish it. Inside your tenant, someone who has the address and may register apps could finish it before you and become its first admin. They would still see no data until a Global Administrator approves the app. So finish it right after deploying, don't share the address before that, and only enter a sign-in code you started yourself.
 
 ### Permissions
 
@@ -129,7 +129,7 @@ Better that you hear these from us.
 
 | Limit | What it means | What to do |
 |---|---|---|
-| **The address is public by default** | Anyone can reach the sign-in page | Deploy with **internalOnly**, or limit the container app's ingress to your IP ranges |
+| **The address is public by default** | Anyone can reach the sign-in page | Limit the container app's ingress to your IP ranges, or deploy with **internalOnly** once [its network is ready](../deploy/README.md#reachable-only-from-your-network) |
 | **The Perception sign-in is valuable** | It is kept in Key Vault and renews itself. Together with the app secret, it could also be used for the two write permissions below | Use a dedicated, monitored account. After **Sign in and fix**, remove `RoleManagement.ReadWrite.Defender` and `GroupMember.ReadWrite.All` from the app. You approve them again if you ever need the fix |
 | **Contributor on its resource group** | Someone who took over the cockpit could change its own resources, including its sign-in | Keep the resource group for the cockpit alone. You can remove the role after setup, but then updates are done by hand |
 | **Azure administrators can read the app secret** | Anyone with a role such as Contributor or Container Apps Operator on the app can list its secrets | Keep that group small, and use Privileged Identity Management |
@@ -145,8 +145,8 @@ Better that you hear these from us.
 
 **When you deploy**
 - [ ] Use a new, empty resource group, and give few people access to it
-- [ ] Set **internalOnly** to true if everyone who needs it is on your network or VPN
-- [ ] Finish the first page straight away
+- [ ] Limit the container app's ingress to your IP ranges if everyone who needs it is on your network or VPN
+- [ ] Finish the first page straight away, before you share the address
 
 **Right after setup**
 - [ ] Target **Perception Cockpit** with a Conditional Access policy: MFA and a compliant device

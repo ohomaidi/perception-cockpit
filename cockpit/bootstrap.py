@@ -188,6 +188,26 @@ def _sp(g, app_id, tries=1):
     return None
 
 
+def _soon(call, tries=6):
+    """A new app registration takes a moment to be known everywhere in Entra: "does not exist" right after creating it means wait."""
+    for i in range(tries):
+        try:
+            return call()
+        except RuntimeError as e:
+            if i == tries - 1 or not re.search(r"does not exist|not found|does not reference a valid", str(e), re.I):
+                raise
+            time.sleep(5)
+
+
+def _patch_app(rid, arm, body, tries=6):
+    """Azure refuses a change while it is still busy with the one before (sign-in was switched on a second ago): try again shortly."""
+    for i in range(tries):
+        code, d = _req("PATCH", f"https://management.azure.com{rid}?api-version={ARM_API}", arm, body)
+        if code not in (409, 429, 500, 502, 503, 504) or i == tries - 1:
+            return code, d
+        time.sleep(10)
+
+
 def _arm_app():
     """The container app's ARM resource (needs Contributor on it for the managed identity)."""
     rid = config.ENV["COCKPIT_ARM_APP_ID"]
@@ -259,13 +279,13 @@ def provision(token, admin=""):
     else:
         app = g("POST", "/applications", {"displayName": name, "signInAudience": "AzureADMyOrg", "appRoles": APP_ROLES, **body})
         _log("Created the app registration " + name)
-    sp = _sp(g, app["appId"]) or g("POST", "/servicePrincipals", {"appId": app["appId"]})
+    sp = _sp(g, app["appId"]) or _soon(lambda: g("POST", "/servicePrincipals", {"appId": app["appId"]}))
     end = (datetime.now(timezone.utc) + timedelta(days=730)).strftime("%Y-%m-%dT%H:%M:%SZ")
-    secret = g("POST", f"/applications/{app['id']}/addPassword",
-               {"passwordCredential": {"displayName": "cockpit", "endDateTime": end}})["secretText"]
+    secret = _soon(lambda: g("POST", f"/applications/{app['id']}/addPassword",
+                             {"passwordCredential": {"displayName": "cockpit", "endDateTime": end}}))["secretText"]
     _log("Created its client secret (valid two years)")
 
-    consent_url = f"https://login.microsoftonline.com/{config.TENANT_ID}/adminconsent?client_id={app['appId']}"
+    consent_url = f"https://login.microsoftonline.com/{config.TENANT_ID}/adminconsent?client_id={app['appId']}&redirect_uri={urllib.parse.quote(host + '/', safe='')}"
     for i in range(6):                     # a brand-new service principal takes a moment to be usable
         try:
             grant_consent(g, sp["id"], graph_sp, cop_sp)
@@ -324,10 +344,15 @@ def apply(client_id, secret, rid=None, arm=None, app_res=None, admin=""):
         _log("You are this cockpit's first admin")
     STATE.update(phase="restarting", client_id=client_id)
     _log("Restarting with the new sign-in (about a minute)")
-    code, d = _req("PATCH", f"https://management.azure.com{rid}?api-version={ARM_API}", arm,
-                   {"properties": {"configuration": conf, "template": tmpl}})
-    if code not in (200, 201, 202):
-        raise RuntimeError("Could not restart the app with its new identity: " + _err(d))
+    try:
+        code, d = _patch_app(rid, arm, {"properties": {"configuration": conf, "template": tmpl}})
+        why = "" if code in (200, 201, 202) else _err(d)
+    except OSError as e:
+        why = str(e)
+    if why:
+        if entra:                 # sign-in is on but the app has no secret for it: nobody could get in, not even to try again
+            _req("PUT", f"https://management.azure.com{rid}/authConfigs/current?api-version={ARM_API}", arm, {"properties": {"platform": {"enabled": False}}})
+        raise RuntimeError("Could not restart the app with its new identity: " + why)
     return status()
 
 

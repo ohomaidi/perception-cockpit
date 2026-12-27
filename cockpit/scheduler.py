@@ -198,8 +198,8 @@ class Scheduler:
 
     def tick_v2(self, p):
         """Plan v2: one entry per playbook; each due entry takes the next item in its rotation."""
-        from . import schedule
-        p, now = schedule.finish(p), local_now()
+        from . import schedule, schedule_api
+        p, now = schedule.finish(p, schedule_api.contracts(self.actions.mcp)), local_now()      # an agent set up since the last save counts at once
         win = automation().get("scheduler", {}).get("window_min", 10)
         since = self._in_force_since(p, now)
         starting = list(schedule.due(p, now, win))
@@ -236,7 +236,7 @@ class Scheduler:
         schedule.advance(self.store, e, item)
         if isinstance(mark, tuple):
             from . import ti_lookup
-            ti_lookup.mark_seen(self.store, mark[1])
+            ti_lookup.mark_seen(self.store, mark[1], e["unique"])
         self.status["fired"] += 1
 
     def tick(self):

@@ -67,7 +67,7 @@ cat > "$ROLES" <<JSON
 ]
 JSON
 
-APP=$(az ad app list --display-name "Perception Cockpit" --query "[0].appId" -o tsv 2>/dev/null || true)
+APP=$(az ad app list --filter "displayName eq 'Perception Cockpit'" --query "[0].appId" -o tsv 2>/dev/null || true)
 if [[ -n "$APP" ]]; then
   echo "Reusing the existing Perception Cockpit app registration ($APP)..."
   az ad app update --id "$APP" --required-resource-accesses "@$MANIFEST" --app-roles "@$ROLES"

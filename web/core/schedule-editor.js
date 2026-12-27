@@ -7,7 +7,7 @@
   const SEV = ['high', 'medium', 'low', 'informational'];
   const GROUPS = [
     ['Investigate what nobody picked up', ['investigate-incident', 'triage-security-copilot'], '🚨',
-     'Incidents no one has picked up get an agent and a verdict, by the rules below.'],
+     'Incidents nobody has picked up get an agent and a verdict, by the rules below. One assigned to a person in Defender is left to them, unless it names a crown jewel.'],
     ['Watch the threat actors that target us', ['proactive-protection', 'analyze-article'], '🎯',
      'Each run answers "are we protected?" for one actor or tool you track, and hands your detection engineers drafted detections ready to deploy.'],
     ['Find and fix exposure', ['prioritize-posture', 'run-reconnaissance'], '🧭',
@@ -126,6 +126,7 @@
           <div class="se-title"><b>${esc(e.playbook)}</b><span class="se-pill ${cls}">${st}</span>${e.suggested ? '<span class="se-pill sug">Suggested</span>' : ''}
             <div class="se-when">${e.enabled ? esc(e.when_text) : 'Off'}${e.runs_per_week ? ` · ~${e.runs_per_week} a week` : ''}${items.length ? ` · runs on ${esc(items.slice(0, 3).map(itemLabel).join(', '))}${items.length > 3 ? ' +' + (items.length - 3) : ''}` : ''}</div>
             ${e.status === 'needs_input' || e.status === 'needs_setup' ? `<div class="se-need">${esc(e.status_text)}</div>` : ''}
+            ${e.warning ? `<div class="se-need">${esc(e.warning)}</div>` : ''}
             ${pv && e.enabled ? `<div class="se-next">${dirty ? 'Next run: shown again once you save' : plan.month && plan.month.budget_usd != null && plan.month.used_usd + 6 > plan.month.budget_usd ? 'Next run: paused until the budget is raised or a new month starts' : `Next run: <b>${esc(pv.at || '')}</b> · ${esc(pv.uses || 'nothing to run on: ' + (pv.problem || ''))}`}</div>` : ''}
           </div>
           <div class="se-acts">${mode === 'page' && e.mode !== 'reactive' ? `<button class="se-btn" data-run="${esc(e.unique)}">Run now</button>` : ''}<button class="se-btn" data-open="${esc(e.unique)}">${isOpen ? RO ? 'Close' : 'Done' : RO ? 'Details' : 'Change'}</button></div>
@@ -153,7 +154,7 @@
         <div class="se-title"><b>${esc(title)}</b><span class="se-pill ${state[1]}">${state[0]}</span>
           <div class="se-when" style="color:var(--ink)">${esc(outcome)}</div>
           ${on.length ? `<div class="se-when">${ready.length ? whens.join(' · ') : 'Nothing running yet.'}</div>` : ''}
-          ${waiting.map(e => `<div class="se-need">${esc(e.playbook)}: ${esc(e.status_text)}</div>`).join('')}
+          ${waiting.map(e => `<div class="se-need">${esc(e.playbook)}: ${esc(e.status_text)}</div>`).join('')}${ready.filter(e => e.warning).map(e => `<div class="se-need">${esc(e.playbook)}: ${esc(e.warning)}</div>`).join('')}
         </div>
         <div class="se-acts"><button class="se-btn" data-gopen="${gi}">${isOpen ? RO ? 'Close' : 'Done' : RO ? 'Details' : 'Adjust'}</button></div></div>
         ${isOpen ? `<div class="se-gbody">${es.map(card).join('')}</div>` : ''}</div>`;
@@ -180,7 +181,10 @@
       if (d.toggle) { const e = by[d.toggle]; e.enabled = !e.enabled; return changed(e); }
       if (d.gopen) { gopen.has(+d.gopen) ? gopen.delete(+d.gopen) : gopen.add(+d.gopen); return render(); }
       if (d.goal) { const es = GROUPS[+d.goal][1].map(u => by[u]).filter(Boolean), anyOn = es.some(e => e.enabled);
-        if (anyOn) es.forEach(e => { e.enabled = false; }); else { const sug = es.filter(e => e.suggested !== false && e.unique !== 'triage-security-copilot'); (sug.length ? sug : es).forEach(e => { e.enabled = true; }); gopen.add(+d.goal); }
+        // off remembers what was on, so on again brings back exactly that; the first time it takes the suggested ones
+        const set = (e, on) => { e.enabled = on; e.suggested = false; };
+        if (anyOn) es.forEach(e => { e.was_on = !!e.enabled; if (e.enabled) set(e, false); });
+        else { const was = es.filter(e => e.was_on), first = es.filter(e => e.unique !== 'triage-security-copilot' && !e.spare); (was.length ? was : first.length ? first : es).forEach(e => { set(e, true); delete e.was_on; }); gopen.add(+d.goal); }
         return changed({}); }
       if (d.open) { open.has(d.open) ? open.delete(d.open) : open.add(d.open); return render(); }
       if (d.day) { const [e, i] = pick('day'); const s = new Set(e.when.days); s.has(+i) ? s.delete(+i) : s.add(+i); e.when.days = [...s].sort(); return changed(e); }

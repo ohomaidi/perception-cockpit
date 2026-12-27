@@ -5,6 +5,7 @@ Local: a chmod-600 file in the data folder (git-ignored).
 """
 import json
 import os
+import urllib.error
 import urllib.parse
 import urllib.request
 
@@ -29,9 +30,9 @@ def _kv(method, body=None):
     try:
         return json.load(urllib.request.urlopen(req, timeout=15))
     except urllib.error.HTTPError as e:
-        if e.code == 404:
+        if e.code == 404:                 # nothing saved yet. Any other answer is a problem, never "nobody has signed in"
             return None
-        raise
+        raise RuntimeError(f"The cockpit could not open its Key Vault (HTTP {e.code}). It tries again by itself.") from None
 
 
 def _file():

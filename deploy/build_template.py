@@ -21,7 +21,7 @@ params = {
                    "metadata": {"description": "Short prefix for resource names (lowercase letters and digits)."}},
     "containerImage": {"type": "string", "defaultValue": "ghcr.io/ohomaidi/perception-cockpit:latest"},
     "internalOnly": {"type": "bool", "defaultValue": False,
-                     "metadata": {"description": "true = reachable only from your network (VPN / ExpressRoute). Cannot be changed later."}},
+                     "metadata": {"description": "Leave false unless your network team is ready: true makes the address open for nobody until they add network peering and private DNS (see deploy/README.md). Cannot be changed later."}},
     "signIn": {"type": "string", "defaultValue": "entra", "allowedValues": ["entra", "cloudflareAccess"],
                "metadata": {"description": "entra = Microsoft Entra sign-in for this tenant (customers). cloudflareAccess = behind Cloudflare Access (test deployments shared with people outside the tenant)."}},
     "cloudflareTeam": {"type": "string", "defaultValue": "", "metadata": {"description": "cloudflareAccess only: the Access team name (<team>.cloudflareaccess.com)."}},

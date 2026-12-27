@@ -28,7 +28,7 @@
       "type": "bool",
       "defaultValue": false,
       "metadata": {
-        "description": "true = reachable only from your network (VPN / ExpressRoute). Cannot be changed later."
+        "description": "Leave false unless your network team is ready: true makes the address open for nobody until they add network peering and private DNS (see deploy/README.md). Cannot be changed later."
       }
     },
     "signIn": {

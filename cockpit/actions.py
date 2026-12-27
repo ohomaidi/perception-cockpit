@@ -49,8 +49,12 @@ def local_now():
 def _why(e):
     if isinstance(e, MCPError):
         return str(e)
-    return ("Perception did not answer in time. The run may still have started: look in Results in a minute before you try again."
+    return (NO_ANSWER + " The run may still have started: look in Results in a minute before you try again."
             if isinstance(e, (TimeoutError, OSError)) else f"{type(e).__name__}: {e}")
+
+
+AWAY = "Perception could not be reached: "        # nothing was started, so it is safe to keep trying
+NO_ANSWER = "Perception did not answer in time."
 
 
 class Actions:
@@ -59,12 +63,14 @@ class Actions:
         with store.lock:
             store.db.executescript(SCHEMA)
         store.add_column("actions", "who")
-        self._pb, self._pb_at, self.gate = None, 0, threading.RLock()
+        self._pb, self._pb_at, self.gate, self._away = None, 0, threading.RLock(), None
 
     # ---------- helpers
     def playbook_id(self, name):
         if not (self._pb or {}).get(name) and time.time() - self._pb_at > 60:       # new or renamed since the last look
-            self._pb = {p["displayName"]: p["id"] for p in self.mcp.call("list_playbooks").get("value", [])}
+            from .schedule import STANDARD
+            got, usual = self.mcp.call("list_playbooks").get("value", []), {c["uniqueName"]: c["displayName"] for c in STANDARD}
+            self._pb = {**{usual.get(p.get("uniqueName")): p["id"] for p in got}, **{p["displayName"]: p["id"] for p in got}}     # also after a rename
             self._pb_at = time.time()
         return (self._pb or {}).get(name)
 
@@ -134,14 +140,17 @@ class Actions:
     RETRY_MIN = (5, 15, 30)
 
     def _waits(self, key):
-        """After a failed start: 'wait' until the next try is due, 'stop' after the last one, otherwise None."""
-        rows = self.store.q("SELECT t FROM actions WHERE key=? AND status='failed' ORDER BY id DESC", (key,))
+        """After a failed start: 'wait' until the next try is due, 'stop' after the last one, otherwise None. Tries made
+        while Perception could not be reached at all do not count towards the last one."""
+        if self._away and datetime.now(timezone.utc) < self._away:      # one look every two minutes is enough while it is away
+            return "wait"
+        rows = self.store.q("SELECT t, detail FROM actions WHERE key=? AND status='failed' ORDER BY id DESC", (key,))
         if not rows:
             return None
-        if len(rows) > len(self.RETRY_MIN):
+        if sum(not (r["detail"] or "").startswith(AWAY) for r in rows) > len(self.RETRY_MIN):
             return "stop"
         last = datetime.strptime(rows[0]["t"], "%Y-%m-%dT%H:%M:%SZ").replace(tzinfo=timezone.utc)
-        return "wait" if datetime.now(timezone.utc) - last < timedelta(minutes=self.RETRY_MIN[len(rows) - 1]) else None
+        return "wait" if datetime.now(timezone.utc) - last < timedelta(minutes=self.RETRY_MIN[min(len(rows), len(self.RETRY_MIN)) - 1]) else None
 
     def _already_there(self, playbook, inputs, since):
         """The session Perception already has for this: a start whose answer got lost, one made just before a restart, or
@@ -184,12 +193,15 @@ class Actions:
                 return self._refuse(source, key, playbook, inputs, reason,
                                     f"monthly budget of ${m['budget_usd']:,} used up: automatic runs start again on {m['resets']}")
         cap = int(a.get("daily_cap", 6))
-        if self.today_count() >= cap:
+        unsure = self.store.q("""SELECT COUNT(DISTINCT key) AS n FROM actions WHERE local_day=? AND status='failed' AND key!=? AND detail LIKE ?
+                                 AND key NOT IN (SELECT key FROM actions WHERE status='started')""",
+                              (local_now().strftime("%Y-%m-%d"), key, NO_ANSWER + "%"))[0]["n"]          # these may be running
+        if self.today_count() + unsure >= cap:
             return self._refuse(source, key, playbook, inputs, reason, f"the daily limit of {cap} runs is reached")
         try:
             pid = self.playbook_id(playbook)
         except Exception as e:                  # Perception could not be reached at all
-            return self._record(source, key, playbook, inputs, "failed", reason=reason, detail=_why(e))
+            return self._unreached(source, key, playbook, inputs, reason, e)
         if not pid:
             return self._refuse(source, key, playbook, inputs, reason, "playbook not found in this tenant")
         if a.get("dry_run"):
@@ -197,6 +209,9 @@ class Actions:
         method = {"manual": "manual", "watchdog": "automatic", "scheduler": "scheduled"}[source]
         try:
             there = self._already_there(playbook, inputs, since) if source != "manual" else None
+        except Exception as e:
+            return self._unreached(source, key, playbook, inputs, reason, e)
+        try:
             sid = there or self.mcp.call("start_session", {"playbookId": pid, "inputs": inputs, "method": method}, _write=True).get("id")
         except Exception as e:                  # refused, timed out, or the connection dropped: never retried blindly
             return self._record(source, key, playbook, inputs, "failed", reason=reason, detail=_why(e))
@@ -205,6 +220,11 @@ class Actions:
         self._link(inputs, sid)
         threading.Thread(target=self._keep, daemon=True).start()
         return out
+
+    def _unreached(self, source, key, playbook, inputs, reason, e):
+        self._away = datetime.now(timezone.utc) + timedelta(minutes=2)
+        why = "it did not answer in time." if isinstance(e, (TimeoutError, OSError)) else _why(e)
+        return self._record(source, key, playbook, inputs, "failed", reason=reason, detail=AWAY + why)
 
     def _keep(self):
         """Save the run at once: a restart must not forget it and start it again."""

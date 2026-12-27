@@ -209,7 +209,7 @@
      ],
      "default": null,
      "help": "Leave empty to derive it from your volumes.",
-     "changes": "Which incidents get an agent automatically during business hours."
+     "changes": "Which incidents get an agent automatically during business hours. The others wait: those covered outside business hours start when you close."
     },
     {
      "id": "reactive.first_look_sla_min",
@@ -222,7 +222,7 @@
       240
      ],
      "default": 30,
-     "changes": "How long an incident waits for a person before an agent takes it: half your target, between 5 and 30 minutes."
+     "changes": "How long an incident waits for a person before an agent takes it: half your target, between 5 and 30 minutes. An incident assigned to a person in Defender is left to them, unless it names a crown jewel."
     },
     {
      "id": "reactive.after_hours",
@@ -363,7 +363,7 @@
       "label"
      ],
      "default": [],
-     "help": "The wizard can list high-privilege identities for you.",
+     "help": "Not sure? Leave it empty. On the next step and on the Schedule page, Harden identities can list them for you.",
      "changes": "Switches on 'Assess identity risks'. With none listed, it stays off."
     },
     {

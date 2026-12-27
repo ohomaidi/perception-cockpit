@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Run once per Azure subscription before Deploy to Azure (needs Owner or Contributor on the subscription).
+# Run once when Deploy to Azure stops at the Container Apps environment, or a container app hangs in "In progress" (needs Owner or Contributor on the subscription).
 # Registers what the template needs; a deployment into a subscription without them fails part-way.
 #
 #   ./deploy/prepare-subscription.sh <subscription-id>
@@ -25,8 +25,8 @@ for i in $(seq 1 60); do
   P=$(for p in Microsoft.App Microsoft.Network Microsoft.KeyVault Microsoft.Storage Microsoft.OperationalInsights Microsoft.ManagedIdentity; do
         az provider show --subscription "$SUB" -n "$p" --query registrationState -o tsv; done | sort -u | tr '\n' ' ')
   if [[ "$F" == "Registered" && "$P" == "Registered " ]]; then
-    az provider register --subscription "$SUB" --namespace Microsoft.Network >/dev/null   # propagate the feature
-    echo "Ready. Now use Deploy to Azure (deploy/README.md)."
+    az provider register --subscription "$SUB" --namespace Microsoft.Network --wait >/dev/null   # propagate the feature: without it the environment stays empty
+    echo "Ready. Now use Deploy to Azure (deploy/README.md), with a new resource group."
     exit 0
   fi
   sleep 15

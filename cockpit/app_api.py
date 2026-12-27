@@ -332,7 +332,9 @@ TASKS = [
 
 
 def tasks(mcp):
-    cs = {c["displayName"]: c for c in schedule_api.contracts(mcp)}
+    usual = {c["uniqueName"]: c["displayName"] for c in schedule.STANDARD}
+    got = schedule_api.contracts(mcp)
+    cs = {**{usual.get(c.get("uniqueName")): c for c in got}, **{c["displayName"]: c for c in got}}          # also after a rename
     out = []
     for t in TASKS:
         c = cs.get(t["playbook"])
@@ -349,6 +351,7 @@ def run(store, actions, mcp, body):
     if not t:
         return {"status": "refused", "detail": "unknown task"}
     pb, v, label = t["playbook"], body.get("value"), body.get("label") or ""
+    who = next((c["uniqueName"] for c in schedule.STANDARD if c["displayName"] == pb), "")
     ins, used = [], None
     if t["pick"] == "incident":
         ins = [{"key": "incidentOrAlert", "type": "defenderIncidentId", "values": [str(v)]}]
@@ -360,7 +363,7 @@ def run(store, actions, mcp, body):
         elif str(v or "").startswith("https://"):
             ins = [{"key": "article", "type": "defenderThreatIntelligenceId", "values": [v]}]
         else:
-            art, why = ti_lookup.newest_for(store, v) if t["pick"] == "threat" else (None, "pick an article")
+            art, why = ti_lookup.newest_for(store, v, who) if t["pick"] == "threat" else (None, "pick an article")
             if not art:
                 arts = ti_lookup.search_articles(v or "", top=5) if v else []
                 if not arts:
@@ -382,7 +385,7 @@ def run(store, actions, mcp, body):
         return {"status": "refused", "detail": "choose what to run it on"}
     r = actions.start("manual", pb, ins, f"run:{t['id']}:{v or ''}:{int(time.time() // 60)}", reason=f"Started by hand: {label or v or t['title']}"[:160])
     if used and r["status"] in ("started", "dry_run"):
-        ti_lookup.mark_seen(store, used)
+        ti_lookup.mark_seen(store, used, who)
     return r
 
 

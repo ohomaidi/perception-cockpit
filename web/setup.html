@@ -25,7 +25,7 @@ h1{font-size:26px;margin:0 0 6px}.why{color:var(--ink2);margin:0 0 26px}
 .q{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:16px 18px;margin-bottom:12px}
 .q .t{font-weight:600}.q .h{font-size:12.5px;color:var(--ink3);margin-top:3px}.q .d{font-size:11.5px;color:var(--ink3);margin-top:8px}.q .d b{color:var(--ink2);font-weight:600}
 .ctl{margin-top:10px}
-input[type=text],input[type=number],textarea,select{width:100%;background:var(--panel2);border:1px solid var(--line);border-radius:9px;padding:9px 11px;outline:none}
+input[type=text],input[type=number],input[type=time],textarea,select{width:100%;background:var(--panel2);border:1px solid var(--line);border-radius:9px;padding:9px 11px;outline:none}
 input:focus,textarea:focus,select:focus{border-color:rgba(var(--a),.6)}
 textarea{min-height:84px;resize:vertical;font-family:var(--mono);font-size:12.5px}
 .seg{display:flex;flex-wrap:wrap;gap:6px}.seg button{padding:7px 12px;border-radius:999px;border:1px solid var(--line);background:var(--panel2);cursor:pointer;color:var(--ink2)}
@@ -88,6 +88,7 @@ function ctl(q) { const v = A[q.id], id = q.id;
   if (q.type === 'multi') return `<div class="seg">${q.options.map(o => `<button data-multi="${id}" data-v='${esc(JSON.stringify(o))}' class="${(v || []).includes(o) ? 'on' : ''}">${esc(o)}</button>`).join('')}</div>`;
   if (q.type === 'bool') return `<button class="sw ${v ? 'on' : ''}" data-bool="${id}" aria-label="${esc(q.text)}" aria-pressed="${!!v}"></button>`;
   if (q.type === 'list') return `<textarea data-list="${id}" placeholder="One per line">${esc((v || []).join('\n'))}</textarea>`;
+  if (id === 'org.business_hours') return `<div style="display:flex;gap:8px;align-items:center">${[0, 1].map(i => `<input type="time" data-hour="${id}" data-i="${i}" value="${esc((v || [])[i] || '')}" aria-label="${i ? 'End' : 'Start'}" style="max-width:150px">`).join('<span class="h">to</span>')}</div>`;
   if (q.type === 'times') return `<input type="text" data-times="${id}" value="${esc((v || []).join(', '))}" placeholder="08:00, 17:00" style="max-width:320px">`;
   if (q.type === 'table' && q.rows) return `<div class="grid">${q.rows.map(r => `<label>${esc(r.label)}<input type="number" min="0" data-cell="${id}" data-row="${r.id}" value="${esc((v || {})[r.id] ?? r.default)}"></label>`).join('')}</div>`;
   if (q.type === 'table') { const rows = v || []; const bools = BOOLS;
@@ -105,8 +106,8 @@ const consentOk = () => ((S.checks || []).find(x => x.name === 'Admin consent') 
 function consentText() { const m = S.consent_missing || [], why = ((S.checks || []).find(x => x.name === 'Admin consent') || {}).detail || '';
   if (waiting()) return 'Approved. Microsoft can take a few minutes to apply it. This page checks again by itself.';
   if (approvedAt && m.length) return `Still missing: ${m.join(', ')}. If you approved a moment ago, wait a few minutes and use Check again. If it stays, these permissions may not be on the cockpit's app registration.`;
-  if (m.length) return `A Global Administrator approves the cockpit's permissions once. Not approved yet: ${m.join(', ')}.`;
-  return why || "A Global Administrator approves the cockpit's permissions once."; }
+  if (m.length) return `A Global Administrator (or Privileged Role Administrator) approves the cockpit's permissions once. Not approved yet: ${m.join(', ')}.`;
+  return why || "A Global Administrator (or Privileged Role Administrator) approves the cockpit's permissions once."; }
 async function watchConsent() { if (watching) return; watching = 1;
   while (waiting() && !consentOk()) { await new Promise(r => setTimeout(r, 5000)); if (STEPS[step].id !== 'connect') break;
     const fix = S.last_fix, r = await fetch('/api/setup').then(r => r.json()).catch(() => null); if (!r || !r.checks || STEPS[step].id !== 'connect') continue;
@@ -119,7 +120,7 @@ function renderConnect() { const c = S.checks || [], ag = S.agents, ok = n => (c
     { t: 'Admin consent', done: ok('Admin consent'), doneText: "Granted. The cockpit has every permission it needs.",
       todo: consentText(), action: S.consent_url && !waiting() ? `<a class="btn primary" href="${esc(S.consent_url)}&redirect_uri=${encodeURIComponent(location.origin + '/')}">Grant admin consent</a>` : '' },
     { t: 'Perception', done: ok('Perception connection'), doneText: who ? `Connected as ${who}. Scheduled runs start under this account.` : det('Perception connection'),
-      todo: 'A Security Administrator who can run Perception signs in once. The cockpit keeps the sign-in renewed by itself.', action: '<a class="btn primary" href="/setup/login?for=perception">Sign in to Perception</a>' },
+      todo: /sign-in has ended|Key Vault/.test(det('Perception connection')) ? det('Perception connection') : 'A Security Administrator who can run Perception signs in once. The cockpit keeps the sign-in renewed by itself.', action: '<a class="btn primary" href="/setup/login?for=perception">Sign in to Perception</a>' },
     { t: 'Perception agents', done: ok('Perception agents'), doneText: 'Every Perception agent is set up, each with its own Entra identity.',
       todo: det('Perception agents') + ' Signing in to Perception sets up the missing ones automatically.', action: '<a class="btn primary" href="/setup/login?for=perception">Set up missing agents</a>' },
     { t: 'Agent permissions', done: ok('Agent permissions'), doneText: 'Every agent has the Defender roles and device access it needs.',
@@ -159,6 +160,8 @@ function render() { const st = STEPS[step];
   $('#hint').textContent = st.id === 'connect' ? (S.checks || []).every(c => c.ok) ? 'All checks passed.' : 'You can answer the questions now and fix the checks before applying.' : `Step ${step + 1} of ${STEPS.length}`;
   main.scrollTop = 0; }
 const main = document.querySelector('main');
+// the same step again after an answer: stay where the person is reading
+function redraw() { const y = main.scrollTop, py = window.scrollY; render(); main.scrollTop = y; window.scrollTo(0, py); }
 
 async function go(n) { if (n < 0 || n >= STEPS.length) return; post('/api/setup/answers', { answers: A }); step = n;
   if (STEPS[n].id === 'review' && !(PLAN && PLANFOR === JSON.stringify(A))) {          // going back and forth keeps the changes made here
@@ -170,12 +173,13 @@ $('#next').onclick = () => go(step + 1); $('#back').onclick = () => go(step - 1)
 document.addEventListener('click', async e => { if (e.target.closest('#seMount')) return; const t = e.target.closest('button,[data-off],input[type=radio]'); if (!t) return;
   const d = t.dataset;
   if (d.step) return go(+d.step);
-  if (d.k && d.v !== undefined) { A[d.k] = JSON.parse(d.v); return render(); }
-  if (d.multi) { const o = JSON.parse(d.v); const cur = new Set(A[d.multi] || []); cur.has(o) ? cur.delete(o) : cur.add(o); A[d.multi] = [...cur]; return render(); }
-  if (d.bool) { A[d.bool] = !A[d.bool]; return render(); }
-  if (d.add) { const q = S.questionnaire.sections.flatMap(s => s.questions).find(x => x.id === d.add); A[d.add] = [...(A[d.add] || []), Object.fromEntries(q.columns.map(c => [c, BOOLS.includes(c) ? false : '']))]; return render(); }
-  if (d.del) { A[d.del] = (A[d.del] || []).filter((_, i) => i !== +d.i); return render(); }
-  if ('discover' in d) { t.textContent = 'Listing…'; const r = await fetch('/api/setup/subscriptions').then(r => r.json()); if (r.subscriptions.length) A['exposure.subscriptions'] = r.subscriptions; else alert(r.error || 'No subscriptions found.'); return render(); }
+  if (d.k && d.v !== undefined) { const v = JSON.parse(d.v); A[d.k] = A[d.k] === v && S.defaults[d.k] == null ? null : v; return redraw(); }      // a second click takes back an answer that may stay empty
+  if (d.multi) { const o = JSON.parse(d.v); const cur = new Set(A[d.multi] || []); cur.has(o) ? cur.delete(o) : cur.add(o); A[d.multi] = [...cur]; return redraw(); }
+  if (d.bool) { A[d.bool] = !A[d.bool]; return redraw(); }
+  if (d.add) { const q = S.questionnaire.sections.flatMap(s => s.questions).find(x => x.id === d.add); A[d.add] = [...(A[d.add] || []), Object.fromEntries(q.columns.map(c => [c, BOOLS.includes(c) ? false : '']))]; return redraw(); }
+  if (d.del) { A[d.del] = (A[d.del] || []).filter((_, i) => i !== +d.i); return redraw(); }
+  if ('discover' in d) { t.textContent = 'Listing…'; const r = await fetch('/api/setup/subscriptions').then(r => r.json()); const had = A['exposure.subscriptions'] || [], ids = new Set(had.map(x => String(x.subscription_id).trim().toLowerCase()));
+    if (r.subscriptions.length) A['exposure.subscriptions'] = [...had.filter(x => x.subscription_id || x.name), ...r.subscriptions.filter(x => !ids.has(x.subscription_id.toLowerCase()))]; else alert(r.error || 'No subscriptions found.'); return redraw(); }
   if (t.id === 'detailToggle') { DETAIL = !DETAIL; localStorage.setItem('cockpitDetail', DETAIL ? '1' : '0'); buildSteps(); return render(); }
   if (t.id === 'recheck') { t.textContent = 'Checking…'; await load(); return; }
   if (d.off !== undefined && t.type === 'checkbox') { t.checked ? OFF.delete(d.off) : OFF.add(d.off); return; }
@@ -188,44 +192,51 @@ document.addEventListener('change', async e => { if (e.target.id !== 'importFile
   catch (err) { m.textContent = 'That file could not be read.'; } });
 document.addEventListener('input', e => { if (e.target.closest('#seMount')) return; const t = e.target, d = t.dataset;
   if (d.k) A[d.k] = d.num !== undefined ? (t.value === '' ? null : Number(t.value)) : t.value;
-  if (d.list) A[d.list] = t.value.split('\n').map(x => x.trim()).filter(Boolean);
+  if (d.list) A[d.list] = t.value.split(/[\n,;]/).map(x => x.trim()).filter(Boolean);
+  if (d.hour) { const h = [...(A[d.hour] || [])]; h[+d.i] = t.value; A[d.hour] = h; }
   if (d.times) A[d.times] = t.value.split(',').map(x => x.trim()).filter(Boolean);
   if (d.cell) A[d.cell] = { ...(A[d.cell] || {}), [d.row]: Number(t.value || 0) };
   if (d.tcell) { const rows = [...(A[d.tcell] || [])]; rows[+d.i] = { ...rows[+d.i], [d.c]: t.type === 'checkbox' ? t.checked : t.value }; A[d.tcell] = rows; } });
 // ---------- first run on Azure: the cockpit creates its own app registration ----------
 let BOOT = null, bootTimer = null;
-function renderBoot() { const b = BOOT || {}, log = (b.log || []).map(l => `<div class="h">✓ ${esc(l)}</div>`).join('');
+function renderBoot() { const kept = $('#ownApp') && { open: $('#ownApp').open, v: ['#mId', '#mSecret', '#mAdmin'].map(i => $(i).value) };      // a refresh never wipes what someone is typing
+  const b = BOOT || {}, log = (b.log || []).map(l => `<div class="h">✓ ${esc(l)}</div>`).join('');
   $('#exitSetup').style.display = 'none'; $('.bar').style.display = 'none';
   $('#steps').innerHTML = '<button class="step on"><i>1</i>Create the app registration</button><button class="step"><i>2</i>Connect</button><button class="step"><i>3</i>About your SOC</button><button class="step"><i>4</i>Review and apply</button>';
   $('#appnav').innerHTML = '';
+  const ownApp = `<details class="q" id="ownApp"><summary class="t" style="cursor:pointer">My tenant blocks device-code sign-in</summary>
+      <div class="h" style="margin:8px 0">An admin opens <a href="https://shell.azure.com" target="_blank" rel="noopener" style="color:var(--accent)">Azure Cloud Shell</a> (Bash) and runs these three lines. Then paste the client ID and secret they print here.<pre style="white-space:pre-wrap;word-break:break-word;background:var(--panel2);border:1px solid var(--line);border-radius:8px;padding:10px;margin:8px 0;font-size:12.5px;user-select:all">git clone https://github.com/ohomaidi/perception-cockpit && cd perception-cockpit
+./deploy/register-app.sh
+./deploy/register-app.sh --add-redirects &lt;client-id&gt; ${esc(location.origin)}</pre></div>
+      <input id="mId" placeholder="Client ID" style="width:100%;margin:4px 0;padding:10px;border-radius:8px;border:1px solid var(--line);background:var(--panel2);color:var(--ink)">
+      <input id="mSecret" type="password" placeholder="Client secret" style="width:100%;margin:4px 0;padding:10px;border-radius:8px;border:1px solid var(--line);background:var(--panel2);color:var(--ink)">
+      <input id="mAdmin" type="email" placeholder="Your Microsoft sign-in name: the first admin (empty: whoever signs in first)" style="width:100%;margin:4px 0;padding:10px;border-radius:8px;border:1px solid var(--line);background:var(--panel2);color:var(--ink)">
+      <button class="btn" id="bootManual" style="margin-top:6px">Use these</button> <span class="h" id="mMsg"></span></details>`;
   let body;
   if (b.phase === 'waiting') body = `<div class="q"><div class="t">Sign in as an admin of this tenant</div>
       <div class="h">Open <a href="${esc(b.verification_uri)}" target="_blank" rel="noopener" style="color:var(--accent)">${esc(b.verification_uri)}</a> and enter this code. Accept the permissions it asks for (they let this one-time setup create the app registration and grant its consent).</div>
       <div style="font:700 34px ui-monospace,Menlo,monospace;letter-spacing:4px;margin:16px 0">${esc(b.user_code)}</div>
       <button class="btn sm" id="copyCode">Copy code</button> <a class="btn sm primary" href="${esc(b.verification_uri)}" target="_blank" rel="noopener">Open sign-in page</a>
-      <div class="h" style="margin-top:12px">Waiting for you to finish signing in…</div></div>`;
+      <div class="h" style="margin-top:12px">Waiting for you to finish signing in… Microsoft said no, or the page there closed? <button class="btn sm" id="bootStart">Get a new code</button></div></div>${ownApp}`;
   else if (b.phase === 'working') body = `<div class="q"><div class="t">Setting up…</div>${log}<div class="h">Working…</div></div>`;
   else if (b.phase === 'restarting') body = `<div class="q"><div class="t">Almost done</div>${log}<div class="h">The cockpit is restarting with its own sign-in. This page will reload and ask you to sign in with your work account.</div>
-      ${b.consent_url ? `<div class="banner bad" style="margin-top:12px"><b>One step for a Global Administrator:</b> your account could not grant admin consent. Ask one to open <a href="${esc(b.consent_url)}" target="_blank" rel="noopener" style="color:inherit">this consent link</a>.</div>` : ''}</div>`;
+      ${b.consent_url ? `<div class="banner bad" style="margin-top:12px"><b>One step for a Global Administrator or Privileged Role Administrator:</b> your account could not grant admin consent. Ask one to open <a href="${esc(b.consent_url)}" target="_blank" rel="noopener" style="color:inherit">this consent link</a>.</div>` : ''}</div>`;
   else body = `${b.phase === 'failed' ? `<div class="banner bad"><b>That did not finish.</b> ${esc(b.error)}</div>${log ? `<div class="q">${log}</div>` : ''}` : ''}
     <div class="q" style="display:flex;gap:14px;align-items:center"><div style="flex:1"><div class="t">Create it for me (recommended)</div>
       <div class="h">You sign in once as an admin of this tenant. The cockpit then creates its app registration with every permission it needs, grants admin consent, keeps the secret in Key Vault and turns on sign-in, with you as its first admin. Takes about two minutes. Best done by a Global Administrator (or a Privileged Role Administrator); with lesser rights it still works and gives you a consent link for one.</div></div>
-      <button class="btn primary" id="bootStart">${b.phase === 'failed' ? 'Try again' : 'Create for me'}</button></div>
-    <details class="q"><summary class="t" style="cursor:pointer">My tenant blocks device-code sign-in</summary>
-      <div class="h" style="margin:8px 0">An admin runs <code>deploy/register-app.sh</code> from the project on GitHub in Azure Cloud Shell, then <code>deploy/register-app.sh --add-redirects &lt;client-id&gt; ${esc(location.origin)}</code>. Paste the client ID and secret it printed here.</div>
-      <input id="mId" placeholder="Client ID" style="width:100%;margin:4px 0;padding:10px;border-radius:8px;border:1px solid var(--line);background:var(--panel2);color:var(--ink)">
-      <input id="mSecret" type="password" placeholder="Client secret" style="width:100%;margin:4px 0;padding:10px;border-radius:8px;border:1px solid var(--line);background:var(--panel2);color:var(--ink)">
-      <input id="mAdmin" type="email" placeholder="Your Microsoft sign-in name: the first admin (empty: whoever signs in first)" style="width:100%;margin:4px 0;padding:10px;border-radius:8px;border:1px solid var(--line);background:var(--panel2);color:var(--ink)">
-      <button class="btn" id="bootManual" style="margin-top:6px">Use these</button> <span class="h" id="mMsg"></span></details>`;
+      <button class="btn primary" id="bootStart">${b.phase === 'failed' ? 'Try again' : 'Create for me'}</button></div>${ownApp}`;
   $('#page').innerHTML = `<h1>Create the cockpit's app registration</h1><p class="why">Everything in Azure is deployed. One step before setup: the cockpit needs its own identity in your tenant, to read incidents and run Perception, and to put Microsoft Entra sign-in in front of every page.</p>${body}`;
+  if (kept && $('#ownApp')) { $('#ownApp').open = kept.open; ['#mId', '#mSecret', '#mAdmin'].forEach((i, n) => { $(i).value = kept.v[n]; }); }
   clearTimeout(bootTimer);
   if (['waiting', 'working'].includes(b.phase)) bootTimer = setTimeout(pollBoot, 3000);
   if (b.phase === 'restarting') bootTimer = setTimeout(waitRestart, 4000); }
 const getJson = u => { const c = new AbortController(), t = setTimeout(() => c.abort(), 10000);   // a request caught by the restart must not hang the page
   return fetch(u, { signal: c.signal, cache: 'no-store' }).then(r => r.json()).finally(() => clearTimeout(t)); };
-async function pollBoot() { try { BOOT = await getJson('/api/bootstrap'); }
+async function pollBoot() { const was = BOOT || {}; try { BOOT = await getJson('/api/bootstrap'); }
   catch (e) { BOOT = { ...BOOT, phase: 'restarting' }; return renderBoot(); }      // sign-in just switched on: Azure now answers with its login page
-  if (!BOOT.needed && BOOT.phase !== 'restarting') return location.reload(); renderBoot(); }
+  if (!BOOT.needed && BOOT.phase !== 'restarting') return location.reload();
+  if (BOOT.phase === 'waiting' && was.phase === 'waiting' && BOOT.user_code === was.user_code) { bootTimer = setTimeout(pollBoot, 3000); return; }      // nothing new: leave the page alone
+  renderBoot(); }
 // /api/health stays open when sign-in is on, so it says reliably when the restarted app (with its identity) is up.
 async function waitRestart() { try { if ((await getJson('/api/health')).first_run === false) return location.reload(); } catch (e) { }
   try { const d = await getJson('/api/bootstrap'); if (d.phase && d.phase !== 'restarting') { BOOT = d; return renderBoot(); } } catch (e) { }

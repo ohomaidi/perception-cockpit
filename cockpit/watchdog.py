@@ -53,6 +53,11 @@ def _parse(ts):
     return datetime.strptime(ts[:19], "%Y-%m-%dT%H:%M:%S").replace(tzinfo=timezone.utc)
 
 
+def _taken(inc):
+    """Assigned to a person. Defender's own automation can be an owner too, but it has no sign-in name."""
+    return "@" in str(inc.get("assignedTo") or "")
+
+
 class Watchdog:
     def __init__(self, store):
         self.store = store
@@ -155,6 +160,8 @@ class Watchdog:
         # a lab machine next to a real one is still a real incident: skipped only when the lab is all there is
         if not jewel and (self.mentions(labs, text) or (machines and all(self.mentions(labs, m) for m in machines))):
             return
+        if not jewel and _taken(inc):                             # a person has it: agents take what nobody picked up
+            return
         fresh = lambda part, what: wd.get("include_backlog") or inc["createdDateTime"][:19] >= (since.get(part, {}).get(what) or "9")[:19]
         if age < timedelta(minutes=wd.get("after_min", 15)) or age > timedelta(hours=wd.get("max_age_hours", 48)):
             return
@@ -166,7 +173,7 @@ class Watchdog:
                     self.actions.start("watchdog", "Triage alert", self.actions.inputs_for("Triage alert", a["id"]), f"wd:alert:{a['id']}",
                                        reason=f"Triage: no agent on #{inc['id']} ({inc.get('severity')})")
             return
-        if not jewel and not fresh("inv", severity):
+        if not (jewel and fresh("inv", "jewel")) and not fresh("inv", severity):
             return
         most = int(wd.get("max_per_day") or 0)                    # set to fit the budget; never holds back what matters most
         if most and severity != "high" and not jewel and self.actions.today_count("watchdog", pb) >= most:
@@ -185,6 +192,10 @@ class Watchdog:
         incidents = self.fetch()
         idx = self._session_inputs()
         now = datetime.now(timezone.utc)
+        if self.actions:                                          # the count starts at going live, not at the first incident after it
+            from .actions import automation
+            a = automation()
+            self.covered_since(a.get("watchdog", {}), bool(a.get("dry_run")))
         uncovered = 0
         for inc in incidents:
             iid = str(inc["id"])

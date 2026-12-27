@@ -17,13 +17,35 @@ There are four separate sets of permissions. Most problems come from mixing them
 
 | When | Who | For what |
 |---|---|---|
-| Before you deploy | **Security Administrator** (Entra) | Set up Perception and its agents in the Defender portal |
+| Before you deploy | **Security Administrator** (Entra), who may also create security groups. A **Global Administrator** has both | Set up Perception and its agents in the Defender portal. Setup creates a security group for device access |
 | Deploy to Azure | **Owner** on the subscription, or **Contributor** plus **User Access Administrator** | Creates the resources and two role assignments for the cockpit's identity |
 | The cockpit's first page | **Global Administrator**, or **Privileged Role Administrator** plus the right to create app registrations | Creates the app registration and approves its permissions |
-| Wizard: **Sign in to Perception** | **Security Administrator** who can run Perception | The account every agent run starts under |
+| Wizard: **Sign in to Perception** | **Security Administrator** who can run Perception, plus Azure **Reader** on every subscription used for **Identify attack paths** | The account every agent run starts under |
 | Wizard: **Sign in and fix** | **Global Administrator** is simplest. A **Security Administrator** can fix the agents' roles, but adding agents to the device group also takes **Groups Administrator** or ownership of that group | One-time fix of agent roles and device access |
 
 One Global Administrator can do all the Entra steps. Afterwards nobody needs Global Administrator for daily use.
+
+**If your admin roles are switched on when needed (Privileged Identity Management):**
+- Activate the role before you sign in, on the first page and in the wizard.
+- The account that signs in to Perception needs a **permanent** Security Administrator role. Every run starts under that account. If its role ends after a few hours, so do the runs.
+
+## Ask your Azure and Entra teams first
+
+These stop a deployment in tenants with strict rules. Ask before the day.
+
+| Question | If yes |
+|---|---|
+| Does Conditional Access block **device-code sign-in**? Microsoft switches such a policy on by itself in many tenants | Skip **Create for me**. Open **My tenant blocks device-code sign-in** on the cockpit's first page and follow the three lines there |
+| Do Conditional Access policies block **high-risk agents or service principals**? | Fine as long as nothing is flagged. If agents stop, look there first |
+| Does an app policy forbid **client secrets**, or limit how long they last? | The cockpit makes one that lasts two years; `register-app.sh` makes one that lasts one year. Ask for an exemption for **Perception Cockpit** |
+| Does Azure Policy require **secure transfer** on every storage account? | Ask for an exemption. The file share uses NFS, which can't work with it. It is reachable only from the cockpit's private network |
+| Does Azure Policy require **tags**? | Ask for an exemption, or add the tags to the resource group if your policy copies them down |
+| Does Azure Policy forbid **public IP addresses** or allow images only from **certain registries**? | The cockpit's address uses a public IP, and its image comes from `ghcr.io`. Ask for an exemption for both |
+| Does Azure Policy allow **private DNS zones** only in a central place? | The deployment creates two, for the file share and the Key Vault. Ask for an exemption |
+
+Azure also creates a second resource group for the Container Apps environment (its name starts with `ME_`). Ask for exemptions that cover it too, or put them on the subscription.
+
+To find out without deploying: fill in the Deploy to Azure form and stop at **Review + create**. Azure checks most policies there.
 
 ## 1. Before you deploy: Perception must work
 
@@ -59,7 +81,7 @@ All are read-only.
 
 ### Delegated permissions (the app acts as the person signed in)
 
-These never give the app more than that person already has.
+These never give the app more than that person already has. Microsoft's guide for other apps lists two more, `Perception.Read.All` and `Perception.Manage.All`. The cockpit doesn't ask for them, because `Perception.Operate.All` already covers all Perception operations.
 
 | API | Permission | What the cockpit does with it |
 |---|---|---|
@@ -85,7 +107,7 @@ To create all this, the first page asks an admin to sign in with a code. It uses
 
 The sign-in is used for these steps only and is never stored. The approval that admin gives to Microsoft Graph Command Line Tools stays in Entra until you remove it under **Enterprise applications**.
 
-If the admin can create apps but not approve permissions, the page gives a consent link to send to a Global Administrator. If the tenant blocks sign-in with a code, use [`register-app.sh`](../deploy/README.md#deploy) instead.
+If the admin can create apps but not approve permissions, the page gives a consent link to send to a Global Administrator or Privileged Role Administrator. If the tenant blocks sign-in with a code, use [`register-app.sh`](../deploy/README.md#deploy) instead.
 
 ## 3. The Perception sign-in
 
@@ -93,7 +115,7 @@ In the wizard's **Connect** step, one person signs in to Perception. From then o
 
 - **Every run starts as that person**, scheduled runs and the ones your analysts start. Perception shows their name. The cockpit's **Activity** tab shows who really clicked.
 - **Everyone with access to the cockpit sees what that account can see**, even if they have no Defender role themselves. Give cockpit access accordingly.
-- **What the account needs:** Security Administrator to set up missing agents. For running them, Perception checks the account against each agent. With its default setting, the account must hold every permission the agent itself requires.
+- **What the account needs:** Security Administrator is the simple choice, and setting up missing agents needs it. For running alone, Microsoft asks for less: Security Reader for some agents, and for the others the same permissions the agent has, or Run access given on the agent in Defender. For **Identify attack paths** it also needs Azure Reader on the whole subscription.
 - **Use an account that stays.** The sign-in renews itself and is kept in Key Vault. It ends if the password is reset, the account is disabled, sessions are revoked, or a Conditional Access policy forces a new sign-in. Then open **Setup** and sign in to Perception again.
 
 Why not let the app do it alone? Perception doesn't allow it. With application permissions the app can read the list of playbooks, but it can't see or start a session.
@@ -102,17 +124,17 @@ Why not let the app do it alone? Perception doesn't allow it. With application p
 
 Agents run under their own identities and don't inherit anything from the cockpit or from the person who starts them. Perception's setup gives each one its role. The wizard's **Agent permissions** check then looks for gaps.
 
-This is what Microsoft documents (checked 23 December 2026). "Not published" means Microsoft lists no exact permissions; the agent's page in Defender shows them.
+This is what Microsoft documents (checked 27 December 2026). "Not published" means Microsoft lists no exact permissions; the agent's page in Defender shows them.
 
 | Agent | Permissions | Also needs |
 |---|---|---|
 | Triage | Security Copilot (read), Security data basics (read), Alerts (manage). For reported emails also Email & collaboration metadata and content (read) | For emails: Defender for Office 365 P2 |
-| Attack Investigation | Not published | Microsoft 365 E5, and onboarding to the Defender data lake |
+| Attack Investigation | Security data basics (read) for every data source it should use. **By hand,** if wanted: Security Reader in Entra for app governance alerts, and a Purview role for data loss alerts | Microsoft 365 E5, and onboarding to the Defender data lake |
 | Threat Intelligence | Security data basics (read) | Defender Threat Intelligence for full data |
 | Detection Authoring | Security data basics (read), Email & collaboration metadata (read), plus read access to the data it queries | |
 | Posture Prioritization | Not published | Defender CSPM for cloud posture, or Microsoft 365 E5 for devices |
-| Identity Risk Reduction | Not published | Entra ID P1 for phishing-resistant sign-in, P2 for attack paths |
-| Risk Reduction | **By hand:** Security Reader in Entra, given to the agent's identity | Intune, if it should patch apps |
+| Identity Risk Reduction | Not published | Microsoft 365 E5 or E7. Entra ID P1 for phishing-resistant sign-in, P2 for attack paths |
+| Risk Reduction | Security data basics, Vulnerability management and Secure Score (read), and response actions. **By hand:** Security Reader in Entra, given to the agent's identity | Intune, if it should patch apps |
 | Recon | **By hand:** see below | One or more Azure subscriptions |
 | Web App Pen Test | Set in its own setup | Each website's domain verified with a DNS record |
 | Web App Risk Reduction | **By hand:** Azure Reader on each subscription | |
@@ -160,18 +182,18 @@ How all of this is protected, and where the limits are: [Security of the Azure d
 | What you see | Why | What to do |
 |---|---|---|
 | "Perception (Security Copilot) is not set up in this tenant yet" | The Security Copilot API is missing from the tenant | Set up Perception in the Defender portal, then start again |
-| **Admin consent** stays open | The step names the permissions nobody has approved yet | Have a Global Administrator use **Grant admin consent**. Microsoft can take a few minutes to apply it, and the page checks by itself. If one stays missing, compare the app registration with [the list above](#application-permissions-the-app-acts-as-itself) |
-| **Perception** stays open, or was fine and turned red | Nobody signed in, the sign-in ended, or the account can't run Perception | Test the account in the Defender portal, then sign in again in **Setup** |
+| **Admin consent** stays open | The step names the permissions nobody has approved yet | Have a Global Administrator or Privileged Role Administrator use **Grant admin consent**. Microsoft can take a few minutes to apply it, and the page checks by itself. If one stays missing, compare the app registration with [the list above](#application-permissions-the-app-acts-as-itself) |
+| **Perception** stays open, or was fine and turned red | Nobody signed in, the sign-in ended (a new password, a sign-in policy, or a role that was only switched on for a few hours), or the account can't run Perception | Test the account in the Defender portal, then sign in again in **Setup**. Today shows a card when the sign-in ends |
 | **Perception agents** stays open | The account isn't a Security Administrator | Set up the agents in the Defender portal |
 | "No Defender role is assigned to any identity of this agent" | The agent exists but has no role | Finish its setup in the Defender portal. The wizard can only add to a role that exists |
 | "is not in the 'Perception agent device access' group" | The agent can't see devices | **Sign in and fix** |
-| **Threat intelligence** stays open | No Defender Threat Intelligence license, or consent is missing | Check the license and the consent |
+| **Threat intelligence** stays open | `ThreatIntelligence.Read.All` is not approved, or the tenant has neither Defender XDR nor Sentinel | Approve it at **Admin consent** |
 | A run starts, then fails | Usually the agent's own access, not the cockpit's | Run the same playbook in the Defender portal and compare |
 | "You don't have permission to install updates", or "The cockpit doesn't have permission to update itself in Azure" | The first is your role in the cockpit; the second is the cockpit's identity in Azure | [Updating](../deploy/README.md#updating) |
 | "You need access" after signing in | You have no role in the cockpit | An admin adds you on **People**. [Locked out?](../deploy/README.md#who-can-sign-in-and-what-they-can-do) |
 
 ## Removing the cockpit
 
-1. Delete its resource group. The Key Vault stays recoverable for 30 days.
+1. Delete its resource group. The Key Vault stays recoverable for 30 days, and nobody can remove it sooner. To deploy again within that time, use a **new resource group name**.
 2. Delete the **Perception Cockpit** app registration in Entra. That also ends its permissions.
 3. The agents, their roles and their group stay, because they belong to Perception. Permissions added by **Sign in and fix** stay too.

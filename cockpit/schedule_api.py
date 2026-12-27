@@ -1,5 +1,6 @@
 """Backend for the schedule editor (setup wizard review step and the Schedule page)."""
 import json
+import logging
 import subprocess
 import time
 import urllib.parse
@@ -7,13 +8,21 @@ import urllib.request
 
 from . import config, presets, schedule
 
+log = logging.getLogger("schedule")
 _CONTRACTS = {"t": 0, "v": None}
 
 
 def contracts(mcp):
+    """Perception's own list of playbooks. While it cannot be reached (the sign-in ended, or nobody has signed in yet): the
+    last one read, or the standard playbooks, so the schedule can still be opened and changed."""
     if not _CONTRACTS["v"] or time.time() - _CONTRACTS["t"] > 600:
-        _CONTRACTS["v"] = mcp.call("list_playbooks").get("value", [])
-        _CONTRACTS["t"] = time.time()
+        try:
+            got = mcp.call("list_playbooks").get("value", [])
+        except Exception as e:  # noqa: BLE001 - Today and Setup say what is wrong with the connection
+            log.warning("list of playbooks: %s", e)
+            _CONTRACTS["t"] = time.time() - 540               # the last list serves for another minute before the next try
+            return _CONTRACTS["v"] or schedule.STANDARD
+        _CONTRACTS["v"], _CONTRACTS["t"] = got, time.time()
     return _CONTRACTS["v"]
 
 
@@ -37,6 +46,8 @@ def current(mcp, answers=None):
         for e in fresh:
             e["enabled"] = False
             e["why"] = "New in Perception since onboarding. " + e.get("why", "")
+        if "test_windows" not in plan:                        # saved by 1.0.0
+            plan["test_windows"] = presets.clean(p.get("answers"))["webapp.test_windows"]
         plan = schedule.finish(plan, cs)
     plan["contracts"] = {c.get("uniqueName"): _contract_view(c) for c in cs}
     return plan
@@ -47,8 +58,10 @@ def review(mcp, answers, fresh=False):
     New answers (or fresh): a new suggestion."""
     p = config.load_profile()
     saved = p.get("plan") or {}
-    same = p.get("onboarded") and saved.get("version") == 2 and saved.get("answers_key") == presets.key(answers)
+    same = p.get("onboarded") and saved.get("version") == 2 and presets.made_from(saved, answers)
     edited = any(not e.get("suggested", True) for e in saved.get("playbooks", []))
+    if p.get("onboarded") and saved.get("version") == 2 and not same and not edited:          # the daily limit is an edit too
+        edited = saved.get("daily_cap") != schedule.suggest(p.get("answers") or {}, contracts(mcp))["daily_cap"]
     plan = current(mcp) if same and not fresh else current(mcp, answers=answers)
     return {"plan": plan, "kept": bool(same and not fresh), "replaces_edits": bool(p.get("onboarded") and edited and not same)}
 
@@ -59,8 +72,10 @@ def save(mcp, plan, mode=None):
     plan = schedule.finish(plan, contracts(mcp))
     p = config.load_profile()
     if p.get("answers") and "budget_usd" in plan and p["answers"].get("platform.scu_budget") != plan["budget_usd"]:
-        same = plan.get("answers_key") == presets.key(p["answers"])
+        same = presets.made_from(plan, p["answers"])
         p["answers"]["platform.scu_budget"] = plan["budget_usd"]       # one budget, wherever it was changed
+        if p.get("answers_draft"):
+            p["answers_draft"]["platform.scu_budget"] = plan["budget_usd"]
         if same:
             plan["answers_key"] = presets.key(p["answers"])
     p["plan"] = schedule.strip({k: v for k, v in plan.items() if k != "contracts"})

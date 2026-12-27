@@ -4,7 +4,7 @@ Perception's 'Protect against a threat' and 'Extract threat intelligence' take a
 Graph's article ID plus its exact title works: the Threat Intelligence agent finds the matching report in its
 own catalogue by title (verified: Graph article 63dfca85 resolved to Threat Analytics report 274c8784).
 
-Needs the tenant's Defender Threat Intelligence entitlement (included in Microsoft 365 E5 / E7).
+Included with Defender XDR and Sentinel; no separate license.
 """
 import json
 import re
@@ -29,8 +29,8 @@ def _get(path):
     except urllib.error.HTTPError as e:
         body = e.read().decode()[:200]
         if e.code in (401, 403):
-            raise TIUnavailable("Threat intelligence not available: grant ThreatIntelligence.Read.All (needs the "
-                                "Defender Threat Intelligence entitlement, included in E5/E7). " + body)
+            raise TIUnavailable("Threat intelligence not available: approve ThreatIntelligence.Read.All for the "
+                                "cockpit's app. The tenant also needs Defender XDR or Sentinel. " + body)
         if e.code == 404:
             return None
         raise RuntimeError(f"Graph threat intelligence {e.code}: {body}")
@@ -48,8 +48,8 @@ def newest_articles(top=50):
     return sorted(d.get("value", []), key=lambda a: a.get("createdDateTime") or "", reverse=True)
 
 
-def newest_article(store):
-    seen = _seen(store)
+def newest_article(store, who=""):
+    seen = _seen(store, who)
     art = next((a for a in newest_articles() if a["id"] not in seen), None)
     return (art, None) if art else (None, "no new threat intelligence article since the last run")
 
@@ -65,17 +65,26 @@ def profile(name):
     return None
 
 
-def _seen(store):
-    return set(filter(None, (store.meta(SEEN_KEY) or "").split("\n")))
+def _keys(who):
+    """Where a playbook's used articles are kept: each has its own list, and a dry run its own as well, so neither takes
+    an article away from the other. The first key is the shared list of versions up to 1.0.0."""
+    from .schedule import _dry
+    own = f"{SEEN_KEY}:{who}" if who else SEEN_KEY
+    return [SEEN_KEY, own] + ([own + ":dry"] if _dry() else [])
 
 
-def mark_seen(store, article_id):
-    seen = [s for s in (store.meta(SEEN_KEY) or "").split("\n") if s][-500:]
+def _seen(store, who=""):
+    return {s for k in _keys(who) for s in (store.meta(k) or "").split("\n") if s}
+
+
+def mark_seen(store, article_id, who=""):
+    key = _keys(who)[-1]
+    seen = [s for s in (store.meta(key) or "").split("\n") if s][-500:]
     if article_id not in seen:
-        store.meta(SEEN_KEY, "\n".join(seen + [article_id]))
+        store.meta(key, "\n".join(seen + [article_id]))
 
 
-def newest_for(store, name):
+def newest_for(store, name, who=""):
     """Newest article about an actor or tool that this cockpit has not run yet.
     Prefers articles whose title names the actor (or an alias); falls back to the newest mention."""
     names = {name.lower()}
@@ -83,7 +92,7 @@ def newest_for(store, name):
     if p:
         names |= {a.lower() for a in (p.get("aliases") or [])}
     arts = search_articles(name)
-    seen = _seen(store)
+    seen = _seen(store, who)
     fresh = [a for a in arts if a["id"] not in seen]
     titled = [a for a in fresh if any(n in a["title"].lower() for n in names)]
     pick = (titled or [None])[0]            # only articles about this actor or tool, not reports that merely mention it
@@ -95,9 +104,9 @@ def newest_for(store, name):
 CVE_RE = re.compile(r"CVE-\d{4}-\d{4,}", re.I)
 
 
-def newest_exploited_cve_article(store):
+def newest_exploited_cve_article(store, who=""):
     """Newest unseen write-up about an exploited vulnerability: Graph marks its CVE as exploited, or its title says so."""
-    seen = _seen(store)
+    seen = _seen(store, who)
     arts = newest_articles() + [a for q in ("actively exploited", "vulnerability", "Vulnerability Profile") for a in search_articles(q)]
     uniq, ids = [], set()
     for a in sorted(arts, key=lambda a: a.get("createdDateTime") or "", reverse=True):

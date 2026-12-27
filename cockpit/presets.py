@@ -53,31 +53,99 @@ def clean(answers):
         elif t == "table" and q.get("rows"):
             a[i] = {k: _num(v.get(k, d), 0) for k, d in a[i].items()} if isinstance(v, dict) else a[i]
         elif t == "times":
-            ok = [x for x in (v if isinstance(v, list) else []) if re.fullmatch(r"([01]?\d|2[0-3]):[0-5]\d", str(x))]
-            a[i] = [f"{int(x.split(':')[0]):02d}:{x.split(':')[1]}" for x in ok] if len(ok) >= q.get("min", 0) else a[i]
+            ok = times(v)[0]
+            a[i] = (ok if len(ok) == 2 else a[i]) if q.get("min") else ok if ok or not v else a[i]
         elif t in ("choice", "band"):
             a[i] = v if v in q["options"] or (v is None and q.get("default") is None) else a[i]
         elif t == "multi":                # only answers the question offers
             a[i] = [x for x in v if x in q["options"]] or None if isinstance(v, list) else a[i]
         elif t == "list":
-            a[i] = [x for x in v if isinstance(x, str)] if isinstance(v, list) else [] if v is None else a[i]
+            a[i] = _names(v) if isinstance(v, list) else [] if v is None else a[i]
         elif t == "table":
             a[i] = [x for x in v if isinstance(x, dict)] if isinstance(v, list) else [] if v is None else a[i]
         elif v is not None:
             a[i] = v
     if str(got.get("reactive.after_hours", "")).startswith("Agents only recommend"):
         a["reactive.after_hours"] = AFTER_WAIT
-    a["webapp.sites"] = [{"domain": s["domain"].strip(), "verified": bool(s.get("verified")),
+    a["webapp.sites"] = [{"domain": domain_of(s["domain"]), "verified": bool(s.get("verified")),
                           "critical": bool(s.get("critical")) or str(s.get("criticality", "")).lower() in ("high", "critical"),
                           "staging": bool(s.get("staging")) or str(s.get("environment", "")).lower() == "staging"}
-                         for s in a["webapp.sites"] if isinstance(s.get("domain"), str) and s["domain"].strip()]
-    a["exposure.subscriptions"] = [s for s in a["exposure.subscriptions"] if isinstance(s.get("subscription_id"), str) and s["subscription_id"]]
+                         for s in a["webapp.sites"] if isinstance(s.get("domain"), str) and domain_of(s["domain"])]
+    a["exposure.subscriptions"] = [{**s, "subscription_id": s["subscription_id"].strip()} for s in a["exposure.subscriptions"]
+                                   if isinstance(s.get("subscription_id"), str) and s["subscription_id"].strip()]
+    # a row somebody added and left empty is not an answer; a pasted resource ID already holds its subscription
+    a["identity.managed_identities"] = [_identity(x) for x in a["identity.managed_identities"] if any(str(v or "").strip() for v in x.values())]
     return a
+
+
+GUID = r"[0-9a-fA-F]{8}(?:-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}"
+IDENTITY = re.compile(rf"/subscriptions/({GUID})/resourceGroups/[^/]+/providers/Microsoft\.ManagedIdentity/userAssignedIdentities/([^/]+)/?", re.I)
+
+
+def _names(v):
+    """Names as typed, without blanks and repeats (whatever their capitals)."""
+    out = {}
+    for x in (part for line in v if isinstance(line, str) for part in re.split(r"[\n,;]", line)):       # typed on one line or several
+        if x.strip():
+            out.setdefault(x.strip().lower(), x.strip())
+    return list(out.values())
+
+
+def domain_of(v):
+    """'https://www.contoso.com/login' -> 'www.contoso.com': people paste addresses, Perception wants the domain."""
+    return re.sub(r"^[a-z]+://", "", v.strip(), flags=re.I).split("/")[0].split("?")[0].rstrip(".").lower()
+
+
+def _identity(x):
+    rid = str(x.get("identity_resource_id") or "").strip()
+    m = IDENTITY.fullmatch(rid)
+    return {**x, "identity_resource_id": rid, "subscription_id": m[1] if m else str(x.get("subscription_id") or "").strip(),
+            "label": str(x.get("label") or "").strip() or (m[2] if m else "")}
+
+
+def times(v):
+    """(times read, pieces not understood) from what people type: 08:00, 8, 8am, 08.00, 0800, or a range like 08:00-17:00."""
+    ok, bad = [], []
+    for x in (p.strip() for line in (v if isinstance(v, list) else []) for p in re.split(r"[\n,;\u2013-]|\bto\b", str(line)) if p.strip()):
+        m = re.fullmatch(r"(\d{1,2})(?:[:.]?([0-5]\d))?\s*([ap])?\.?(?:m\.?)?", x.lower())
+        h = int(m[1]) if m else 99
+        if m and m[3] and 1 <= h <= 12:
+            h = h % 12 + (12 if m[3] == "p" else 0)
+        elif m and m[3]:
+            h = 99
+        if h > 24 or (h == 24 and m[2] not in (None, "00")):
+            bad.append(x)
+        else:
+            ok.append(f"{h % 24:02d}:{m[2] or '00'}")
+    return ok, bad
+
+
+def unread(answers):
+    """Answers that could not be read and were replaced by the default, in words. The review step shows them."""
+    a, got, out = clean(answers), dict(answers or {}), []
+    for i, what in (("org.business_hours", "Business hours"), ("org.handovers", "Handover times")):
+        v = got.get(i)
+        ok, bad = times(v)
+        if v and (bad or QUESTIONS[i].get("min") and len(ok) != 2):
+            out.append(f"{what} could not be read in full, so {' and '.join(a[i]) if len(a[i]) == 2 else ', '.join(a[i])} {'is' if len(a[i]) == 1 else 'are'} used. Write times like 08:00.")
+    return out
+
+
+LOOKS = ("account.name", "account.subtitle", "cockpit.theme")         # answers that do not touch the schedule
+
+
+def _print(a):
+    return hashlib.sha256(json.dumps(a, sort_keys=True).encode()).hexdigest()[:16]
 
 
 def key(answers):
     """A fingerprint of the answers, to tell whether a saved schedule was built from the ones given now."""
-    return hashlib.sha256(json.dumps(clean(answers), sort_keys=True).encode()).hexdigest()[:16]
+    return _print({k: v for k, v in clean(answers).items() if k not in LOOKS})
+
+
+def made_from(plan, answers):
+    """Was this saved schedule built from these answers? Up to 1.0.0 the fingerprint also covered the name and the theme."""
+    return (plan or {}).get("answers_key") in (key(answers), _print(clean(answers)))
 
 
 def hhmm(h):

@@ -38,7 +38,7 @@ def base_url(handler):
 def status(mcp):
     p = config.load_profile()
     out = {"onboarded": p.get("onboarded", False), "account": p.get("account", ""), "tenant_id": config.TENANT_ID, "client_id": config.CLIENT_ID,
-           "auth_mode": config.AUTH_MODE, "answers": presets.clean(p["answers"]) if p.get("answers") else None, "plan_applied": bool(p.get("plan")), "checks": []}
+           "auth_mode": config.AUTH_MODE, "answers": presets.clean(p.get("answers_draft") or p["answers"]) if p.get("answers_draft") or p.get("answers") else None, "plan_applied": bool(p.get("plan")), "checks": []}
     def check(name, fn):
         try:
             detail = fn()
@@ -130,8 +130,9 @@ def discover_subscriptions():
 # ---------- answers, plan, apply ----------
 @config.one_at_a_time
 def save_answers(answers):
+    """Keep what has been answered so far. Once a schedule is in use, new answers count only when they are applied."""
     p = config.load_profile()
-    p["answers"] = answers
+    p["answers_draft" if p.get("onboarded") else "answers"] = answers
     config.save_profile(p)
     return {"saved": True}
 
@@ -140,7 +141,10 @@ def save_answers(answers):
 def apply_v2(mcp, answers, plan, mode):
     """Save the customer's reviewed schedule (one entry per playbook) and finish onboarding."""
     from . import schedule_api
-    save_answers(answers)
+    p = config.load_profile()
+    p["answers"] = answers
+    p.pop("answers_draft", None)
+    config.save_profile(p)
     plan = schedule_api.save(mcp, plan, mode=mode)
     p = config.load_profile()
     answers = p["answers"]                       # with the budget as it was set on the review step
@@ -168,10 +172,19 @@ def export_setup():
 def import_setup(doc, mode="dry_run"):
     if not isinstance(doc, dict) or doc.get("kind") != "perception-cockpit-setup" or not isinstance(doc.get("setup"), dict):
         raise ValueError("That is not a Perception Cockpit setup file.")
+    got = {k: v for k, v in doc["setup"].items() if k in PORTABLE and v is not None}
+    try:                                       # a file somebody edited must not leave a cockpit that cannot open
+        presets.clean(got.get("answers"))
+        if got.get("plan"):
+            from . import schedule
+            got["plan"] = schedule.strip(schedule.finish(json.loads(json.dumps(got["plan"]))))
+        if any(not isinstance(got.get(k, {}), dict) for k in ("answers", "automation", "plan")) or float(got.get("tz_offset_h", 0)) != got.get("tz_offset_h", 0):
+            raise ValueError
+    except (KeyError, TypeError, ValueError, AttributeError) as e:
+        raise ValueError("This setup file is damaged, so nothing was imported. Export it again from the other cockpit.") from e
     p = config.load_profile()
-    for k, v in doc["setup"].items():
-        if k in PORTABLE:
-            p[k] = v
+    p.update(got)
+    p.pop("answers_draft", None)
     p.setdefault("automation", {})["dry_run"] = mode != "live"     # an imported setup always starts in dry run unless asked
     config.save_profile(p)
     return {"imported": True, "mode": "dry_run" if mode != "live" else "live", "account": p.get("account")}

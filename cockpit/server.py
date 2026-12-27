@@ -12,6 +12,7 @@ GET /                           web/ (cockpit UI)
 Who may call what: access.py. Every request passes H._gate() first.
 """
 import json
+import logging
 import mimetypes
 import os
 import re
@@ -25,6 +26,7 @@ from . import access, config, metrics
 
 ASSET_VERSION = os.environ.get("COCKPIT_VERSION") or str(int(time.time()))  # stamps script URLs per build
 
+log = logging.getLogger("server")
 WEB = config.ROOT / "web"
 
 
@@ -134,6 +136,33 @@ def autopilot(store):
     return {"label": "Paused", "text": f"Budget used up: agents do not start by themselves until {m['resets']}"} if m["used_up"] else None
 
 
+_BORN = time.time()
+
+
+def connection_cards(collector, watchdog, admin=False):
+    """Cards for Today when the cockpit no longer hears from Perception or Defender. Without them a cockpit that is cut off
+    looks like a quiet day."""
+    out = []
+    fix = {"label": "Open Setup", "href": "/setup"} if admin else None
+    ask = "" if admin else " Ask an admin of this cockpit."
+    err = collector.get("last_error") or ""
+    if "SignInEnded" in err:
+        why = err.split("Microsoft says: ", 1)[-1] if "Microsoft says: " in err else ""
+        out.append({"kind": "connection", "level": 1, "title": "The Perception sign-in has ended",
+                    "text": "No agent can start and no new results come in until someone signs in to Perception again in Setup." + ask + (f" Microsoft says: {why}" if why and admin else ""), "primary": fix})
+    for st, who, lost in ((collector, "Perception", "agents and results"), (watchdog, "Defender", "incidents")):
+        quiet = time.time() - (st.get("last_poll") or _BORN)
+        if st.get("last_error") and quiet > 600 and not any("sign-in" in c["title"] for c in out if who == "Perception"):
+            out.append({"kind": "connection", "level": 2, "title": f"{who} has not answered for {_ago(quiet)}",
+                        "text": f"What you see about {lost} may be out of date. The cockpit keeps trying." + (f" Last error: {st['last_error'][:200]}" if admin else ask), "primary": fix})
+    return out
+
+
+def _ago(s):
+    n, w = (int(s // 60), "minute") if s < 5400 else (round(s / 3600), "hour") if s < 129600 else (round(s / 86400), "day")
+    return f"{n} {w}{'s' if n != 1 else ''}"
+
+
 def state(store, collector, watchdog):
     sessions = store.q("""SELECT id,title,playbook,status,status_detail,created_at,updated_at,health,
                           substr(summary,1,600) AS summary_head FROM sessions ORDER BY created_at DESC LIMIT 100""")
@@ -152,7 +181,7 @@ def state(store, collector, watchdog):
     return {
         "generated_at": time.time(), "cursor": store.max_cursor(),
         "teams": config.ROSTER["teams"], "agents": agent_states(store),
-        "profile": {k: v for k, v in config.load_profile().items() if k not in ("_note", "tenant_id", "automation", "plan", "answers")},
+        "profile": {k: v for k, v in config.load_profile().items() if k not in ("_note", "tenant_id", "automation", "plan", "answers", "answers_draft")},
         "sessions": sessions, "incidents": incidents,
         "autopilot": autopilot(store),
         "counters": {
@@ -234,7 +263,7 @@ def run_now(actions, store, mcp, body):
     if r["status"] not in ("refused", "duplicate") and (not body.get("item") or e["unique"] in schedule.WEB):
         schedule.advance(store, e, item)
     if isinstance(mark, tuple) and r["status"] in ("started", "dry_run"):
-        ti_lookup.mark_seen(store, mark[1])
+        ti_lookup.mark_seen(store, mark[1], e["unique"])
     return r
 
 
@@ -279,6 +308,7 @@ def make_handler(store, collector, watchdog, actions=None):
 
         def end_headers(self):
             """Every answer: no framing by other sites, no guessing of file types, and only the cockpit's own scripts may run."""
+            self.answered = True
             scripts = f"script-src 'self' 'nonce-{self.nonce}'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self'; " if self.nonce else ""
             self.nonce = None
             self.send_header("Content-Security-Policy", f"default-src 'none'; {scripts}base-uri 'none'; form-action 'self'; frame-ancestors 'none'")
@@ -397,7 +427,7 @@ def make_handler(store, collector, watchdog, actions=None):
                 from . import updates
                 self._json(updates.not_allowed(store, self.person), 403)
                 return False
-            detail = f"This needs the {access.LABEL[need]} role. Ask an admin of this cockpit." if role else "You do not have access to this cockpit yet."
+            detail = f"You are a {access.LABEL[role]} here, and this needs the {access.LABEL[need]} role. An admin of this cockpit can change that on People." if role else "You don't have permission to use this cockpit yet. Ask one of its admins to give you a role on People."
             self._json({"error": "needs_role", "status": "refused", "need": need, "have": role, "detail": detail}, 403)
             return False
 
@@ -415,18 +445,29 @@ def make_handler(store, collector, watchdog, actions=None):
 
         def notice(self, kind):
             """A page that says why there is nothing to see here, and who can change that."""
-            who = [a["name"] or a["email"] for a in access.admins(store)]
+            who = [{"name": a["name"], "email": a["email"]} for a in access.admins(store)]
             return self.static("/notice.html", 403, {"kind": kind, "admins": who})
 
         def do_GET(self):
-            try:
-                self._get()
-            finally:
-                access.set_current(None)
+            self._answer(self._get)
 
         def do_POST(self):
+            self._answer(self._post)
+
+        def _answer(self, route):
+            """Run a route. One that fails still gets an answer that says so, instead of a dropped connection."""
+            self.answered = False
             try:
-                self._post()
+                route()
+            except (BrokenPipeError, ConnectionResetError):
+                pass
+            except Exception as e:  # noqa: BLE001 - reported to the person and to the log
+                log.warning("%s %s: %s: %s", self.command, self.path.split("?")[0], type(e).__name__, e)
+                if self.answered:
+                    self.close_connection = True
+                else:
+                    bad = isinstance(e, ValueError)              # not a number, or not JSON
+                    self._json({"error": "bad_request" if bad else "failed", "status": "failed", "detail": str(e)[:300]}, 400 if bad else 500)
             finally:
                 access.set_current(None)
 
@@ -480,6 +521,7 @@ def make_handler(store, collector, watchdog, actions=None):
                         if self.person["role"] == "admin":
                             from . import updates
                             ask += updates.card(store)
+                        ask += connection_cards(collector.status, watchdog.status, self.person["role"] == "admin")
                         return self._json(app_api.today(store, collector.mcp, ask))
                     if p == "/api/app/results":
                         return self._json(app_api.results(store, qs.get("category"), qs.get("q")))

@@ -40,9 +40,34 @@ For a guided first run with checks at every step, see [TEST_RUNBOOK.md](TEST_RUN
 
 Perception must already be set up in the tenant; step 3 says so if it is not. The Recon, Risk Reduction and web app agents also need [a few steps by hand](../docs/PERMISSIONS.md#steps-nobody-can-do-for-you).
 
-**If the subscription is new or locked down** and the deployment fails at the Container Apps environment, run `deploy/prepare-subscription.sh <subscription-id>` once in Cloud Shell, then redeploy.
+**Before the day:** strict tenants block some of this. [Ask your Azure and Entra teams first](../docs/PERMISSIONS.md#ask-your-azure-and-entra-teams-first).
 
-**If the tenant blocks device-code sign-in** (some Conditional Access policies do), an admin runs `deploy/register-app.sh` in Cloud Shell instead, then `deploy/register-app.sh --add-redirects <client-id> <cockpitUrl>`, and pastes the client ID and secret into the same first page (**My tenant blocks device-code sign-in**). The cockpit checks them against the tenant before using them.
+### When a deployment fails
+
+**Always try again in a new resource group,** then delete the old one. Names come from the resource group's name, and a deleted Key Vault keeps its name for 30 days, so a retry in a group you deleted fails.
+
+**At the Container Apps environment** (`...SubscriptionNotRegisteredForFeature`), or **the container app stays "In progress"** for more than 15 minutes: the subscription is new or locked down. In [Cloud Shell](https://shell.azure.com) (Bash), run this once, let it finish, then deploy into a new resource group:
+```bash
+git clone https://github.com/ohomaidi/perception-cockpit && cd perception-cockpit && ./deploy/prepare-subscription.sh <subscription-id>
+```
+
+**Never deploy over a cockpit that works.** It would reset the cockpit's identity while sign-in stays on, and nobody could get in. Change settings on the container app instead, and install new versions from **Updates**.
+
+**If the tenant blocks device-code sign-in** (some Conditional Access policies do), an admin opens **My tenant blocks device-code sign-in** on the cockpit's first page. It shows the three lines to run in Cloud Shell, and takes the client ID and secret they print:
+```bash
+git clone https://github.com/ohomaidi/perception-cockpit && cd perception-cockpit
+./deploy/register-app.sh
+./deploy/register-app.sh --add-redirects <client-id> <cockpitUrl>
+```
+The cockpit checks them against the tenant before using them.
+
+### Reachable only from your network
+
+Leave **internalOnly** at false unless your network team is ready. With true, the cockpit gets its own closed network, and its address opens for nobody until they:
+1. peer that network (`<prefix>-vnet-…`) with yours. Its range is 10.61.0.0/16 unless you change it in the form,
+2. create a private DNS zone named after the environment's default domain, with a `*` record that points at the environment's static IP, and link it to your network.
+
+The first page can't be finished before that, and the setting can't be changed later. Simpler: leave it false, and once the cockpit works, limit the container app's **Ingress** to your IP ranges.
 
 ## Who can sign in, and what they can do
 
@@ -55,6 +80,20 @@ Anyone in the customer tenant can reach the sign-in page, but only people with a
 The admin who creates the app registration on the first page is the cockpit's first admin. (With `register-app.sh`, that page asks for the first admin's sign-in name; left empty, the first person to sign in becomes admin.) They add others on the **People** page. Anyone else who signs in sees a page saying they need access, and shows up under **Waiting for access**, on People and on the admin's Today. The People page can also let everyone in the tenant in as a viewer.
 
 Turning someone off works from their next click. The **Activity** tab keeps who did what: runs, schedule and budget changes, going live, setup, to-do steps, access. The cockpit always keeps at least one admin.
+
+**A cockpit role gives no Microsoft role.** Making someone an Admin here doesn't make them an admin in Entra, Defender or Azure, and it doesn't need to:
+
+| In the cockpit | Microsoft role the person needs |
+|---|---|
+| Everything a Viewer or Analyst does, including starting agents | None. Agents run under the account that is connected to Perception |
+| Schedule, budget, going live, people | None |
+| Installing updates | None. The cockpit's own identity does it, with Contributor on its resource group |
+| Setup → **Grant admin consent** | Global Administrator or Privileged Role Administrator |
+| Setup → **Sign in to Perception** | Security Administrator, permanent, on an account that can run Perception |
+| Setup → **Sign in and fix** | Global Administrator, or Security Administrator plus Groups Administrator |
+| Opening the links to Defender | Their own access there, for example Security Reader |
+
+The **People** page shows this next to the role you choose. Someone who signs in without a role sees a page that says so, which roles exist and whom to ask.
 
 **Roles from Entra.** To manage access in Entra instead, open **Enterprise applications → Perception Cockpit → Users and groups** and assign Cockpit Admin, Cockpit Analyst or Cockpit Viewer (to a group, if the tenant has Entra ID P1). A role from Entra wins over the People page and changes at the person's next sign-in; an admin can still turn them off in the cockpit at once. Cockpits whose app registration is older than these roles get them by running `deploy/register-app.sh` again or adding them under **App roles**.
 
@@ -88,7 +127,7 @@ Looking for versions needs outbound access to `github.com` and `release-assets.g
 
 **From a version without the Updates page,** or by hand at any time, someone with Contributor on the resource group runs:
 ```bash
-az containerapp update -g <rg> -n <app> --image ghcr.io/ohomaidi/perception-cockpit:1.0.0
+az containerapp update -g <rg> -n <app> --image ghcr.io/ohomaidi/perception-cockpit:1.0.1
 ```
 
 **Releasing a version** (maintainers): add an entry at the top of `cockpit/releases.json` and push to `main`. The workflow tests it, builds the image, and only then publishes the release that cockpits look for. A push without a new entry builds an image named after its commit and reaches nobody.

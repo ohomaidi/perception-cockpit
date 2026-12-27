@@ -1,5 +1,23 @@
 [
  {
+  "version": "1.0.1",
+  "date": "2026-12-27",
+  "notes": [
+   "People: shows what each role can do and which Microsoft role, if any, the person needs on top. Someone without access gets a page that says so and names whom to ask.",
+   "Schedule: an agent set up in Perception after the schedule was saved now starts by itself. Before, the page said Ready but nothing ran until the next save.",
+   "Schedule: an incident assigned to a person in Defender is left to them, unless it names a crown jewel.",
+   "Budget: with a tight budget, the suggested schedule now lasts the whole month. Before, it could run out in the third week.",
+   "Daily limit: when agents wait for business hours, the limit leaves room for the weekend's incidents and Monday's scheduled runs.",
+   "Dry run: trying things out no longer uses up threat articles, so going live starts with everything still to do.",
+   "Websites: tests stay inside your test windows, also for sites added later. A time outside them shows a warning.",
+   "Outages: incidents from a long outage are no longer given up on. Today says when the Perception sign-in has ended or Defender does not answer.",
+   "Setup: names can be typed on one line with commas, web addresses and times are read the way people type them, and IDs that cannot work are pointed out.",
+   "Setup: new answers change the schedule only when you apply them, and a new name or theme never does.",
+   "First page: the way in for tenants that block device-code sign-in is always shown, with the lines to run.",
+   "Guides: what to ask your Azure and Entra teams before deploying, and how to try again after a failed deployment."
+  ]
+ },
+ {
   "version": "1.0.0",
   "date": "2026-12-25",
   "notes": [

@@ -18,7 +18,7 @@ from cockpit import actions, app_api, config, schedule, schedule_api, scheduler,
 
 UTC = timezone.utc
 SUBS = [{"kind": "subscription", "subscription_id": f"{i}" * 8 + "-0000-0000-0000-000000000000", "name": f"Sub {i}"} for i in (1, 2, 3)]
-IDS = [{"kind": "identity", "subscription_id": SUBS[0]["subscription_id"], "identity_resource_id": f"/x/id{i}", "label": f"id{i}"} for i in range(4)]
+IDS = [{"kind": "identity", "subscription_id": SUBS[0]["subscription_id"], "identity_resource_id": f"/subscriptions/{SUBS[0]['subscription_id']}/resourceGroups/rg/providers/Microsoft.ManagedIdentity/userAssignedIdentities/id{i}", "label": f"id{i}"} for i in range(4)]
 ITEMS = {"articles": [{"kind": "newest", "name": "Newest"}, {"kind": "actor", "name": "Mint Sandstorm"}], "subscriptions": SUBS, "identities": IDS,
          "targets": [{"kind": "target", "domain": "a.example.com", "every_weeks": 0}]}
 SCHEDULED = [c for c in schedule.STANDARD if c["uniqueName"] not in schedule.REACTIVE]
@@ -64,8 +64,8 @@ class Simulated(unittest.TestCase):
         patches = [mock.patch.object(config, "load_profile", lambda: json.loads(json.dumps(self.profile))), mock.patch.object(config, "save_profile", self.saved),
                    mock.patch.object(actions, "datetime", Clock.DT), mock.patch.object(scheduler, "datetime", Clock.DT), mock.patch.object(watchdog, "datetime", Clock.DT),
                    mock.patch.object(app_api, "datetime", Clock.DT), mock.patch.object(schedule, "time", Clock),
-                   mock.patch.object(ti_lookup, "newest_articles", self.articles), mock.patch.object(ti_lookup, "newest_for", lambda s, n: (self.articles()[0], None)),
-                   mock.patch.object(ti_lookup, "newest_exploited_cve_article", lambda s: (self.articles()[0], None)),
+                   mock.patch.object(ti_lookup, "newest_articles", self.articles), mock.patch.object(ti_lookup, "newest_for", lambda s, n, who="": (self.articles()[0], None)),
+                   mock.patch.object(ti_lookup, "newest_exploited_cve_article", lambda s, who="": (self.articles()[0], None)),
                    mock.patch.object(ti_lookup, "_get", side_effect=AssertionError("a test reached for the network"))]
         for m in patches:
             m.start()
