@@ -16,7 +16,7 @@ The full list, with every permission: [Permissions and prerequisites](../docs/PE
 
 ## Steps and what "working" looks like
 
-1. **Deploy.** Click **Deploy to Azure** in [README.md](README.md). Pick the subscription, a new resource group and the region. Leave the rest. **Review + create.**
+1. **Deploy.** Click **Deploy to Azure** in [README.md](README.md). Pick the subscription, a new resource group and the region. Leave the rest, or [choose your own names](README.md#names). **Review + create.**
    ✔ Succeeds in 10–20 minutes. The **Outputs** tab shows `cockpitUrl`.
    ✘ Fails at the Container Apps environment with `ManagedEnvironmentOperationFailedDueToSubscriptionNotRegisteredForFeature`: run [the preparation script](README.md#when-a-deployment-fails) in Cloud Shell, let it finish, and deploy again into a **new** resource group. Don't reuse the old name: its Key Vault name stays taken for 30 days.
    ✘ The container app stays "In progress" for more than 15 minutes: the same fix.
@@ -25,7 +25,7 @@ The full list, with every permission: [Permissions and prerequisites](../docs/PE
 2. **Open `cockpitUrl`: Create the app registration.** The first page shows **Create for me**. Click it, open the sign-in page, enter the code, sign in as a Global Administrator and accept the permissions.
    ✔ The page lists: created the app registration, created its secret, granted admin consent, switched on sign-in, restarting. About a minute later it reloads and asks you to sign in.
    ✘ "Perception (Security Copilot) is not set up in this tenant yet": stop here.
-   ✘ "Could not read this container app in Azure": the cockpit's new role is still applying. Wait five minutes and click **Try again**.
+   ✘ "Could not read this container app in Azure": the page already waited five minutes for the cockpit's own role. Check that the deployment finished, then click **Try again**.
    ✘ The tenant blocks device-code sign-in: open **My tenant blocks device-code sign-in** on the same page. It shows what to run.
 
 3. **Check in Entra:** App registrations → **Perception Cockpit (<app name>)** → API permissions shows every line as **Granted**.

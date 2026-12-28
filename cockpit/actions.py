@@ -3,7 +3,8 @@
 Every start goes through Actions.start(), which enforces, in order:
   1. the automation switch for that source (manual / watchdog / scheduler) in profile.json, read fresh each time
   2. de-duplication: one start per key (incident, alert, schedule slot) unless forced
-  3. after a failed start, a growing wait; after four, it gives up and leaves it to a person
+  3. after a failed start, a growing wait; after four, it gives up and leaves it to a person. Automatic runs also stop
+     while an agent has no role in Defender, or after three failed runs in a row
   4. the monthly budget (automatic runs only) and the daily limit (all sources together, local day of the account)
   5. dry-run mode (logs what it would do, starts nothing)
   6. a last look in Perception: a run that already exists for the same thing is never paid for twice
@@ -152,6 +153,20 @@ class Actions:
         last = datetime.strptime(rows[0]["t"], "%Y-%m-%dT%H:%M:%SZ").replace(tzinfo=timezone.utc)
         return "wait" if datetime.now(timezone.utc) - last < timedelta(minutes=self.RETRY_MIN[min(len(rows), len(self.RETRY_MIN)) - 1]) else None
 
+    def not_ready(self, playbook):
+        """Why automatic runs of this playbook would only fail, or None. Every failed run costs money and uses up the daily limit."""
+        from . import schedule_api
+        c = next((c for c in schedule_api._CONTRACTS["v"] or [] if c["displayName"] == playbook), None)
+        if c and str(c.get("setupStatus") or "").startswith("no_role:"):
+            return f"{c['setupStatus'].split(':', 1)[1]} has no role in Defender yet, so the run would fail. An admin can fix it in Setup"
+        rows = self.store.q("SELECT health, updated_at FROM sessions WHERE playbook=? AND finalized=1 ORDER BY created_at DESC LIMIT 3", (playbook,))
+        if len(rows) == 3 and all(r["health"] in ("failed", "failed_inside") for r in rows):
+            since = (datetime.now(timezone.utc) - timedelta(hours=6)).strftime("%Y-%m-%dT%H:%M:%S")
+            if (rows[0]["updated_at"] or "")[:19] > since:                 # after six quiet hours one may try again
+                return ("the last three runs failed, so automatic runs are paused. See why in Results, fix it in Defender, then start one by hand: "
+                        "when it works, automatic runs carry on")
+        return None
+
     def _already_there(self, playbook, inputs, since):
         """The session Perception already has for this: a start whose answer got lost, one made just before a restart, or
         the same incident taken by someone else a moment ago."""
@@ -188,6 +203,9 @@ class Actions:
         if wait:
             return {"status": "waiting", "session_id": None, "reason": reason, "detail": "The last start failed; it is tried again in a few minutes."}
         if source != "manual":            # people can always start one themselves
+            why = self.not_ready(playbook)
+            if why:
+                return self._refuse(source, key, playbook, inputs, reason, why)
             m = self.month()
             if m["used_up"]:
                 return self._refuse(source, key, playbook, inputs, reason,

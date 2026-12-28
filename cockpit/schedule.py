@@ -18,7 +18,7 @@ import re
 import time
 from datetime import timedelta
 
-from . import config, presets
+from . import config, presets, sources
 
 DAYN = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"]
 DAYFULL = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"]
@@ -57,11 +57,13 @@ NOTES = {
                            "Runs safely: nothing is changed or left behind."],
     "assess-identity-risk": ["Needs the Recon Agent set up with roles on the identity's subscription.",
                              "Rerun after material identity or configuration changes."],
-    "investigate-incident": ["Covers incidents created from the moment you switch it on, not older ones.",
+    "investigate-incident": ["Agents only work on sources that use Defender's unified permissions (Defender → Settings → Microsoft Defender → Permissions and roles). An incident is skipped when all its alerts come from sources that are not selected here.",
+                             "Select Microsoft Sentinel once its workspace is Active on that page, or the Attack Investigation Agent has Microsoft Sentinel Reader on it in Azure. Try one Sentinel incident by hand first.",
+                             "Covers incidents created from the moment you switch it on, not older ones.",
                              "The agent identity must be in the device groups it investigates (the setup wizard checks this)."],
     "triage-security-copilot": ["Perception starts this by itself as well, and that is on by default. Look at Perception → Agents → Triage first, so the same kind of alert is not paid for twice.",
                                 "Perception can triage supported alert types automatically (Perception → Agents → Triage → Edit supported alerts). This rule covers alerts that are left uncovered.",
-                                "Supported: user-reported phishing, many identity, cloud, container and OAuth alerts, one endpoint alert type. Resolved alerts are not triaged."],
+                                "Only starts on alerts the Triage Agent supports: reported phishing, many identity, cloud, container and OAuth alerts, one endpoint alert type. Your own rules and Microsoft Sentinel rules are not among them. Resolved alerts are not triaged."],
     "prioritize-posture": ["Needs Defender CSPM on subscriptions, Microsoft 365 E5 device posture, or both."],
     "red-web-pentest": ["Preview. Domains must be verified first: Perception → Agents → Web App Pen Test Agent → Approved targets (a DNS TXT record).",
                         "Each run pauses for plan approval and can take more than an hour. Start with non-production sites, inside an agreed test window."],
@@ -348,6 +350,10 @@ def status(e):
     k = KIND.get(e.get("unique"), "none")
     if not e.get("enabled"):
         return "off", "Off"
+    if str(e.get("setup") or "").startswith("no_role:"):
+        who = e["setup"].split(":", 1)[1]
+        return "needs_setup", (f"{who} {'have' if ', ' in who else 'has'} no role in Defender, so every run would fail. An admin opens Setup and clicks Sign in and fix, "
+                               "or opens the agent in Defender (Perception → Agents) and clicks Edit agent.")
     if e.get("setup") and e["setup"] != "ready":
         return "needs_setup", "Set this agent up in Perception first (Defender → Perception → Agents)" + (
             ": verify the domains it may test." if k == "targets" else ".")
@@ -436,6 +442,8 @@ def tidy(plan):
             for k in ("crown_jewels", "exclusions"):
                 if r.get(k) is not None:
                     r[k] = [str(x).strip() for x in r[k] if str(x or "").strip()]
+            if e.get("unique") == "investigate-incident":
+                r["sources"] = sources.clean(r.get("sources"))
             r["after_min"] = num(r.get("after_min"), 15, 1, 240)
             for k, d, lo, hi in (("max_per_day", 0, 0, 500), ("max_alerts_per_incident", 5, 1, 20)):
                 if k in r:
@@ -470,6 +478,8 @@ def finish(plan, contracts=None):
         if e.get("unique") in setup:
             e["setup"], e["playbook"] = setup[e["unique"]], name[e["unique"]]          # Perception renames playbooks now and then
         e["kind"] = KIND.get(e.get("unique"), "none")
+        if e.get("unique") == "investigate-incident":
+            e["source_names"] = [[k, name] for k, name, _ in sources.SOURCES]
         e["help"] = HELP.get(e["kind"], "")
         e["notes"] = NOTES.get(e.get("unique"), [])
         e["status"], e["status_text"] = status(e)
@@ -718,7 +728,7 @@ def watchdog_rules(plan):
             "playbook": "Investigate attack", "after_min": int(r.get("after_min", 15)),
             "severities": r.get("severities", ["high", "medium"]) if inv and inv.get("enabled") else [],
             "after_hours_severities": (r["after_hours_severities"] if r.get("after_hours_severities") is not None else r.get("severities", [])) if inv and inv.get("enabled") else [],
-            "max_per_day": int(r.get("max_per_day") or 0),
+            "max_per_day": int(r.get("max_per_day") or 0), "sources": sources.clean(r.get("sources")),
             "crown_jewels": r.get("crown_jewels", []) if inv and inv.get("enabled") else [], "exclusions": r.get("exclusions", []),
             "triage": ({**(tri.get("rules") or {}), "enabled": True} if tri and tri.get("enabled") else {"enabled": False}),
             # when agents wait for business hours, a Friday evening incident must still be young enough on Monday morning
@@ -729,7 +739,7 @@ def strip(plan):
     """Drop computed and private fields before saving."""
     keep = json.loads(json.dumps(plan))
     for e in keep.get("playbooks", []):
-        for k in ("_inputs", "help", "notes", "status", "status_text", "when_text", "runs_per_week", "coverage", "kind", "warning"):
+        for k in ("_inputs", "help", "notes", "status", "status_text", "when_text", "runs_per_week", "coverage", "kind", "warning", "source_names"):
             e.pop(k, None)
     for k in ("estimate", "counts", "month", "limit_note"):
         keep.pop(k, None)

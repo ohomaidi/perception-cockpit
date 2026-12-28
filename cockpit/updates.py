@@ -10,7 +10,7 @@ agents and accepting changes, after a last snapshot for the new one to begin fro
 version that was running is put back.
 
 Two permissions decide whether it works: the person needs the Admin role in the cockpit (access.py), and the cockpit's
-identity needs Contributor on its resource group (deploy/build_template.py). Each has its own message when it is missing.
+identity needs Container Apps Contributor on that app (deploy/build_template.py). Each has its own message when it is missing.
 """
 import json
 import logging
@@ -154,10 +154,10 @@ def _refused(code, d, to):
                        "Nothing was changed.", status=409)
     if code in (401, 403):
         return Problem("azure_role", "The cockpit doesn't have permission to update itself in Azure",
-                       f"You are allowed to update, but the cockpit's own identity is not: it needs the Contributor role on the resource group {group}. "
+                       f"You are allowed to update, but the cockpit's own identity is not: it needs the Container Apps Contributor role on the container app {app}. "
                        "Ask an Owner of that resource group to run this, wait five minutes, and try again. Nothing was changed.",
                        f"az role assignment create --assignee {os.environ.get('AZURE_CLIENT_ID') or '<identity client ID>'} "
-                       f"--role Contributor --scope {rid.split('/providers/')[0]}", 403)
+                       f"--role 'Container Apps Contributor' --scope '{rid}'", 403)
     return Problem("azure", "Azure did not accept the update", f"Nothing was changed. Azure said: {bootstrap._err(d)[:300]}", by_hand, 502)
 
 

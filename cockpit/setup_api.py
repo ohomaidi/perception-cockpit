@@ -84,7 +84,7 @@ def status(mcp):
         except Exception as e:
             rep["device_access"] = {"error": str(e)[:160]}
         out["agents"] = rep
-        bad = [r["agent"] for r in rep["agents"] if r["status"] == "needs_fix"]
+        bad = [r["agent"] for r in rep["agents"] if r["status"] == "needs_fix" or (r["status"] == "no_role" and r.get("identities"))]
         if bad:
             raise RuntimeError("needs fix: " + ", ".join(bad))
         return "all agent roles complete"
@@ -235,7 +235,7 @@ def callback(query):
             ok = [m["name"] for m in made if m["ok"]]
             bad = [f"{m['name']} ({m['detail']})" for m in made if not m["ok"]]
             if ok:
-                msgs.append("Set up: " + ", ".join(ok) + ".")
+                msgs.append("Set up: " + ", ".join(ok) + ". One more step: they need their Defender roles. Click Sign in and fix.")
             if bad:
                 msgs.append("Could not set up: " + "; ".join(bad))
             if not made:
@@ -243,11 +243,20 @@ def callback(query):
         except Exception as e:
             msgs.append("Agent setup skipped: " + str(e)[:160])
         return {"ok": True, "fixed": msgs}
-    rep = onboard.check()
-    done = [f"{d['agent']}: added {', '.join(d['added'])}" for d in onboard.fix(rep, tok)]
+    from . import schedule_api
+    rep, done, failed = onboard.check(), [], []
+    for row in rep["agents"]:                 # one that is refused must not keep the others from being fixed
+        try:
+            done += [f"{d['agent']}: role assigned in Defender" if d.get("assigned") else f"{d['agent']}: added {', '.join(d['added'])}" for d in onboard.fix({"agents": [row]}, tok)]
+        except Exception as e:  # noqa: BLE001
+            name = next((f["roleName"] for f in row.get("fixes", [])), row["agent"])
+            failed.append(f"{name}: Defender did not accept the role. Open Defender → Perception → Agents → {name} and click Edit agent. ({str(e)[:200]})")
+    schedule_api.look_again()
     try:
         dev = onboard.check_device_access(rep, tok)
         done += [f"{m['name']}: added to device-access group" for m in onboard.fix_device_access(dev, tok)]
     except Exception as e:
         done.append("device-access check skipped: " + str(e)[:120])
+    if failed:
+        return {"ok": False, "title": "Not every agent could be fixed.", "detail": " · ".join(failed + (["Fixed: " + ", ".join(done)] if done else [])), "fixed": done}
     return {"ok": True, "fixed": done or ["nothing needed fixing"]}

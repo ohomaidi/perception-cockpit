@@ -199,6 +199,9 @@ def _soon(call, tries=6):
             time.sleep(5)
 
 
+ROLE_TRIES, ROLE_WAIT_S = 31, 10
+
+
 def _patch_app(rid, arm, body, tries=6):
     """Azure refuses a change while it is still busy with the one before (sign-in was switched on a second ago): try again shortly."""
     for i in range(tries):
@@ -209,13 +212,20 @@ def _patch_app(rid, arm, body, tries=6):
 
 
 def _arm_app():
-    """The container app's ARM resource (needs Contributor on it for the managed identity)."""
+    """The container app's ARM resource. The deployment gives the cockpit's identity its role on the app as the last step, and
+    Azure can take a few minutes to apply it, so wait for that instead of failing."""
     rid = config.ENV["COCKPIT_ARM_APP_ID"]
     tok = _mi("https://management.azure.com/")
-    code, d = _req("GET", f"https://management.azure.com{rid}?api-version={ARM_API}", tok)
+    for i in range(ROLE_TRIES):
+        code, d = _req("GET", f"https://management.azure.com{rid}?api-version={ARM_API}", tok)
+        if code != 403 or i == ROLE_TRIES - 1:
+            break
+        if i == 0:
+            _log("Waiting for Azure to apply the cockpit's own role (up to five minutes)")
+        time.sleep(ROLE_WAIT_S)
     if code != 200:
         raise RuntimeError("Could not read this container app in Azure (" + _err(d) + "). The deployment gives the cockpit's identity "
-                           "Contributor on it; a new role can take a few minutes to apply. Try again shortly.")
+                           "Container Apps Contributor on it; a new role can take a few minutes to apply. Try again shortly.")
     return rid, tok, d
 
 
@@ -265,12 +275,14 @@ def provision(token, admin=""):
     cop_sp = _sp(g, SECCOPILOT)
     if not cop_sp:
         raise RuntimeError("Perception (Security Copilot) is not set up in this tenant yet. Set it up first, then start again.")
-    name = "Perception Cockpit (" + host.split("//", 1)[1].split(".", 1)[0] + ")"
+    name = (config.ENV.get("COCKPIT_APP_REGISTRATION") or "").strip()[:120] or "Perception Cockpit (" + host.split("//", 1)[1].split(".", 1)[0] + ")"
     redirects = [host + "/.auth/login/aad/callback", host + "/"]
     body = {"requiredResourceAccess": manifest(graph_sp, cop_sp),
             "web": {"redirectUris": redirects, "implicitGrantSettings": {"enableIdTokenIssuance": True}}}
-    flt = urllib.parse.quote(f"displayName eq '{name}'")
-    found = g("GET", f"/applications?$filter={flt}&$select=id,appId,appRoles").get("value", [])
+    flt = urllib.parse.quote("displayName eq '" + name.replace("'", "''") + "'")
+    # the name alone proves nothing: another cockpit, or another app altogether, may have it. Ours is the one with this address.
+    found = [a for a in g("GET", f"/applications?$filter={flt}&$select=id,appId,appRoles,web").get("value", [])
+             if redirects[0] in ((a.get("web") or {}).get("redirectUris") or [])]
     if found:
         app = found[0]
         body["appRoles"] = APP_ROLES + [r for r in app.get("appRoles") or [] if r["id"] not in {x["id"] for x in APP_ROLES}]

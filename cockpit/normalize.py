@@ -71,6 +71,8 @@ def health(session, events, summary_text, outputs_text):
     blob = (summary_text or "") + "\n" + "\n".join(outputs_text)
     if re.search(r"classification\s*\n+\s*Not set|Triage failed|Could not classify", blob, re.I):
         return "failed_inside"
+    if re.search(r"investigation (could not proceed|was blocked)|no (investigation|classification)( or classification)? was performed|incident retrieval was (denied|blocked)", blob, re.I):      # its own words when Defender or Sentinel refused it
+        return "failed_inside"
     hard = [e for e in events if e["kind"] == "blocked" and re.search(r"40[13]|Forbidden|Denied", e.get("text", ""))]
     if hard or re.search(r"\bblocked\b|withheld|could not", summary_text or "", re.I):
         return "issues"

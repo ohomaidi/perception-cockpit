@@ -22,7 +22,7 @@ import urllib.parse
 from datetime import datetime, timezone
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
-from . import access, config, metrics
+from . import access, config, metrics, sources
 
 ASSET_VERSION = os.environ.get("COCKPIT_VERSION") or str(int(time.time()))  # stamps script URLs per build
 
@@ -104,6 +104,10 @@ def agent_states(store):
     return out
 
 
+NOT_COVERED = ("No agent starts on this by itself: its alerts come from {}, which is not selected for investigations on the Schedule page. "
+               "You can still start one by hand.")
+
+
 def incident_agent(store, sids):
     """Where the agents are on one incident, in words a SOC lead reads at a glance.
     k: none | working | needs_you | report | failed. The newest covering session decides."""
@@ -172,11 +176,16 @@ def state(store, collector, watchdog):
         s["issue"] = {"agent": iss[0]["agent"], "text": json.loads(iss[0]["body"]).get("text")} if iss else None
         s["agents"] = [r["agent"] for r in store.q("SELECT agent FROM runs WHERE session_id=? ORDER BY started_at",
                                                     (s["id"],))]
-    incidents = store.q("""SELECT id,title,severity,status,classification,created_at,covered_by,url
+    on = ((config.load_profile().get("automation") or {}).get("watchdog") or {}).get("sources")
+    incidents = store.q("""SELECT id,title,severity,status,classification,created_at,covered_by,url,raw
                            FROM incidents ORDER BY created_at DESC LIMIT 200""")
     for i in incidents:
         i["covered_by"] = json.loads(i["covered_by"] or "[]")
         i["agent"] = incident_agent(store, i["covered_by"])
+        raw = i.pop("raw")
+        off = sources.blocked(json.loads(raw or "{}").get("alerts"), on)
+        if off and i["agent"]["k"] == "none":
+            i["agent"].update(label="Not covered: " + ", ".join(off), why=NOT_COVERED.format(", ".join(off)))
     active = [i for i in incidents if i["status"] in ("active", "inProgress")]
     return {
         "generated_at": time.time(), "cursor": store.max_cursor(),
@@ -207,7 +216,7 @@ def onboarding(force=False):
     if force or not _ONB["data"] or time.time() - _ONB["at"] > 600:
         try:
             rep = onboard.check()
-            _ONB["data"] = {"ok": not any(r["status"] == "needs_fix" for r in rep["agents"]), "checked_at": time.time(), **rep}
+            _ONB["data"] = {"ok": not any(r["status"] in ("needs_fix", "no_role") and r.get("identities") for r in rep["agents"]), "checked_at": time.time(), **rep}
         except Exception as e:  # surface, never crash the cockpit
             _ONB["data"] = {"ok": None, "error": str(e)[:300], "checked_at": time.time(), "agents": []}
         _ONB["at"] = time.time()

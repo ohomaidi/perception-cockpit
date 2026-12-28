@@ -1,5 +1,19 @@
 [
  {
+  "version": "1.0.2",
+  "date": "2026-12-28",
+  "notes": [
+   "Setup: an agent without its Defender role now turns Agent permissions red, and Sign in and fix assigns the role. Before, Setup showed green and every run of that agent failed with 403.",
+   "Schedule: automatic runs wait while an agent has no role in Defender, and pause after three failed runs in a row. The Schedule page and Today say why.",
+   "Investigations: agents only start on incidents from sources they can read. The Schedule page has the choice. Microsoft Sentinel is off, also after an update: select it once its workspace is active in Defender's unified permissions.",
+   "Triage: only starts on alerts the Triage Agent supports. Before, it could start on any alert of the chosen severity, and those runs were wasted.",
+   "Deploying: choose the names of all resources and of the app registration, to follow your company's convention. Capitals, spaces and other characters that Azure refuses are corrected, and the deployment's Outputs tab lists the names it used.",
+   "Security: a new cockpit's Azure identity can change its own container app and nothing else. Before, it could change its whole resource group. For an older cockpit, see section 5 of docs/PERMISSIONS.md.",
+   "First page: waits until Azure has applied the cockpit's own role, up to five minutes, instead of stopping with an error.",
+   "First page: an app registration that belongs to another cockpit is never changed, even if it has the same name."
+  ]
+ },
+ {
   "version": "1.0.1",
   "date": "2026-12-27",
   "notes": [

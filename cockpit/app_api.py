@@ -5,7 +5,7 @@ import re
 import time
 from datetime import datetime, timedelta, timezone
 
-from . import access, briefing, config, schedule, schedule_api
+from . import access, briefing, config, schedule, schedule_api, sources
 from .actions import Actions
 
 TODO_SCHEMA = """CREATE TABLE IF NOT EXISTS todo(
@@ -220,7 +220,7 @@ def today(store, mcp, extra=()):
                           "text": b["title"] + (f". {n} step{'s' if n != 1 else ''} still to do." if n else ". All its steps are done."),
                           "primary": {"label": "Read the briefing", "href": f"#/results/{b['id']}"}})
     # 3. incidents nobody has
-    unc = store.q("SELECT id, title, severity, url FROM incidents WHERE (covered_by IS NULL OR covered_by='[]') AND status IN ('active','inProgress') ORDER BY CASE lower(severity) WHEN 'high' THEN 0 WHEN 'medium' THEN 1 WHEN 'low' THEN 2 ELSE 3 END, created_at DESC")
+    unc = store.q("SELECT id, title, severity, url, raw FROM incidents WHERE (covered_by IS NULL OR covered_by='[]') AND status IN ('active','inProgress') ORDER BY CASE lower(severity) WHEN 'high' THEN 0 WHEN 'medium' THEN 1 WHEN 'low' THEN 2 ELSE 3 END, created_at DESC")
     unc_key = "unc:" + hashlib.sha1(",".join(str(i["id"]) for i in unc).encode()).hexdigest()[:12]
     if unc and not _acked(store, unc_key):  # dismissing hides this set; a new incident brings the card back
         wd = (prof.get("automation") or {}).get("watchdog") or {}
@@ -228,6 +228,10 @@ def today(store, mcp, extra=()):
         rule = ("The watchdog is off." if not wd.get("enabled") else
                 f"The watchdog takes {' and '.join(day) + ' severity' if day else 'only crown jewels'} in business hours"
                 + ("." if late is None or late == day else f" and {' and '.join(late)} after hours." if late else ". After hours it leaves them for you, as you chose in setup."))
+        off = [sources.blocked(json.loads(i.pop("raw") or "{}").get("alerts"), wd.get("sources")) for i in unc]
+        n_off, names_off = sum(map(bool, off)), sorted({x for o in off for x in o})
+        if n_off and wd.get("enabled"):
+            rule += f" {n_off} of them {'comes' if n_off == 1 else 'come'} only from {', '.join(names_off)}, which is not selected for investigations on the Schedule page."
         needs.append({"kind": "uncovered", "level": 2, "ack": unc_key, "title": f"{len(unc)} incident{'s' if len(unc) != 1 else ''} with no agent",
                       "text": rule + " Start an investigation on the ones that matter.", "incidents": [dict(i) for i in unc[:6]], "more": max(0, len(unc) - 6)})
     # the month's budget
@@ -318,7 +322,7 @@ def _iso_ago(now, hours):
 # ---------------------------------------------------------------- run an agent
 TASKS = [
     {"id": "investigate", "title": "Investigate an incident", "sub": "Full attack story: timeline, techniques, affected assets and a verdict.", "playbook": "Investigate attack", "pick": "incident"},
-    {"id": "triage", "title": "Triage an alert", "sub": "Real or false positive, with the evidence.", "playbook": "Triage alert", "pick": "alert"},
+    {"id": "triage", "title": "Triage an alert", "sub": "Real or false positive, with the evidence. Only for the alert types it supports.", "playbook": "Triage alert", "pick": "alert"},
     {"id": "protect", "title": "Are we protected against a threat?", "sub": "Checks an actor or tool against your estate and drafts detections and fixes.", "playbook": "Protect against a threat", "pick": "threat"},
     {"id": "intel", "title": "Analyse a threat article", "sub": "Indicators, techniques and next steps from one article.", "playbook": "Extract threat intelligence", "pick": "article"},
     {"id": "posture", "title": "What should we fix first?", "sub": "Prioritised posture fixes across cloud, devices and AI.", "playbook": "Plan for posture remediation", "pick": None},
@@ -356,6 +360,10 @@ def run(store, actions, mcp, body):
     if t["pick"] == "incident":
         ins = [{"key": "incidentOrAlert", "type": "defenderIncidentId", "values": [str(v)]}]
     elif t["pick"] == "alert":
+        from . import triage
+        no = triage.why_not(store, str(v or "").strip())
+        if no:
+            return {"status": "refused", "detail": no}
         ins = [{"key": "triage-alert", "type": "defenderTriageAlertId", "values": [str(v)]}]
     elif t["pick"] in ("threat", "article"):
         if body.get("article_id"):

@@ -341,7 +341,7 @@ class Budget(Simulated):
         self.plan({"run-reconnaissance": self.DAILY, "investigate-incident": {}, "triage-security-copilot": {}}, budget=0)
         self.at("2026-12-01 08:58")
         self.run_until("2026-12-01 09:05")
-        inc = lambda n, sev: {"id": n, "severity": sev, "displayName": "Something", "createdDateTime": Clock.now_.strftime("%Y-%m-%dT%H:%M:%SZ"), "alerts": [{"id": f"al{n}"}]}
+        inc = lambda n, sev: {"id": n, "severity": sev, "displayName": "Something", "createdDateTime": Clock.now_.strftime("%Y-%m-%dT%H:%M:%SZ"), "alerts": [{"id": f"al{n}", "title": "Password spray"}]}
         for n, sev in enumerate(("high", "medium", "low")):
             self.wd.auto_start(inc(n, sev), timedelta(hours=1))
         self.assertEqual(self.started, [])
@@ -417,7 +417,7 @@ class Incidents(Simulated):
     def look(self, n, severity="high", title="Something", devices=(), age=5, tags=()):
         at = (Clock.now_ - timedelta(minutes=age)).strftime("%Y-%m-%dT%H:%M:%SZ")
         ev = [{"@odata.type": "#microsoft.graph.security.deviceEvidence", "deviceDnsName": d, "tags": list(tags)} for d in devices]
-        self.wd.auto_start({"id": n, "severity": severity, "displayName": title, "createdDateTime": at, "alerts": [{"id": f"al{n}", "evidence": ev}]}, timedelta(minutes=age))
+        self.wd.auto_start({"id": n, "severity": severity, "displayName": title, "createdDateTime": at, "alerts": [{"id": f"al{n}", "title": "Password spray", "evidence": ev}]}, timedelta(minutes=age))
         return any(i[0]["values"] == [str(n)] for _, _, i in self.started)
 
     def test_switching_on_leaves_older_incidents_alone(self):

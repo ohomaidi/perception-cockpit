@@ -39,11 +39,12 @@ These stop a deployment in tenants with strict rules. Ask before the day.
 | Do Conditional Access policies block **high-risk agents or service principals**? | Fine as long as nothing is flagged. If agents stop, look there first |
 | Does an app policy forbid **client secrets**, or limit how long they last? | The cockpit makes one that lasts two years; `register-app.sh` makes one that lasts one year. Ask for an exemption for **Perception Cockpit** |
 | Does Azure Policy require **secure transfer** on every storage account? | Ask for an exemption. The file share uses NFS, which can't work with it. It is reachable only from the cockpit's private network |
+| Does Azure Policy require **names in a certain form**? | Fill in the [name fields](../deploy/README.md#names) in the form. Azure prescribes the names of the two private DNS zones, so ask for an exemption for those |
 | Does Azure Policy require **tags**? | Ask for an exemption, or add the tags to the resource group if your policy copies them down |
 | Does Azure Policy forbid **public IP addresses** or allow images only from **certain registries**? | The cockpit's address uses a public IP, and its image comes from `ghcr.io`. Ask for an exemption for both |
 | Does Azure Policy allow **private DNS zones** only in a central place? | The deployment creates two, for the file share and the Key Vault. Ask for an exemption |
 
-Azure also creates a second resource group for the Container Apps environment (its name starts with `ME_`). Ask for exemptions that cover it too, or put them on the subscription.
+Azure also creates a second resource group for the Container Apps environment (its name starts with `ME_`, unless you fill in `managedGroupName`). Ask for exemptions that cover it too, or put them on the subscription.
 
 To find out without deploying: fill in the Deploy to Azure form and stop at **Review + create**. Azure checks most policies there.
 
@@ -53,7 +54,8 @@ Check these in the tenant first. The cockpit runs Perception's own agents and pl
 
 - **License.** At least one Defender Plan 2 workload. Microsoft 365 E5 and E7 and the Defender Suite include them. Government clouds and Frontline licenses are not supported.
 - **Pay as you go is on.** Without it, Perception blocks everything, including the connection the cockpit uses.
-- **Defender unified RBAC is active** for at least one workload, ideally all of them (Defender portal → **Permissions** → **Roles** → activate workloads). Agents can't see data from a workload where it is off.
+- **Defender unified RBAC is active** before you create the agents, for every Defender workload you use (Defender portal → **Settings → Microsoft Defender → Permissions and roles**). Agents can't work with a workload where it is off.
+- **Microsoft Sentinel is activated per workspace** (same page → **Manage workspaces**). Plan this with whoever runs Sentinel: custom roles that exist today stop giving access to a workspace once it is activated. Until then, leave **Microsoft Sentinel** unselected on the cockpit's Schedule page (**Investigate what nobody picked up → Adjust → Change → From these sources**), which is how it starts. The cockpit can't read these switches itself, so the selection there is yours to keep in step.
 - **The agents are set up** at Defender portal → **Perception** → **Agents**. Do it there first. The wizard creates agents that are missing, but it does not create a Defender role for them.
 - **All device groups** was ticked during setup. Otherwise agents only see devices that are in no group.
 - **No policy blocks the agents.** Exclude agent identities from Conditional Access policies that target all agents, and from clean-up jobs that disable inactive accounts.
@@ -155,13 +157,19 @@ The cockpit doesn't do these three. The runs that depend on them fail until they
 
 | Who | Role | Where | Why |
 |---|---|---|---|
-| The cockpit's managed identity | Contributor | Its own resource group | Turns on sign-in and restarts the app on first run. Installs updates when an admin asks |
+| The cockpit's managed identity | Container Apps Contributor | Its own container app, nothing else | Turns on sign-in and restarts the app on first run. Installs updates when an admin asks |
 | The cockpit's managed identity | Key Vault Secrets Officer | Its own Key Vault | Keeps the app secret and the Perception sign-in |
 | The cockpit's app registration | Reader (**optional**, you assign it) | Subscriptions you want to pick from a list | **List my subscriptions** and the managed identity picker. Without it, type them in |
 
-**Keep both roles.** Without Contributor the cockpit keeps running, but it can't install updates.
+**Keep both roles.** Without the first one the cockpit keeps running, but it can't install updates.
 
-Deploy into a new, empty resource group, because the cockpit's identity can change anything in it.
+**Cockpits deployed with version 1.0.1 or earlier** have Contributor on their whole resource group. An Owner of the group can narrow that at any time:
+```bash
+APP=$(az containerapp show -g <rg> -n <app> --query id -o tsv)
+ID=$(az identity list -g <rg> --query "[0].principalId" -o tsv)
+az role assignment create --assignee-object-id "$ID" --assignee-principal-type ServicePrincipal --role "Container Apps Contributor" --scope "$APP"
+az role assignment delete --assignee "$ID" --role Contributor -g <rg>
+```
 
 ## What is stored, and where
 
@@ -185,7 +193,11 @@ How all of this is protected, and where the limits are: [Security of the Azure d
 | **Admin consent** stays open | The step names the permissions nobody has approved yet | Have a Global Administrator or Privileged Role Administrator use **Grant admin consent**. Microsoft can take a few minutes to apply it, and the page checks by itself. If one stays missing, compare the app registration with [the list above](#application-permissions-the-app-acts-as-itself) |
 | **Perception** stays open, or was fine and turned red | Nobody signed in, the sign-in ended (a new password, a sign-in policy, or a role that was only switched on for a few hours), or the account can't run Perception | Test the account in the Defender portal, then sign in again in **Setup**. Today shows a card when the sign-in ends |
 | **Perception agents** stays open | The account isn't a Security Administrator | Set up the agents in the Defender portal |
-| "No Defender role is assigned to any identity of this agent" | The agent exists but has no role | Finish its setup in the Defender portal. The wizard can only add to a role that exists |
+| **Agent permissions** says "It has no role in Defender", or Defender shows **Configuration needed** on the agent | The agent exists but may read nothing. Every run ends with 403 | **Sign in and fix** assigns the role. If Defender refuses that, open **Perception → Agents**, the agent, **Edit agent**, and finish its setup |
+| An investigation says **Microsoft Sentinel denied access** (403) though the agent has its role | The agent can't reach the Sentinel workspace | In Defender, **Settings → Microsoft Defender → Permissions and roles → Manage workspaces**: activate that workspace. If it still uses Azure roles, give the agent's identity **Microsoft Sentinel Reader** on the workspace. Then start a new run |
+| An incident says **Not covered: Microsoft Sentinel** (or another source) | All its alerts come from a source that is not selected for automatic investigations | Select the source on the Schedule page (**Investigate what nobody picked up → Adjust → Change → From these sources**) once the agent can read it. New incidents from it are then picked up; for one that is already open, start the investigation by hand |
+| An alert is **not triaged**, or triage says it does **not support this alert** | The Triage Agent takes a [fixed set of alerts](https://learn.microsoft.com/en-us/security/agentic-security/triage-agent#supported-alerts) ([our copy](TRIAGE_ALERTS.md)). Your own detection rules and Microsoft Sentinel rules are not in it, whatever permissions it has | Investigate the incident instead: the Attack Investigation Agent has no fixed list |
+| **Automatic runs are paused** after three failures | The same playbook failed three times in a row | Read why in **Results**, fix it in Defender, and start one by hand. When it works, automatic runs carry on |
 | "is not in the 'Perception agent device access' group" | The agent can't see devices | **Sign in and fix** |
 | **Threat intelligence** stays open | `ThreatIntelligence.Read.All` is not approved, or the tenant has neither Defender XDR nor Sentinel | Approve it at **Admin consent** |
 | A run starts, then fails | Usually the agent's own access, not the cockpit's | Run the same playbook in the Defender portal and compare |
@@ -194,6 +206,6 @@ How all of this is protected, and where the limits are: [Security of the Azure d
 
 ## Removing the cockpit
 
-1. Delete its resource group. The Key Vault stays recoverable for 30 days, and nobody can remove it sooner. To deploy again within that time, use a **new resource group name**.
-2. Delete the **Perception Cockpit** app registration in Entra. That also ends its permissions.
+1. Delete its resource group. The Key Vault stays recoverable for 30 days, and nobody can remove it sooner. To deploy again within that time, use a **new resource group name**, and another Key Vault name if you chose it yourself.
+2. Delete the **Perception Cockpit** app registration in Entra (or the name you gave it). That also ends its permissions.
 3. The agents, their roles and their group stay, because they belong to Perception. Permissions added by **Sign in and fix** stay too.

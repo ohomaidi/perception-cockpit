@@ -124,7 +124,7 @@ function renderConnect() { const c = S.checks || [], ag = S.agents, ok = n => (c
     { t: 'Perception agents', done: ok('Perception agents'), doneText: 'Every Perception agent is set up, each with its own Entra identity.',
       todo: det('Perception agents') + ' Signing in to Perception sets up the missing ones automatically.', action: '<a class="btn primary" href="/setup/login?for=perception">Set up missing agents</a>' },
     { t: 'Agent permissions', done: ok('Agent permissions'), doneText: 'Every agent has the Defender roles and device access it needs.',
-      todo: (ag && ag.agents ? ag.agents.filter(r => r.status === 'needs_fix').map(r => r.agent + ': ' + r.problems.join(' ')).join(' · ') : '') || det('Agent permissions'), action: '<a class="btn primary" href="/setup/login">Sign in and fix</a>' },
+      todo: (ag && ag.agents ? ag.agents.filter(r => r.status === 'needs_fix' || (r.status === 'no_role' && r.identities)).map(r => (Object.values(r.identities || {})[0] || {name: r.agent}).name + ': ' + r.problems.join(' ')).join(' · ') : '') || det('Agent permissions'), action: '<a class="btn primary" href="/setup/login">Sign in and fix</a>' },
     { t: 'Threat intelligence', done: ok('Threat intelligence'), doneText: 'Reachable: actor, tool and CVE runs can pick articles.', todo: det('Threat intelligence'), action: '' },
   ];
   const n = steps.filter(s => s.done).length, all = n === steps.length;

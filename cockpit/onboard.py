@@ -5,10 +5,12 @@ python3 -m cockpit.onboard agents --fix      add missing documented permissions 
 python3 -m cockpit.onboard agents --json     machine-readable report (used by the setup wizard and /api/onboarding)
 
 Reads: Graph beta roleManagement/defender (RoleManagement.Read.Defender, application) + directory objects.
-Writes (only with --fix, delegated RoleManagement.ReadWrite.Defender): PATCH role definitions to ADD missing actions.
+Writes (only with --fix, delegated RoleManagement.ReadWrite.Defender): PATCH role definitions to ADD missing actions, and
+create and assign the role of an agent that has none.
 It never removes permissions, never deletes roles or assignments; stale items are reported for a person to clean up.
 """
 import json
+import logging
 import shutil
 import re
 import sys
@@ -18,6 +20,7 @@ import urllib.request
 
 from . import auth, config
 
+log = logging.getLogger("onboard")
 GRAPH = "https://graph.microsoft.com/beta"
 REQ = json.loads((config.ROOT / "cockpit" / "agent_requirements.json").read_text())["agents"]
 CATALOG = json.loads((config.ROOT / "cockpit" / "xdr_permission_catalog.json").read_text())["permissions"]
@@ -101,6 +104,37 @@ def _all(token, path):
     return out
 
 
+def set_up_agents():
+    """{agent key: {id, name}}: the identity of every agent that is set up, from Perception itself. Empty when it cannot be asked."""
+    from . import agents_setup
+    out = {}
+    try:
+        for a in agents_setup.status(auth.copilot_token()):
+            key = _agent_of(a["name"])
+            if key and a.get("identity"):
+                out[key] = {"id": a["identity"], "name": a["name"]}
+    except Exception as e:  # noqa: BLE001 - nobody has signed in to Perception yet, or it does not answer: another step says so
+        log.warning("agents that are set up: %s", str(e)[:200])
+    return out
+
+
+def _no_role(row, r, known, defs):
+    """This agent exists but may read nothing in Defender: every run ends with 403. (Agents created outside Defender's own
+    setup page, as this cockpit does, start like that.)"""
+    row["status"] = "no_role"
+    row["identities"] = {known["id"]: {"name": known["name"], "upn": None, "enabled": None}}
+    row["problems"].append("It has no role in Defender, so its runs fail with 403.")
+    want = r["role"] + [x for x in sorted(_deps_closure(r["role"])) if x not in r["role"]]
+    ready = next((d["id"] for d in defs.values() if d.get("displayName") == known["name"] and
+                  all(_covers([x for rp in d.get("rolePermissions", []) for x in rp.get("allowedResourceActions", [])], w) for w in want)), None)
+    row["fixes"].append({"assign": known, "roleId": ready, "roleName": known["name"], "add": want, "current": []})
+
+
+def without_role():
+    """Keys of the agents that are set up but have no Defender role."""
+    return {r["agent"] for r in check()["agents"] if r["status"] == "no_role" and r.get("identities")}
+
+
 def check(token=None):
     token = token or auth.graph_token.get()
     defs = {d["id"]: d for d in _all(token, "/roleManagement/defender/roleDefinitions")}
@@ -127,10 +161,15 @@ def check(token=None):
             ent["identities"][p] = {"name": o.get("displayName"), "upn": o.get("userPrincipalName"), "enabled": o.get("accountEnabled")}
             ent["roles"][role.get("id")] = {"name": role.get("displayName"), "actions": actions, "scopes": a.get("appScopeIds")}
 
-    report = []
+    report, there = [], set_up_agents()
+    assigned = {p for a in assigns for p in a.get("principalIds", [])}
     for key, r in REQ.items():
         ent = agents.get(key)
         row = {"agent": key, "documented": r.get("documented", []), "status": "ok", "problems": [], "fixes": []}
+        if r.get("role") and key in there and there[key]["id"] not in assigned:      # also when an identity from before a rebuild has one
+            _no_role(row, r, there[key], defs)
+            report.append(row)
+            continue
         if not ent:
             row["status"] = "no_role" if r.get("documented") else "not_set_up"
             if r.get("documented"):
@@ -194,7 +233,7 @@ def check_device_access(report, token=None):
             if pid not in members:
                 missing.append({"agent": row["agent"], "id": pid, "name": ident["name"]})
                 row["problems"].append(f"{ident['name']} is not in the '{DEVICE_GROUP_NAME}' group: endpoint alerts and incidents will fail with 'couldn't access'.")
-                row["status"] = "needs_fix"
+                row["status"] = "no_role" if row["status"] == "no_role" else "needs_fix"
     return {"group": grp, "missing": missing, "all_groups": len(groups)}
 
 
@@ -212,6 +251,15 @@ def fix(report, admin_tok):
     for row in report["agents"]:
         for f in row.get("fixes", []):
             if not f["add"]:
+                continue
+            if f.get("assign"):
+                role = f["roleId"] or _call(admin_tok, "POST", "/roleManagement/defender/roleDefinitions", {
+                    "displayName": f["roleName"], "description": "Created by Perception Cockpit for " + f["roleName"], "isEnabled": True,
+                    "rolePermissions": [{"allowedResourceActions": f["add"]}]})["id"]
+                f["roleId"] = role                       # a second try after a half-finished one uses the same role
+                _call(admin_tok, "POST", "/roleManagement/defender/roleAssignments", {
+                    "displayName": "Agent", "roleDefinitionId": role, "principalIds": [f["assign"]["id"]], "directoryScopeIds": ["/"], "appScopeIds": ["/"]})
+                done.append({"agent": f["roleName"], "role": f["roleName"], "roleId": role, "assigned": True, "added": f["add"]})
                 continue
             new = f["current"] + [x for x in f["add"] if x not in f["current"]]
             _call(admin_tok, "PATCH", f"/roleManagement/defender/roleDefinitions/{f['roleId']}",

@@ -85,7 +85,9 @@
         <div class="se-row"><label>At most</label><input type="number" min="0" max="500" value="${r.max_per_day || 0}" data-rule="${e.unique}:max_per_day"> <span class="se-dim">a day (0 = no limit). High severity and crown jewels are never held back by this.</span></div>` : ''}
         <div class="se-row"><label>Start after no agent for</label><input type="number" min="1" max="240" value="${r.after_min ?? 15}" data-rule="${e.unique}:after_min"> <span class="se-dim">minutes</span>
         ${!inv ? `<label>max alerts per incident</label><input type="number" min="1" max="20" value="${r.max_alerts_per_incident ?? 5}" data-rule="${e.unique}:max_alerts_per_incident">` : ''}</div>
-        ${inv ? `<div class="se-row"><label>Always investigate (crown jewels)</label><input type="text" placeholder="dc01, ceo@contoso.com, tag:Tier0" value="${esc((r.crown_jewels || []).join(', '))}" data-list="${e.unique}:crown_jewels"></div>
+        ${inv ? `<div class="se-row"><label>From these sources</label><div class="se-chips">${(e.source_names || []).map(([k, n]) => `<button class="se-chip ${(r.sources || []).includes(k) ? 'on' : ''}" aria-pressed="${(r.sources || []).includes(k)}" data-src="${e.unique}:${k}">${esc(n)}</button>`).join('')}</div>${(r.sources || []).length ? '' : '<span class="se-dim">none: nothing is investigated automatically</span>'}</div>
+        <div class="se-row"><span class="se-dim">${(r.sources || []).includes('sentinel') ? 'Microsoft Sentinel only works when its workspace is Active in Defender → Settings → Microsoft Defender → Permissions and roles, or the agent has Microsoft Sentinel Reader on it.' : 'Incidents with only Microsoft Sentinel alerts are not investigated automatically. Select it once the agent can read the workspace.'}</span></div>
+        <div class="se-row"><label>Always investigate (crown jewels)</label><input type="text" placeholder="dc01, ceo@contoso.com, tag:Tier0" value="${esc((r.crown_jewels || []).join(', '))}" data-list="${e.unique}:crown_jewels"></div>
         <div class="se-row"><label>Never investigate</label><input type="text" placeholder="lab*, tag:Test" value="${esc((r.exclusions || []).join(', '))}" data-list="${e.unique}:exclusions"></div>` : ''}`;
     }
 
@@ -189,6 +191,7 @@
       if (d.open) { open.has(d.open) ? open.delete(d.open) : open.add(d.open); return render(); }
       if (d.day) { const [e, i] = pick('day'); const s = new Set(e.when.days); s.has(+i) ? s.delete(+i) : s.add(+i); e.when.days = [...s].sort(); return changed(e); }
       if (d.sev) { const [u, field, s] = d.sev.split(':'); const e = by[u]; e.rules = e.rules || {}; const v = new Set(e.rules[field] || []); v.has(s) ? v.delete(s) : v.add(s); e.rules[field] = SEV.filter(x => v.has(x)); return changed(e); }
+      if (d.src) { const [u, k] = d.src.split(':'), e = by[u]; e.rules = e.rules || {}; const v = new Set(e.rules.sources || []); v.has(k) ? v.delete(k) : v.add(k); e.rules.sources = (e.source_names || []).map(x => x[0]).filter(x => v.has(x)); return changed(e); }
       if (d.del) { const [e, i] = pick('del'); e.items.splice(+i, 1); return changed(e); }
       if (d.addk) { const [e, k] = pick('addk'); if (!(e.items || []).some(x => x.kind === k)) (e.items = e.items || []).push({ kind: k, name: k === 'cves' ? 'Newest actively exploited CVE' : 'Newest Microsoft threat intelligence' }); return changed(e); }
       if (d.addurl) { const e = by[d.addurl], i = el.querySelector(`[data-url="${d.addurl}"]`); const u = i.value.trim(); if (!/^https:\/\//.test(u)) return alert('Use a full https:// link.'); (e.items = e.items || []).push({ kind: 'url', url: u, name: u.replace(/^https:\/\//, '').slice(0, 60) }); return changed(e); }

@@ -22,8 +22,30 @@ def contracts(mcp):
             log.warning("list of playbooks: %s", e)
             _CONTRACTS["t"] = time.time() - 540               # the last list serves for another minute before the next try
             return _CONTRACTS["v"] or schedule.STANDARD
+        _mark_no_role(got)
         _CONTRACTS["v"], _CONTRACTS["t"] = got, time.time()
     return _CONTRACTS["v"]
+
+
+def _mark_no_role(got):
+    """Perception calls a playbook ready even when one of its agents has no role in Defender, and every run then fails."""
+    from . import onboard
+    if not any(c.get("agents") for c in got):
+        return
+    try:
+        bad = onboard.without_role()
+    except Exception as e:  # noqa: BLE001 - not allowed to look yet: do not hold anything back on a guess
+        log.warning("agent roles: %s", str(e)[:200])
+        return
+    for c in got:
+        names = [onboard.REQ[k]["names"][0] for k in (onboard._agent_of(a["name"]) for a in c.get("agents") or []) if k in bad]
+        if names:
+            c["setupStatus"] = "no_role:" + ", ".join(names)
+
+
+def look_again():
+    """Read the playbooks and their agents' roles anew at the next question (something was just fixed)."""
+    _CONTRACTS["t"] = 0
 
 
 def _contract_view(c):

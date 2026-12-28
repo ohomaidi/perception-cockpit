@@ -36,7 +36,7 @@ flowchart LR
 | **Sign-in** | Azure's built-in authentication, for your tenant only. It runs in front of the app, so a request without a sign-in never reaches a page or an API. Only `/api/health` is open. It shows whether the cockpit is running, and no incident or account data |
 | **Roles** | Viewer, Analyst and Admin, checked by the server on every request. A new route is closed to everyone but admins until someone lists it. An automatic test tries every route with every role before a version is published |
 | **Secrets** | The app secret and the Perception sign-in are in Key Vault, with purge protection. They are never shown in the app, written to a log or put in a setup export |
-| **Azure identity** | A managed identity, so there is no Azure password. Its two roles reach the cockpit's own resource group and vault, nothing else |
+| **Azure identity** | A managed identity, so there is no Azure password. Its two roles reach the cockpit's own container app and vault, nothing else |
 | **Data** | Stored in the region you choose, encrypted at rest by Azure |
 | **Browser** | Only the cockpit's own scripts can run, other sites can't embed it, and changes are accepted only from its own pages |
 | **Code** | Open for review. The server is plain Python with no third-party packages. The Live view uses two libraries, three.js and GSAP, that ship with it and are never downloaded from elsewhere |
@@ -121,7 +121,7 @@ Delete the resource group and the app registration. [Removing the cockpit](PERMI
 | Read incidents, agent roles, group members, basic user names and threat intelligence | Change or close incidents |
 | Start Perception runs as the connected person | Do more than that person and the agent are both allowed to do |
 | Add missing permissions to agents' Defender roles, only when an admin signs in to do it | Remove roles, permissions or group members |
-| Manage its own resource group | Reach other resource groups, unless you give it Reader to list subscriptions |
+| Change its own container app: sign-in, settings, version | Change its network, storage or any other Azure resource. It lists your subscriptions only if you give it Reader |
 
 ## Known limits
 
@@ -131,7 +131,7 @@ Better that you hear these from us.
 |---|---|---|
 | **The address is public by default** | Anyone can reach the sign-in page | Limit the container app's ingress to your IP ranges, or deploy with **internalOnly** once [its network is ready](../deploy/README.md#reachable-only-from-your-network) |
 | **The Perception sign-in is valuable** | It is kept in Key Vault and renews itself. Together with the app secret, it could also be used for the two write permissions below | Use a dedicated, monitored account. After **Sign in and fix**, remove `RoleManagement.ReadWrite.Defender` and `GroupMember.ReadWrite.All` from the app. You approve them again if you ever need the fix |
-| **Contributor on its resource group** | Someone who took over the cockpit could change its own resources, including its sign-in | Keep the resource group for the cockpit alone. You can remove the role after setup, but then updates are done by hand |
+| **It can change its own container app** | Someone who took over the cockpit could change its settings, including its sign-in. Nothing else in Azure | You can remove the role after setup, but then updates are done by hand. Cockpits from version 1.0.1 or earlier have a wider role: [narrow it](PERMISSIONS.md#5-azure) |
 | **Azure administrators can read the app secret** | Anyone with a role such as Contributor or Container Apps Operator on the app can list its secrets | Keep that group small, and use Privileged Identity Management |
 | **The app secret lasts two years** | It doesn't rotate by itself | [Replace it](PERMISSIONS.md#what-is-stored-and-where) as often as your policy says |
 | **Traffic to the file share isn't encrypted** | Container Apps doesn't support encryption in transit for this type of share. The traffic stays inside the private network | Accept it, or don't deploy |

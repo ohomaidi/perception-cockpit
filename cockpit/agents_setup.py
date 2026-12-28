@@ -44,7 +44,7 @@ def status(token):
     for d in defs:
         a = have.get(d["name"])
         out.append({"definition": d["name"], "name": _name(d["name"]), "set_up": bool(a), "enabled": bool(a and a.get("enabled")),
-                    "preview": d.get("previewState"), "blueprint": d.get("agentApplicationId")})
+                    "identity": ((a or {}).get("identity") or {}).get("agenticUserObjectId"), "preview": d.get("previewState"), "blueprint": d.get("agentApplicationId")})
     return out
 
 

@@ -12,7 +12,7 @@ import urllib.parse
 import urllib.request
 from datetime import datetime, timedelta, timezone
 
-from . import auth, config
+from . import auth, config, sources, triage
 
 log = logging.getLogger("watchdog")
 GRAPH = "https://graph.microsoft.com/v1.0/security/incidents"
@@ -134,17 +134,24 @@ class Watchdog:
         if wd.get("enabled"):
             for part, on in (("inv", inv), ("tri", low(tri.get("severities")) if tri.get("enabled") else set())):
                 out[part] = {s: ((saved.get(part) or {}).get(s) or saved.get("any") or now) if same else now for s in on}
+            was = saved.get("src")                                # none yet: the sources worked before this choice existed
+            out["src"] = {s: ((was or {}).get(s) or (now if was else "0")) if same else now for s in sources.clean(wd.get("sources"))}
         if out != saved:
             self.store.meta("wd_covers", json.dumps(out))
         return out
+
+    @staticmethod
+    def triable(inc, wd):
+        """The alerts worth starting the Triage Agent on: ones it supports and may read, and still open (it leaves resolved ones alone)."""
+        return [a for a in inc.get("alerts") or [] if triage.supported(a) and not sources.blocked([a], wd.get("sources")) and str(a.get("status") or "").lower() != "resolved"]
 
     def auto_start(self, inc, age):
         from .actions import automation
         a = automation()
         wd = a.get("watchdog", {})
         since = self.covered_since(wd, bool(a.get("dry_run")))
-        if not wd.get("enabled"):
-            return
+        if not wd.get("enabled") or sources.blocked(inc.get("alerts"), wd.get("sources")):
+            return                                                # the agent could not read it: a paid run that ends with 403
         severity = (inc.get("severity") or "").lower()
         low = lambda xs: [str(x).lower() for x in xs or []]
         day_sev, late = low(wd.get("severities", ["high", "medium"])), wd.get("after_hours_severities")
@@ -163,13 +170,16 @@ class Watchdog:
         if not jewel and _taken(inc):                             # a person has it: agents take what nobody picked up
             return
         fresh = lambda part, what: wd.get("include_backlog") or inc["createdDateTime"][:19] >= (since.get(part, {}).get(what) or "9")[:19]
+        src = sources.keys(inc.get("alerts")) & {*sources.clean(wd.get("sources")), "other"}
+        if "other" not in src and not any(fresh("src", k) for k in src):
+            return                                                # its source was selected after this incident came in
         if age < timedelta(minutes=wd.get("after_min", 15)) or age > timedelta(hours=wd.get("max_age_hours", 48)):
             return
         pb, tri = wd.get("playbook", "Investigate attack"), wd.get("triage") or {}
         if not ((jewel and fresh("inv", "jewel")) or severity in sev):
             waiting = closed and not late and day_sev             # the customer asked agents to wait until they open
             if tri.get("enabled") and severity in low(tri.get("severities")) and severity not in day_sev and not waiting and fresh("tri", severity):
-                for a in inc.get("alerts", [])[:int(tri.get("max_alerts_per_incident", 5))]:
+                for a in self.triable(inc, wd)[:int(tri.get("max_alerts_per_incident", 5))]:
                     self.actions.start("watchdog", "Triage alert", self.actions.inputs_for("Triage alert", a["id"]), f"wd:alert:{a['id']}",
                                        reason=f"Triage: no agent on #{inc['id']} ({inc.get('severity')})")
             return
@@ -179,7 +189,7 @@ class Watchdog:
         if most and severity != "high" and not jewel and self.actions.today_count("watchdog", pb) >= most:
             return
         if pb == "Triage alert":
-            for a in inc.get("alerts", []):
+            for a in self.triable(inc, wd):
                 self.actions.start("watchdog", pb, self.actions.inputs_for(pb, a["id"]), f"wd:alert:{a['id']}",
                                    reason=f"No agent on #{inc['id']} after {int(age.total_seconds() // 60)} min")
         else:
@@ -206,7 +216,8 @@ class Watchdog:
                          (iid, inc.get("displayName"), inc.get("severity"), inc.get("status"),
                           inc.get("classification"), inc.get("createdDateTime"), inc.get("lastUpdateDateTime"),
                           json.dumps(alert_ids), json.dumps(covered), inc.get("incidentWebUrl"),
-                          json.dumps({**{k: inc.get(k) for k in ("determination", "assignedTo", "tags")}, **_times(inc)})))
+                          json.dumps({**{k: inc.get(k) for k in ("determination", "assignedTo", "tags")}, **_times(inc),
+                                      "alerts": [{k: a.get(k) for k in ("id", "title", "serviceSource", "detectionSource")} for a in inc.get("alerts", [])]})))
             base = {"session": None, "incident": iid, "title": inc.get("displayName"),
                     "severity": inc.get("severity"), "url": inc.get("incidentWebUrl")}
             evs = []

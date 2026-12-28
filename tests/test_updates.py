@@ -175,7 +175,7 @@ class Updates(Base):
 
     # ---- Azure says no
     def test_every_refusal_says_what_to_do_and_changes_nothing(self):
-        for method, code, err, kind, words in (("GET", 403, "AuthorizationFailed", "azure_role", "Contributor role on the resource group rg-cockpit"), ("PATCH", 403, "LinkedAuthorizationFailed", "azure_role", "Contributor"),
+        for method, code, err, kind, words in (("GET", 403, "AuthorizationFailed", "azure_role", "Container Apps Contributor role on the container app "), ("PATCH", 403, "LinkedAuthorizationFailed", "azure_role", "Contributor"),
                                                ("PATCH", 401, "InvalidAuthenticationToken", "azure_role", "Contributor"), ("PATCH", 403, "RequestDisallowedByPolicy", "policy", "Azure Policy"),
                                                ("PATCH", 409, "ScopeLocked", "lock", "has a lock"), ("PATCH", 409, "ContainerAppOperationInProgress", "azure", "from Azure")):
             with self.subTest(f"{method} {err}"):
@@ -188,7 +188,7 @@ class Updates(Base):
                 self.assertIn("Nothing was changed", d["detail"])
                 self.assertEqual((updates.busy(), self.store.frozen, self.azure.patches), (False, False, []))
                 if kind == "azure_role":
-                    self.assertEqual(d["command"], "az role assignment create --assignee id-1 --role Contributor --scope /subscriptions/sub-1/resourceGroups/rg-cockpit")
+                    self.assertEqual(d["command"], f"az role assignment create --assignee id-1 --role 'Container Apps Contributor' --scope '{RID}'")
         self.assertEqual(self.log().count("The update did not start"), 6)
         self.azure = FakeAzure()
         self.assertEqual(self.install()[0], 202)                              # and it works once it is fixed

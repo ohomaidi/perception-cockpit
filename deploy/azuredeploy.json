@@ -15,9 +15,9 @@
     "namePrefix": {
       "type": "string",
       "defaultValue": "pcockpit",
-      "maxLength": 10,
+      "maxLength": 20,
       "metadata": {
-        "description": "Short prefix for resource names (lowercase letters and digits)."
+        "description": "Start of every resource name, for example contoso-soc. Letters, digits and hyphens. Capitals become small, and other characters are left out."
       }
     },
     "containerImage": {
@@ -67,21 +67,165 @@
     "peSubnetPrefix": {
       "type": "string",
       "defaultValue": "10.61.2.0/28"
+    },
+    "containerAppName": {
+      "type": "string",
+      "defaultValue": "",
+      "maxLength": 32,
+      "metadata": {
+        "description": "Leave empty for an automatic name. Container app. It becomes the first part of the cockpit's address. Lowercase letters, digits and single hyphens, up to 32."
+      }
+    },
+    "environmentName": {
+      "type": "string",
+      "defaultValue": "",
+      "maxLength": 32,
+      "metadata": {
+        "description": "Leave empty for an automatic name. Container Apps environment. Letters, digits and hyphens, up to 32."
+      }
+    },
+    "keyVaultName": {
+      "type": "string",
+      "defaultValue": "",
+      "maxLength": 24,
+      "metadata": {
+        "description": "Leave empty for an automatic name. Key Vault. Letters, digits and single hyphens, up to 24. No other vault in the world may have this name, and a deleted vault keeps its name for 30 days."
+      }
+    },
+    "storageAccountName": {
+      "type": "string",
+      "defaultValue": "",
+      "maxLength": 24,
+      "metadata": {
+        "description": "Leave empty for an automatic name. Storage account. Only lowercase letters and digits, 3 to 24. No other storage account in the world may have this name."
+      }
+    },
+    "identityName": {
+      "type": "string",
+      "defaultValue": "",
+      "maxLength": 64,
+      "metadata": {
+        "description": "Leave empty for an automatic name. Managed identity. Letters, digits, hyphens and underscores, up to 64."
+      }
+    },
+    "logsName": {
+      "type": "string",
+      "defaultValue": "",
+      "maxLength": 63,
+      "metadata": {
+        "description": "Leave empty for an automatic name. Log Analytics workspace. Letters, digits and hyphens, 4 to 63."
+      }
+    },
+    "networkName": {
+      "type": "string",
+      "defaultValue": "",
+      "maxLength": 64,
+      "metadata": {
+        "description": "Leave empty for an automatic name. Virtual network. Letters, digits, hyphens, underscores and periods, up to 64."
+      }
+    },
+    "storageEndpointName": {
+      "type": "string",
+      "defaultValue": "",
+      "maxLength": 64,
+      "metadata": {
+        "description": "Leave empty for an automatic name. Private endpoint of the storage account. Letters, digits, hyphens, underscores and periods, up to 64."
+      }
+    },
+    "keyVaultEndpointName": {
+      "type": "string",
+      "defaultValue": "",
+      "maxLength": 64,
+      "metadata": {
+        "description": "Leave empty for an automatic name. Private endpoint of the Key Vault. Letters, digits, hyphens, underscores and periods, up to 64."
+      }
+    },
+    "managedGroupName": {
+      "type": "string",
+      "defaultValue": "",
+      "maxLength": 90,
+      "metadata": {
+        "description": "Leave empty for an automatic name (ME_...). The second resource group, which Azure creates for the environment's own network parts. It must not exist yet."
+      }
+    },
+    "appRegistrationName": {
+      "type": "string",
+      "defaultValue": "",
+      "maxLength": 120,
+      "metadata": {
+        "description": "Leave empty for Perception Cockpit (<container app>). The name of the app registration that the cockpit creates in Entra on first run."
+      }
     }
   },
   "variables": {
     "sfx": "[substring(uniqueString(resourceGroup().id), 0, 6)]",
-    "prefix": "[toLower(parameters('namePrefix'))]",
-    "appName": "[concat(variables('prefix'), '-app-', variables('sfx'))]",
-    "envName": "[concat(variables('prefix'), '-env-', variables('sfx'))]",
-    "lawName": "[concat(variables('prefix'), '-logs-', variables('sfx'))]",
-    "vnetName": "[concat(variables('prefix'), '-vnet-', variables('sfx'))]",
-    "uamiName": "[concat(variables('prefix'), '-id-', variables('sfx'))]",
-    "kvName": "[concat(variables('prefix'), 'kv', variables('sfx'))]",
-    "stName": "[concat(variables('prefix'), 'st', variables('sfx'))]",
+    "prefixTyped": "[replace(replace(replace(replace(toLower(parameters('namePrefix')), ' ', '-'), '_', '-'), '.', '-'), '/', '-')]",
+    "prefixKept": "[replace(replace(replace(replace(join(map(filter(range(0, length(variables('prefixTyped'))), lambda('i', contains('abcdefghijklmnopqrstuvwxyz0123456789-', substring(variables('prefixTyped'), lambdaVariables('i'), 1)))), lambda('i', substring(variables('prefixTyped'), lambdaVariables('i'), 1))), ''), '--', '-'), '--', '-'), '--', '-'), '--', '-')]",
+    "prefixStart": "[skip(take(variables('prefixKept'), last(filter(range(0, length(concat('0', variables('prefixKept')))), lambda('i', contains('abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789', substring(concat('0', variables('prefixKept')), lambdaVariables('i'), 1)))))), first(filter(range(0, length(concat(variables('prefixKept'), '0'))), lambda('i', contains('abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789', substring(concat(variables('prefixKept'), '0'), lambdaVariables('i'), 1))))))]",
+    "prefixCut": "[take(if(or(empty(variables('prefixStart')), contains('abcdefghijklmnopqrstuvwxyz', toLower(take(concat(variables('prefixStart'), '0'), 1)))), variables('prefixStart'), concat('p', variables('prefixStart'))), 20)]",
+    "prefixSafe": "[take(variables('prefixCut'), last(filter(range(0, length(concat('0', variables('prefixCut')))), lambda('i', contains('abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789', substring(concat('0', variables('prefixCut')), lambdaVariables('i'), 1))))))]",
+    "prefix": "[if(or(less(length(variables('prefixSafe')), 1), contains(toLower(variables('prefixSafe')), 'microsoft'), contains(toLower(variables('prefixSafe')), 'windows'), startsWith(toLower(variables('prefixSafe')), 'login')), 'pcockpit', variables('prefixSafe'))]",
+    "appTyped": "[replace(replace(replace(replace(toLower(parameters('containerAppName')), ' ', '-'), '_', '-'), '.', '-'), '/', '-')]",
+    "appKept": "[replace(replace(replace(replace(join(map(filter(range(0, length(variables('appTyped'))), lambda('i', contains('abcdefghijklmnopqrstuvwxyz0123456789-', substring(variables('appTyped'), lambdaVariables('i'), 1)))), lambda('i', substring(variables('appTyped'), lambdaVariables('i'), 1))), ''), '--', '-'), '--', '-'), '--', '-'), '--', '-')]",
+    "appStart": "[skip(take(variables('appKept'), last(filter(range(0, length(concat('0', variables('appKept')))), lambda('i', contains('abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789', substring(concat('0', variables('appKept')), lambdaVariables('i'), 1)))))), first(filter(range(0, length(concat(variables('appKept'), '0'))), lambda('i', contains('abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789', substring(concat(variables('appKept'), '0'), lambdaVariables('i'), 1))))))]",
+    "appCut": "[take(if(or(empty(variables('appStart')), contains('abcdefghijklmnopqrstuvwxyz', toLower(take(concat(variables('appStart'), '0'), 1)))), variables('appStart'), concat('app-', variables('appStart'))), 32)]",
+    "appSafe": "[take(variables('appCut'), last(filter(range(0, length(concat('0', variables('appCut')))), lambda('i', contains('abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789', substring(concat('0', variables('appCut')), lambdaVariables('i'), 1))))))]",
+    "appName": "[if(or(less(length(variables('appSafe')), 2), contains(toLower(variables('appSafe')), 'microsoft'), contains(toLower(variables('appSafe')), 'windows'), startsWith(toLower(variables('appSafe')), 'login')), concat(take(variables('prefix'), 20), '-app-', variables('sfx')), variables('appSafe'))]",
+    "envTyped": "[replace(replace(replace(replace(parameters('environmentName'), ' ', '-'), '_', '-'), '.', '-'), '/', '-')]",
+    "envKept": "[replace(replace(replace(replace(join(map(filter(range(0, length(variables('envTyped'))), lambda('i', contains('abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-', substring(variables('envTyped'), lambdaVariables('i'), 1)))), lambda('i', substring(variables('envTyped'), lambdaVariables('i'), 1))), ''), '--', '-'), '--', '-'), '--', '-'), '--', '-')]",
+    "envStart": "[skip(take(variables('envKept'), last(filter(range(0, length(concat('0', variables('envKept')))), lambda('i', contains('abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789', substring(concat('0', variables('envKept')), lambdaVariables('i'), 1)))))), first(filter(range(0, length(concat(variables('envKept'), '0'))), lambda('i', contains('abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789', substring(concat(variables('envKept'), '0'), lambdaVariables('i'), 1))))))]",
+    "envCut": "[take(if(or(empty(variables('envStart')), contains('abcdefghijklmnopqrstuvwxyz', toLower(take(concat(variables('envStart'), '0'), 1)))), variables('envStart'), concat('env-', variables('envStart'))), 32)]",
+    "envSafe": "[take(variables('envCut'), last(filter(range(0, length(concat('0', variables('envCut')))), lambda('i', contains('abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789', substring(concat('0', variables('envCut')), lambdaVariables('i'), 1))))))]",
+    "envName": "[if(or(less(length(variables('envSafe')), 2), contains(toLower(variables('envSafe')), 'microsoft'), contains(toLower(variables('envSafe')), 'windows'), startsWith(toLower(variables('envSafe')), 'login')), concat(take(variables('prefix'), 20), '-env-', variables('sfx')), variables('envSafe'))]",
+    "kvTyped": "[replace(replace(replace(replace(parameters('keyVaultName'), ' ', '-'), '_', '-'), '.', '-'), '/', '-')]",
+    "kvKept": "[replace(replace(replace(replace(join(map(filter(range(0, length(variables('kvTyped'))), lambda('i', contains('abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-', substring(variables('kvTyped'), lambdaVariables('i'), 1)))), lambda('i', substring(variables('kvTyped'), lambdaVariables('i'), 1))), ''), '--', '-'), '--', '-'), '--', '-'), '--', '-')]",
+    "kvStart": "[skip(take(variables('kvKept'), last(filter(range(0, length(concat('0', variables('kvKept')))), lambda('i', contains('abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789', substring(concat('0', variables('kvKept')), lambdaVariables('i'), 1)))))), first(filter(range(0, length(concat(variables('kvKept'), '0'))), lambda('i', contains('abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789', substring(concat(variables('kvKept'), '0'), lambdaVariables('i'), 1))))))]",
+    "kvCut": "[take(if(or(empty(variables('kvStart')), contains('abcdefghijklmnopqrstuvwxyz', toLower(take(concat(variables('kvStart'), '0'), 1)))), variables('kvStart'), concat('kv-', variables('kvStart'))), 24)]",
+    "kvSafe": "[take(variables('kvCut'), last(filter(range(0, length(concat('0', variables('kvCut')))), lambda('i', contains('abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789', substring(concat('0', variables('kvCut')), lambdaVariables('i'), 1))))))]",
+    "kvName": "[if(or(less(length(variables('kvSafe')), 3), contains(toLower(variables('kvSafe')), 'microsoft'), contains(toLower(variables('kvSafe')), 'windows'), startsWith(toLower(variables('kvSafe')), 'login')), concat(take(replace(variables('prefix'), '-', ''), 16), 'kv', variables('sfx')), variables('kvSafe'))]",
+    "stTyped": "[replace(replace(replace(replace(toLower(parameters('storageAccountName')), ' ', ''), '_', ''), '.', ''), '/', '')]",
+    "stKept": "[join(map(filter(range(0, length(variables('stTyped'))), lambda('i', contains('abcdefghijklmnopqrstuvwxyz0123456789', substring(variables('stTyped'), lambdaVariables('i'), 1)))), lambda('i', substring(variables('stTyped'), lambdaVariables('i'), 1))), '')]",
+    "stStart": "[skip(take(variables('stKept'), last(filter(range(0, length(concat('0', variables('stKept')))), lambda('i', contains('abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789', substring(concat('0', variables('stKept')), lambdaVariables('i'), 1)))))), first(filter(range(0, length(concat(variables('stKept'), '0'))), lambda('i', contains('abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789', substring(concat(variables('stKept'), '0'), lambdaVariables('i'), 1))))))]",
+    "stCut": "[take(variables('stStart'), 24)]",
+    "stSafe": "[take(variables('stCut'), last(filter(range(0, length(concat('0', variables('stCut')))), lambda('i', contains('abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789', substring(concat('0', variables('stCut')), lambdaVariables('i'), 1))))))]",
+    "stName": "[if(or(less(length(variables('stSafe')), 3), contains(toLower(variables('stSafe')), 'microsoft'), contains(toLower(variables('stSafe')), 'windows'), startsWith(toLower(variables('stSafe')), 'login')), concat(take(replace(variables('prefix'), '-', ''), 16), 'st', variables('sfx')), variables('stSafe'))]",
+    "uamiTyped": "[replace(replace(replace(parameters('identityName'), ' ', '-'), '.', '-'), '/', '-')]",
+    "uamiKept": "[replace(replace(replace(replace(join(map(filter(range(0, length(variables('uamiTyped'))), lambda('i', contains('abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-_', substring(variables('uamiTyped'), lambdaVariables('i'), 1)))), lambda('i', substring(variables('uamiTyped'), lambdaVariables('i'), 1))), ''), '--', '-'), '--', '-'), '--', '-'), '--', '-')]",
+    "uamiStart": "[skip(take(variables('uamiKept'), last(filter(range(0, length(concat('0', variables('uamiKept')))), lambda('i', contains('abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789', substring(concat('0', variables('uamiKept')), lambdaVariables('i'), 1)))))), first(filter(range(0, length(concat(variables('uamiKept'), '0'))), lambda('i', contains('abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789', substring(concat(variables('uamiKept'), '0'), lambdaVariables('i'), 1))))))]",
+    "uamiCut": "[take(variables('uamiStart'), 64)]",
+    "uamiSafe": "[take(variables('uamiCut'), last(filter(range(0, length(concat('0', variables('uamiCut')))), lambda('i', contains('abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789', substring(concat('0', variables('uamiCut')), lambdaVariables('i'), 1))))))]",
+    "uamiName": "[if(or(less(length(variables('uamiSafe')), 3), contains(toLower(variables('uamiSafe')), 'microsoft'), contains(toLower(variables('uamiSafe')), 'windows'), startsWith(toLower(variables('uamiSafe')), 'login')), concat(variables('prefix'), '-id-', variables('sfx')), variables('uamiSafe'))]",
+    "lawTyped": "[replace(replace(replace(replace(parameters('logsName'), ' ', '-'), '_', '-'), '.', '-'), '/', '-')]",
+    "lawKept": "[replace(replace(replace(replace(join(map(filter(range(0, length(variables('lawTyped'))), lambda('i', contains('abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-', substring(variables('lawTyped'), lambdaVariables('i'), 1)))), lambda('i', substring(variables('lawTyped'), lambdaVariables('i'), 1))), ''), '--', '-'), '--', '-'), '--', '-'), '--', '-')]",
+    "lawStart": "[skip(take(variables('lawKept'), last(filter(range(0, length(concat('0', variables('lawKept')))), lambda('i', contains('abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789', substring(concat('0', variables('lawKept')), lambdaVariables('i'), 1)))))), first(filter(range(0, length(concat(variables('lawKept'), '0'))), lambda('i', contains('abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789', substring(concat(variables('lawKept'), '0'), lambdaVariables('i'), 1))))))]",
+    "lawCut": "[take(variables('lawStart'), 63)]",
+    "lawSafe": "[take(variables('lawCut'), last(filter(range(0, length(concat('0', variables('lawCut')))), lambda('i', contains('abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789', substring(concat('0', variables('lawCut')), lambdaVariables('i'), 1))))))]",
+    "lawName": "[if(or(less(length(variables('lawSafe')), 4), contains(toLower(variables('lawSafe')), 'microsoft'), contains(toLower(variables('lawSafe')), 'windows'), startsWith(toLower(variables('lawSafe')), 'login')), concat(variables('prefix'), '-logs-', variables('sfx')), variables('lawSafe'))]",
+    "vnetTyped": "[replace(replace(parameters('networkName'), ' ', '-'), '/', '-')]",
+    "vnetKept": "[replace(replace(replace(replace(join(map(filter(range(0, length(variables('vnetTyped'))), lambda('i', contains('abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-_.', substring(variables('vnetTyped'), lambdaVariables('i'), 1)))), lambda('i', substring(variables('vnetTyped'), lambdaVariables('i'), 1))), ''), '--', '-'), '--', '-'), '--', '-'), '--', '-')]",
+    "vnetStart": "[skip(take(variables('vnetKept'), last(filter(range(0, length(concat('0', variables('vnetKept')))), lambda('i', contains('abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789', substring(concat('0', variables('vnetKept')), lambdaVariables('i'), 1)))))), first(filter(range(0, length(concat(variables('vnetKept'), '0'))), lambda('i', contains('abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789', substring(concat(variables('vnetKept'), '0'), lambdaVariables('i'), 1))))))]",
+    "vnetCut": "[take(variables('vnetStart'), 64)]",
+    "vnetSafe": "[take(variables('vnetCut'), last(filter(range(0, length(concat('0', variables('vnetCut')))), lambda('i', contains('abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789', substring(concat('0', variables('vnetCut')), lambdaVariables('i'), 1))))))]",
+    "vnetName": "[if(or(less(length(variables('vnetSafe')), 2), contains(toLower(variables('vnetSafe')), 'microsoft'), contains(toLower(variables('vnetSafe')), 'windows'), startsWith(toLower(variables('vnetSafe')), 'login')), concat(variables('prefix'), '-vnet-', variables('sfx')), variables('vnetSafe'))]",
+    "peFileTyped": "[replace(replace(parameters('storageEndpointName'), ' ', '-'), '/', '-')]",
+    "peFileKept": "[replace(replace(replace(replace(join(map(filter(range(0, length(variables('peFileTyped'))), lambda('i', contains('abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-_.', substring(variables('peFileTyped'), lambdaVariables('i'), 1)))), lambda('i', substring(variables('peFileTyped'), lambdaVariables('i'), 1))), ''), '--', '-'), '--', '-'), '--', '-'), '--', '-')]",
+    "peFileStart": "[skip(take(variables('peFileKept'), last(filter(range(0, length(concat('0', variables('peFileKept')))), lambda('i', contains('abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789', substring(concat('0', variables('peFileKept')), lambdaVariables('i'), 1)))))), first(filter(range(0, length(concat(variables('peFileKept'), '0'))), lambda('i', contains('abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789', substring(concat(variables('peFileKept'), '0'), lambdaVariables('i'), 1))))))]",
+    "peFileCut": "[take(variables('peFileStart'), 64)]",
+    "peFileSafe": "[take(variables('peFileCut'), last(filter(range(0, length(concat('0', variables('peFileCut')))), lambda('i', contains('abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789', substring(concat('0', variables('peFileCut')), lambdaVariables('i'), 1))))))]",
+    "peFileName": "[if(or(less(length(variables('peFileSafe')), 2), contains(toLower(variables('peFileSafe')), 'microsoft'), contains(toLower(variables('peFileSafe')), 'windows'), startsWith(toLower(variables('peFileSafe')), 'login')), concat(variables('prefix'), '-pe-file-', variables('sfx')), variables('peFileSafe'))]",
+    "peKvTyped": "[replace(replace(parameters('keyVaultEndpointName'), ' ', '-'), '/', '-')]",
+    "peKvKept": "[replace(replace(replace(replace(join(map(filter(range(0, length(variables('peKvTyped'))), lambda('i', contains('abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-_.', substring(variables('peKvTyped'), lambdaVariables('i'), 1)))), lambda('i', substring(variables('peKvTyped'), lambdaVariables('i'), 1))), ''), '--', '-'), '--', '-'), '--', '-'), '--', '-')]",
+    "peKvStart": "[skip(take(variables('peKvKept'), last(filter(range(0, length(concat('0', variables('peKvKept')))), lambda('i', contains('abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789', substring(concat('0', variables('peKvKept')), lambdaVariables('i'), 1)))))), first(filter(range(0, length(concat(variables('peKvKept'), '0'))), lambda('i', contains('abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789', substring(concat(variables('peKvKept'), '0'), lambdaVariables('i'), 1))))))]",
+    "peKvCut": "[take(variables('peKvStart'), 64)]",
+    "peKvSafe": "[take(variables('peKvCut'), last(filter(range(0, length(concat('0', variables('peKvCut')))), lambda('i', contains('abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789', substring(concat('0', variables('peKvCut')), lambdaVariables('i'), 1))))))]",
+    "peKvChosen": "[if(or(less(length(variables('peKvSafe')), 2), contains(toLower(variables('peKvSafe')), 'microsoft'), contains(toLower(variables('peKvSafe')), 'windows'), startsWith(toLower(variables('peKvSafe')), 'login')), concat(variables('prefix'), '-pe-kv-', variables('sfx')), variables('peKvSafe'))]",
+    "peKvName": "[if(equals(toLower(variables('peKvChosen')), toLower(variables('peFileName'))), concat(take(variables('peKvChosen'), 61), '-kv'), variables('peKvChosen'))]",
+    "groupTyped": "[join(map(filter(range(0, length(replace(parameters('managedGroupName'), ' ', '-'))), lambda('i', contains('abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-_.()', substring(replace(parameters('managedGroupName'), ' ', '-'), lambdaVariables('i'), 1)))), lambda('i', substring(replace(parameters('managedGroupName'), ' ', '-'), lambdaVariables('i'), 1))), '')]",
+    "groupSafe": "[take(variables('groupTyped'), last(filter(range(0, add(length(variables('groupTyped')), 1)), lambda('i', or(equals(lambdaVariables('i'), 0), not(equals(substring(concat('.', variables('groupTyped')), lambdaVariables('i'), 1), '.')))))))]",
+    "groupName": "[if(equals(toLower(variables('groupSafe')), toLower(resourceGroup().name)), concat(take(variables('groupSafe'), 84), '-infra'), variables('groupSafe'))]",
     "shareName": "cockpit",
     "kvSecretsOfficer": "b86a8fe4-44ce-4948-aee5-eccb2c155cd7",
-    "contributor": "b24988ac-6180-42a0-ab88-20f7382dd24c",
+    "containerAppsContributor": "358470bc-b998-42bd-ab17-a7e34c199c0f",
     "fileZone": "[concat('privatelink.file.', environment().suffixes.storage)]",
     "cfRanges": [
       "173.245.48.0/20",
@@ -229,7 +373,7 @@
     {
       "type": "Microsoft.Network/privateEndpoints",
       "apiVersion": "2024-01-01",
-      "name": "[concat(variables('prefix'), '-pe-file-', variables('sfx'))]",
+      "name": "[variables('peFileName')]",
       "location": "[parameters('location')]",
       "dependsOn": [
         "[resourceId('Microsoft.Network/virtualNetworks', variables('vnetName'))]",
@@ -239,6 +383,7 @@
         "subnet": {
           "id": "[concat(resourceId('Microsoft.Network/virtualNetworks', variables('vnetName')), '/subnets/pe')]"
         },
+        "customNetworkInterfaceName": "[concat(variables('peFileName'), '-nic')]",
         "privateLinkServiceConnections": [
           {
             "name": "file",
@@ -255,9 +400,9 @@
     {
       "type": "Microsoft.Network/privateEndpoints/privateDnsZoneGroups",
       "apiVersion": "2024-01-01",
-      "name": "[concat(variables('prefix'), '-pe-file-', variables('sfx'), '/default')]",
+      "name": "[concat(variables('peFileName'), '/default')]",
       "dependsOn": [
-        "[resourceId('Microsoft.Network/privateEndpoints', concat(variables('prefix'), '-pe-file-', variables('sfx')))]",
+        "[resourceId('Microsoft.Network/privateEndpoints', variables('peFileName'))]",
         "[resourceId('Microsoft.Network/privateDnsZones', variables('fileZone'))]"
       ],
       "properties": {
@@ -329,7 +474,7 @@
     {
       "type": "Microsoft.Network/privateEndpoints",
       "apiVersion": "2024-01-01",
-      "name": "[concat(variables('prefix'), '-pe-kv-', variables('sfx'))]",
+      "name": "[variables('peKvName')]",
       "location": "[parameters('location')]",
       "dependsOn": [
         "[resourceId('Microsoft.Network/virtualNetworks', variables('vnetName'))]",
@@ -339,6 +484,7 @@
         "subnet": {
           "id": "[concat(resourceId('Microsoft.Network/virtualNetworks', variables('vnetName')), '/subnets/pe')]"
         },
+        "customNetworkInterfaceName": "[concat(variables('peKvName'), '-nic')]",
         "privateLinkServiceConnections": [
           {
             "name": "kv",
@@ -355,9 +501,9 @@
     {
       "type": "Microsoft.Network/privateEndpoints/privateDnsZoneGroups",
       "apiVersion": "2024-01-01",
-      "name": "[concat(variables('prefix'), '-pe-kv-', variables('sfx'), '/default')]",
+      "name": "[concat(variables('peKvName'), '/default')]",
       "dependsOn": [
-        "[resourceId('Microsoft.Network/privateEndpoints', concat(variables('prefix'), '-pe-kv-', variables('sfx')))]",
+        "[resourceId('Microsoft.Network/privateEndpoints', variables('peKvName'))]",
         "[resourceId('Microsoft.Network/privateDnsZones', variables('kvZone'))]"
       ],
       "properties": {
@@ -389,12 +535,14 @@
     {
       "type": "Microsoft.Authorization/roleAssignments",
       "apiVersion": "2022-04-01",
-      "name": "[guid(resourceGroup().id, resourceId('Microsoft.ManagedIdentity/userAssignedIdentities', variables('uamiName')), variables('contributor'))]",
+      "scope": "[concat('Microsoft.App/containerApps/', variables('appName'))]",
+      "name": "[guid(resourceId('Microsoft.App/containerApps', variables('appName')), resourceId('Microsoft.ManagedIdentity/userAssignedIdentities', variables('uamiName')), variables('containerAppsContributor'))]",
       "dependsOn": [
-        "[resourceId('Microsoft.ManagedIdentity/userAssignedIdentities', variables('uamiName'))]"
+        "[resourceId('Microsoft.ManagedIdentity/userAssignedIdentities', variables('uamiName'))]",
+        "[resourceId('Microsoft.App/containerApps', variables('appName'))]"
       ],
       "properties": {
-        "roleDefinitionId": "[subscriptionResourceId('Microsoft.Authorization/roleDefinitions', variables('contributor'))]",
+        "roleDefinitionId": "[subscriptionResourceId('Microsoft.Authorization/roleDefinitions', variables('containerAppsContributor'))]",
         "principalId": "[reference(resourceId('Microsoft.ManagedIdentity/userAssignedIdentities', variables('uamiName')), '2023-01-31').principalId]",
         "principalType": "ServicePrincipal"
       }
@@ -420,6 +568,7 @@
           "infrastructureSubnetId": "[concat(resourceId('Microsoft.Network/virtualNetworks', variables('vnetName')), '/subnets/aca')]",
           "internal": "[parameters('internalOnly')]"
         },
+        "infrastructureResourceGroup": "[if(empty(variables('groupName')), null(), variables('groupName'))]",
         "workloadProfiles": [
           {
             "name": "Consumption",
@@ -435,7 +584,7 @@
       "dependsOn": [
         "[resourceId('Microsoft.App/managedEnvironments', variables('envName'))]",
         "[resourceId('Microsoft.Storage/storageAccounts/fileServices/shares', variables('stName'), 'default', variables('shareName'))]",
-        "[resourceId('Microsoft.Network/privateEndpoints/privateDnsZoneGroups', concat(variables('prefix'), '-pe-file-', variables('sfx')), 'default')]"
+        "[resourceId('Microsoft.Network/privateEndpoints/privateDnsZoneGroups', variables('peFileName'), 'default')]"
       ],
       "properties": {
         "nfsAzureFile": {
@@ -460,7 +609,7 @@
         "[resourceId('Microsoft.App/managedEnvironments', variables('envName'))]",
         "[resourceId('Microsoft.App/managedEnvironments/storages', variables('envName'), 'cockpitdata')]",
         "[resourceId('Microsoft.KeyVault/vaults/secrets', variables('kvName'), 'client-secret')]",
-        "[resourceId('Microsoft.Network/privateEndpoints/privateDnsZoneGroups', concat(variables('prefix'), '-pe-kv-', variables('sfx')), 'default')]",
+        "[resourceId('Microsoft.Network/privateEndpoints/privateDnsZoneGroups', variables('peKvName'), 'default')]",
         "[extensionResourceId(resourceId('Microsoft.KeyVault/vaults', variables('kvName')), 'Microsoft.Authorization/roleAssignments', guid(resourceId('Microsoft.KeyVault/vaults', variables('kvName')), resourceId('Microsoft.ManagedIdentity/userAssignedIdentities', variables('uamiName')), variables('kvSecretsOfficer')))]"
       ],
       "properties": {
@@ -524,6 +673,10 @@
                 {
                   "name": "COCKPIT_SIGNIN",
                   "value": "[parameters('signIn')]"
+                },
+                {
+                  "name": "COCKPIT_APP_REGISTRATION",
+                  "value": "[parameters('appRegistrationName')]"
                 },
                 {
                   "name": "COCKPIT_ARM_APP_ID",
@@ -608,6 +761,20 @@
     "keyVaultName": {
       "type": "string",
       "value": "[variables('kvName')]"
+    },
+    "names": {
+      "type": "object",
+      "value": {
+        "containerAppName": "[variables('appName')]",
+        "environmentName": "[variables('envName')]",
+        "keyVaultName": "[variables('kvName')]",
+        "storageAccountName": "[variables('stName')]",
+        "identityName": "[variables('uamiName')]",
+        "logsName": "[variables('lawName')]",
+        "networkName": "[variables('vnetName')]",
+        "storageEndpointName": "[variables('peFileName')]",
+        "keyVaultEndpointName": "[variables('peKvName')]"
+      }
     }
   }
 }
