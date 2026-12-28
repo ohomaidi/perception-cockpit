@@ -57,11 +57,23 @@ def message_events(session_id, run_id, agent, team, m):
         return []
     if typ == "toolOutput" and ("[Tool Error]" in c[:20] or "Denied by" in c[:200]):
         return [{**base, "kind": "blocked", "text": c[:240]}]
-    if typ == "agentMessage" and re.search(r"HTTP 40[13]|Forbidden|Failed to fetch", c[:400]):
+    if typ == "agentMessage" and re.search(r"HTTP 40[13]|Forbidden|Failed to fetch|^Agent failed:|(?i:" + NO_ACCESS + ")", c[:400]):
         return [{**base, "kind": "blocked", "text": c[:240]}]
     if typ == "permissionRequest":
         return [{**base, "kind": "needs_input", "text": c[:300]}]
     return []
+
+
+NO_ACCESS = r"could(n[\u2019']t| not) access (this|the) (incident|alert)|could(n[\u2019']t| not) access incident \d"
+WHY_NO_ACCESS = ("The agent could not open this incident, so nothing was investigated. Its alerts come from a source the agent may not read. "
+                 "For Microsoft Sentinel, the workspace must be Active in Defender > Settings > Microsoft Defender > Permissions and roles > "
+                 "Manage workspaces. Being connected to Defender is not enough.")
+
+
+def refused(events, outputs_text=()):
+    """Perception ends such a run as 'succeeded' with no report; only the agent's own messages say it was refused.
+    A run that did write a report was not refused: it only could not open something on the side."""
+    return not any(len(t or "") > 500 for t in outputs_text) and any(e["kind"] == "blocked" and re.search(NO_ACCESS, e.get("text") or "", re.I) for e in events)
 
 
 def health(session, events, summary_text, outputs_text):
@@ -73,7 +85,9 @@ def health(session, events, summary_text, outputs_text):
         return "failed_inside"
     if re.search(r"investigation (could not proceed|was blocked)|no (investigation|classification)( or classification)? was performed|incident retrieval was (denied|blocked)", blob, re.I):      # its own words when Defender or Sentinel refused it
         return "failed_inside"
-    hard = [e for e in events if e["kind"] == "blocked" and re.search(r"40[13]|Forbidden|Denied", e.get("text", ""))]
+    if refused(events, outputs_text):
+        return "failed_inside"
+    hard = [e for e in events if e["kind"] == "blocked" and re.search(r"40[13]|Forbidden|Denied|^Agent failed:", e.get("text", ""))]
     if hard or re.search(r"\bblocked\b|withheld|could not", summary_text or "", re.I):
         return "issues"
     return "clean"

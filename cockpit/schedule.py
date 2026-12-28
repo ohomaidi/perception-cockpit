@@ -58,7 +58,7 @@ NOTES = {
     "assess-identity-risk": ["Needs the Recon Agent set up with roles on the identity's subscription.",
                              "Rerun after material identity or configuration changes."],
     "investigate-incident": ["Agents only work on sources that use Defender's unified permissions (Defender → Settings → Microsoft Defender → Permissions and roles). An incident is skipped when all its alerts come from sources that are not selected here.",
-                             "Select Microsoft Sentinel once its workspace is Active on that page, or the Attack Investigation Agent has Microsoft Sentinel Reader on it in Azure. Try one Sentinel incident by hand first.",
+                             "Select Microsoft Sentinel once its workspace is Active on that page (Manage workspaces). Being connected to Defender is not enough. Try one Sentinel incident by hand first.",
                              "Covers incidents created from the moment you switch it on, not older ones.",
                              "The agent identity must be in the device groups it investigates (the setup wizard checks this)."],
     "triage-security-copilot": ["Perception starts this by itself as well, and that is on by default. Look at Perception → Agents → Triage first, so the same kind of alert is not paid for twice.",

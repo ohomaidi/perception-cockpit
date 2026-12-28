@@ -1,5 +1,13 @@
 [
  {
+  "version": "1.0.3",
+  "date": "2026-12-28",
+  "notes": [
+   "Results: a run in which the agent could not open the incident now counts as failed and says why. Perception itself marks such a run as succeeded, so the cockpit could show it as clean.",
+   "Microsoft Sentinel: the Schedule page and the permissions guide now say that the workspace must be Active in Defender's unified permissions. Being connected to Defender is not enough, and in our test the Microsoft Sentinel Reader role did not help."
+  ]
+ },
+ {
   "version": "1.0.2",
   "date": "2026-12-28",
   "notes": [

@@ -182,6 +182,17 @@ class HeldBack(Base):
         self.ended("failed", "failed", "failed", hours=7)
         self.assertEqual(self.start(key="b")["status"], "started")
 
+    def test_a_refused_incident_is_a_failure_though_perception_says_succeeded(self):
+        """Seen on a Sentinel workspace that was connected to Defender but not active in unified RBAC."""
+        msg = lambda t, c: normalize.message_events("s", "r", "investigation", "blue", {"messageId": c[:9], "timestamp": "2026-12-28T09:15:36Z", "type": t, "content": c})
+        ev = (msg("toolOutput", '[Tool Error] investigation-sentinel-triage-get_incident: MCP server: {"ok":false,"error":"#### The agent couldn\'t access this incident or alert"}')
+              + msg("agentMessage", "### The agent couldn\u2019t access incident 7") + msg("agentMessage", "Agent failed: The agent stopped due to an unexpected error."))
+        self.assertEqual(len(ev), 3)
+        for e in ev[:2]:
+            self.assertEqual(normalize.health({"status": "succeeded"}, [e], "No findings to summarize yet", ["No findings to summarize yet"]), "failed_inside")
+        self.assertEqual(normalize.health({"status": "succeeded"}, ev[2:], "", []), "issues")
+        self.assertNotEqual(normalize.health({"status": "succeeded"}, ev[:1], "Fine.", ["# Investigation Report\n" + "x" * 600]), "failed_inside")
+
     def test_perceptions_own_words_count_as_a_failure(self):
         s = "The investigation could not proceed because Microsoft Sentinel denied access to incident 1; no investigation was performed."
         self.assertEqual(normalize.health({"status": "succeeded"}, [], s, []), "failed_inside")

@@ -1,6 +1,7 @@
 """Perception poller: sessions -> runs -> messages -> events, then summary and outputs when done."""
 import json
 import logging
+import re
 import time
 
 from . import config, normalize
@@ -183,6 +184,8 @@ class Collector:
         summary = best_summary(summary, [(o.get("path"), t) for o, t in zip(outs, texts)])
         events = self.store.session_events(sid)
         h = normalize.health(s, events, summary, outputs_text)
+        if normalize.refused(events, outputs_text) and re.fullmatch(r"\s*(No findings to summarize yet)?\s*", summary or ""):
+            summary = normalize.WHY_NO_ACCESS
         self.store.x("UPDATE sessions SET finalized=1, health=?, summary=? WHERE id=?", (h, summary, sid))
         self.store.add_events([{
             "id": f"s:{sid}:done", "session": sid, "t": s.get("updatedAt"), "kind": "session_done",
