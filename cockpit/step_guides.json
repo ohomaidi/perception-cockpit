@@ -1,0 +1,154 @@
+{
+ "_about": "What the page of a to-do says about each kind of action (cockpit/risk.py picks the kind from the step's title). {it} becomes the asset, or the noun when the step names none; {step} becomes what the agent wrote. **bold** marks what to select in a portal. Checked against Microsoft's pages on 29 December 2026.",
+ "checks": ["The owner of {it}, or the on-call lead, knows.", "{stops}"],
+ "kinds": {
+  "offline": {
+   "does": "Takes a machine out of use", "arrow": "switches off", "fits": ["machine"], "noun": "the machine",
+   "effect": "Nobody can use it until it is started or built again, and what is in its memory is lost.",
+   "ask": "Should {it} be switched off or rebuilt now?",
+   "go": ["the evidence on it has been saved, its memory included", "something else can do its job until it is back"],
+   "leave": ["isolating it would be enough: that stops the attacker and keeps the evidence", "it has no backup that is known to work"],
+   "check": "The evidence has been saved, and I know how the machine comes back.",
+   "how": ["Save the evidence. In Defender, open the page of {it} and select **Collect investigation package**. It doesn't contain the memory: that needs a separate tool.", "Check that there is a backup from before the attack, and that it works.", "Switch the machine off, or rebuild it from a clean image. Cleaning it by hand can leave something behind.", "Before it goes back into use, replace every password and key that was on it."],
+   "undo": "A machine that was only switched off can be started again. One that was wiped comes back from its backup."
+  },
+  "isolate": {
+   "does": "Isolates a device", "arrow": "cuts off", "fits": ["machine"], "noun": "the device",
+   "effect": "Isolating it cuts off everyone and everything that uses it, until someone releases it.",
+   "ask": "Should {it} be cut off from the network now?",
+   "go": ["the attacker still has a way to use it", "something else can do its job while it is cut off", "its owner, or the on-call lead, knows"],
+   "leave": ["it is already isolated or cleaned", "nothing can take over its job", "it is a Hyper-V host whose virtual machines are still needed: they are cut off too", "a smaller step would do, such as disabling the stolen account"],
+   "check": "I know how to undo it. Behind a web proxy or a full VPN tunnel, it may not come back by itself.",
+   "how": ["In Defender, open the page of {it}.", "Select **Isolate device**. To keep Outlook and Teams working, choose selective isolation.", "Write why, then select **Confirm**.", "Open **Action center** and check that it finished. When a device is offline, Defender keeps trying for three days."],
+   "undo": "On the same page, select **Release from isolation**."
+  },
+  "disable": {
+   "does": "Disables an account", "arrow": "locks out", "fits": ["identity"], "noun": "the account",
+   "effect": "Disabling it stops everything that signs in with it, services and scheduled jobs included, until someone enables it again.",
+   "ask": "Should {it} be locked out now?",
+   "go": ["someone else is using it, or could", "you know which services and jobs sign in with it", "its owner, or the on-call lead, knows"],
+   "leave": ["it is disabled already", "it is an emergency access account, or the last one with its admin role", "a new password and ended sessions would be enough"],
+   "check": "I know who can enable it again, and how to reach them.",
+   "how": ["In Defender, go to **Assets > Identities** and open {it}.", "Under **Actions**, select **Disable**.", "Select **Revoke session** too. A session that is already open can go on for a while after the account is disabled.", "Open **Action center** and check that both finished.", "For an app: in the Microsoft Entra admin center, go to **Entra ID > Enterprise apps > All applications**, open it, and under **Properties** set **Enabled for users to sign-in?** to **No**."],
+   "undo": "In the same place, select **Enable**. For an app, set the switch back to **Yes**."
+  },
+  "reset": {
+   "does": "Replaces sign-in details", "arrow": "signs out", "fits": ["identity"], "noun": "the account",
+   "effect": "Whatever uses its old password, key or session stops until it gets the new one.",
+   "ask": "Should the sign-in details of {it} be replaced now?",
+   "go": ["someone else may have them", "you know every place that uses them, and can put the new ones there", "the device they were stolen from is clean or cut off, so the new ones stay safe"],
+   "leave": ["they were already replaced after the attack", "a service uses them and nobody knows where: find that out first"],
+   "check": "I know every place that uses the old ones. There is no way back to them.",
+   "how": ["In Defender, go to **Assets > Identities** and open {it}.", "Under **Actions**, select **Force password change**. The person chooses a new password at the next sign-in.", "Select **Revoke session**, so that sessions opened with the old one end.", "For a service account, don't force a change: no person is there to make it. Set a new password in the directory and in the service, one right after the other.", "For a key, secret or certificate: make a new one, put it everywhere the old one is used, then delete the old one."],
+   "undo": "There is no way back to the old ones. If something stops, give it the new ones."
+  },
+  "restart": {
+   "does": "Updates or restarts a machine", "arrow": "interrupts", "fits": ["machine"], "noun": "the machine",
+   "effect": "Nobody can use it while it restarts, and some things may not start again by themselves.",
+   "ask": "Should {it} be updated or restarted now?",
+   "go": ["it can be away for a while, or something else takes over", "the update was tried on a less important machine first", "there is a recent backup or snapshot"],
+   "leave": ["the investigation still needs what is in its memory: a restart clears it", "it can wait for the next maintenance window"],
+   "check": "I know how to go back if it doesn't start properly.",
+   "how": ["Agree on a time with the owner of {it}.", "Save the evidence you still need. In Defender, its page has **Collect investigation package**.", "Make a backup or a snapshot.", "Install the update or restart the machine, then check that its work runs again."],
+   "undo": "Uninstall the update, or go back to the snapshot. What was in memory is gone."
+  },
+  "restrict": {
+   "does": "Restricts access", "arrow": "limits", "fits": ["machine", "identity"], "noun": "the asset",
+   "effect": "People and apps that lose access can't work with it until they get it back.",
+   "ask": "Should some people or apps lose the right to do this?",
+   "go": ["nobody approved what was done with it", "you know exactly who or what loses access"],
+   "leave": ["what was done had been approved: choose Not needed", "you can only take away more than you mean to"],
+   "check": "I wrote down who has which right today, so that I can give it back.",
+   "how": ["List who holds the right today, and through which role.", "Take it away from the ones that weren't approved, and from nobody else.", "Check with the owner of {it} that their work still runs."],
+   "undo": "Give the same role back to the same people. Write the list down before you start."
+  },
+  "block": {
+   "does": "Blocks something", "arrow": "blocks", "fits": [], "noun": "it",
+   "effect": "Everyone in the company who needs it loses it too.",
+   "unknown": "The cockpit can't tell who in your company uses it. Look that up before you block it.",
+   "ask": "Should {it} be blocked for everyone?",
+   "go": ["it was used in the attack", "nobody in the company needs it for their work"],
+   "leave": ["many others share it, such as an address of a cloud provider or a mail service", "it is one of your own addresses: Defender's indicators only take external ones", "it is blocked already"],
+   "check": "I know who can lift the block, and how to reach them.",
+   "how": ["For an address, a web domain or a file: in Defender, go to **Settings > Endpoints > Indicators** and add it. Give it an end date.", "For a sender, or a link or file in mail: go to **Email & collaboration > Policies & rules > Threat policies > Tenant Allow/Block Lists**.", "Write in the description which incident it is from, so that the next person knows why it is there.", "Check later that it works. Most devices follow within two hours, some take up to two days."],
+   "undo": "Delete the entry from the same list."
+  },
+  "remove": {
+   "does": "Removes or stops something", "arrow": "changes", "fits": ["machine", "identity"], "noun": "the asset",
+   "effect": "If what you remove is still needed there, that work stops.",
+   "ask": "Should this be removed or stopped now?",
+   "go": ["it belongs to the attacker, or nobody needs it", "a copy or a record of it has been kept as evidence"],
+   "leave": ["the investigation still needs it where it is", "you can't tell whether something normal uses it"],
+   "check": "I know how to put it back if something normal turns out to need it.",
+   "how": ["Keep the evidence first: write down its name, place and hash, or keep a copy.", "For a file: in Defender, open the page of the file and select **Stop and Quarantine File**. It works on every device where the file was seen in the last 30 days.", "For anything else, such as an app, a scheduled task or a rule: remove it where it was found, and nowhere else.", "Open **Action center** and check that it finished."],
+   "undo": "A quarantined file can be restored. Anything else comes back from the copy you kept."
+  },
+  "restore": {
+   "does": "Brings something back", "arrow": "brings back", "fits": ["machine", "identity"], "noun": "it",
+   "effect": "If the attacker still has a way in, it opens again.",
+   "ask": "Should {it} go back into use now?",
+   "go": ["it is known how the attacker got in, and that way is closed", "passwords and keys that were on it have been replaced", "its owner is ready to check that it works"],
+   "leave": ["the investigation still needs it the way it is", "nobody can say how the attacker got in"],
+   "check": "I know what to watch for, and how to cut it off again.",
+   "how": ["For a device: in Defender, open its page and select **Release from isolation**.", "For an account: go to **Assets > Identities**, open it, and under **Actions** select **Enable**.", "For something that is rebuilt: use a backup from before the attack.", "Watch it closely for the first days."],
+   "undo": "Cut it off again in the same place: **Isolate device** for a device, **Disable** for an account."
+  },
+  "setting": {
+   "does": "Changes a setting", "arrow": "applies to", "fits": [], "noun": "it",
+   "effect": "If something depends on the old setting, it stops working.",
+   "ask": "Should this setting be changed now?",
+   "go": ["you know which machines and people it applies to", "it was tried on a small group first"],
+   "leave": ["it is set that way already", "it can lock people out, and nobody has tested it", "something you can't do without still needs the old setting"],
+   "check": "I wrote down the old setting, and I can put it back.",
+   "how": ["Write down how it is set today.", "Start with a test mode where there is one. A Conditional Access policy, for example, has **Report-only**.", "Turn it on for a small group. After a day, look at what failed.", "Then turn it on for everyone it is meant for."],
+   "undo": "Put the old setting back."
+  },
+  "change": {
+   "does": "Changes something", "arrow": "changes", "fits": [], "noun": "it",
+   "effect": "The cockpit doesn't know this kind of action. Find out what it could stop before you start.",
+   "ask": "Should this be done now?",
+   "go": ["you know which machines and people it touches", "their owners, or the on-call lead, know"],
+   "leave": ["you can't tell what it would stop", "it has been done already"],
+   "check": "I know how to undo it.",
+   "how": ["Write down how things are now, so that you can put them back.", "Do it for one asset first, and check that its work still runs.", "Then do the rest."],
+   "undo": "Put back what you wrote down."
+  },
+  "detection": {
+   "does": "Adds a detection", "arrow": "watches", "fits": [], "noun": "it",
+   "safe": "It adds a rule that watches. No device or account changes.",
+   "ask": "Should this detection go live?",
+   "go": ["it finds what it should, without burying you in results", "someone will look at its alerts"],
+   "leave": ["another rule already catches the same thing"],
+   "how": ["Open the report this step comes from. If it has a draft under **Detections drafted for you**, select **Review and deploy in Defender**.", "If it has none: in Defender, go to **Advanced hunting**, write and run the query, then select **Create detection rule**.", "Look at what the query finds today, and leave out what is normal for you.", "Save the rule. Leave its automated actions off until you trust it: they can isolate devices by themselves."],
+   "undo": "In Defender, go to **Investigation & response > Detection > Custom detection rules**, open the rule and select **Turn off**."
+  },
+  "confirm": {
+   "does": "Asks you to check something", "head": "What you have to find out",
+   "safe": "This step only asks you to find something out.",
+   "ask": "{step}",
+   "left": ["If it is confirmed", "Mark this step done.", "Look through the other steps below: some may no longer be needed."],
+   "right": ["If it isn't, or nobody can say", "Assume that the answer is no.", "Go on with the other steps below."]
+  },
+  "find": {
+   "does": "Asks you to look into something", "head": "What you have to find out",
+   "safe": "This step only asks you to find something out.",
+   "ask": "{step}",
+   "left": ["When you know", "Write it down where your team will see it, such as the incident in Defender.", "Mark this step done.", "Look through the other steps below: the answer can make one of them urgent, or unneeded."],
+   "right": ["If you can't find out", "Write that down too. An open question is worth knowing.", "Go on with the other steps below."]
+  },
+  "leave": {
+   "does": "Asks you to leave things as they are", "head": "What you have to keep as it is",
+   "safe": "This step asks you to leave things as they are.",
+   "ask": "{step}",
+   "left": ["Until it is decided", "Don't restart, change or clean anything it is about.", "Tell the people who could, so that nobody does it by accident."],
+   "right": ["You are done when", "the person who decides has said so", "or another step in this list replaces it"]
+  },
+  "tell": {
+   "does": "Asks you to pass something on", "head": "What you have to pass on",
+   "safe": "This step asks you to tell someone, or to write something down.",
+   "ask": "{step}",
+   "left": ["Say", "what happened, and which assets it is about", "what you need from them, and by when"],
+   "right": ["Keep in mind", "If the attacker could be reading mail or chat, call instead.", "Write down who you told, and when."]
+  }
+ }
+}

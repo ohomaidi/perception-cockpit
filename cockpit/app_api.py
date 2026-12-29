@@ -1,16 +1,16 @@
-"""Backend for the customer app: Today, Results, To do and Run an agent."""
+"""Backend for the customer app: Today, Results, To do and its steps, and Run an agent."""
 import hashlib
 import json
 import re
 import time
 from datetime import datetime, timedelta, timezone
 
-from . import access, briefing, config, prices, schedule, schedule_api, sources
+from . import access, assets, briefing, config, prices, risk, schedule, schedule_api, sources
 from .actions import Actions
 
 TODO_SCHEMA = """CREATE TABLE IF NOT EXISTS todo(
   id TEXT PRIMARY KEY, session_id TEXT, title TEXT, detail TEXT, owner TEXT, status TEXT DEFAULT 'open',
-  created_at TEXT, updated_at TEXT, note TEXT, who TEXT);"""
+  created_at TEXT, updated_at TEXT, note TEXT, who TEXT, go_ahead TEXT);"""
 _CACHE = {}
 TERMINAL = ("succeeded", "failed", "cancelled", "canceled")
 BUCKETS = [("now", "Do now", "From confirmed threats and incident investigations."),
@@ -42,14 +42,9 @@ URGENT = re.compile(r"\b(immediately|urgent(ly)?|critical(ly)?|as soon as possib
 CONTAIN = re.compile(r"^\s*(contain|isolate|revoke|reset|disable|block|quarantine|rotate|remove|terminate|suspend|evict|kill)\b", re.I)
 
 
-def critical_of(store, b, text):
-    """Why a recommended step is critical (shown with a red !), or None."""
-    from . import assets
-    crowns = [a["n"] for a in assets.catalog(store)["assets"] if a.get("crown")]
-    low = text.lower()
-    hit = next((n for n in crowns if n.lower() in low), None)
-    if hit:
-        return f"Touches crown jewel {hit}"
+def critical_of(b, text):
+    """Why a recommended step comes first (shown with a red !), or None. Touching a crown jewel is no reason to hurry: such a
+    step shows how critical the asset is instead, and its page slows people down."""
     if URGENT.search(text):
         return "The agent marked this as urgent"
     if b and b.get("verdict") and "true" in b["verdict"]["label"].lower() and CONTAIN.search(text.split(". ")[0]):
@@ -71,6 +66,7 @@ def init(store):
     with store.lock:
         store.db.executescript(TODO_SCHEMA)
     store.add_column("todo", "who")
+    store.add_column("todo", "go_ahead")
 
 
 def _now():
@@ -97,8 +93,10 @@ def brief(store, sid):
         pass
     b = briefing.build(s, outs, runs, inc)
     b["running"] = s.get("status") not in ("succeeded", "failed", "cancelled", "canceled") and not s.get("finalized")
-    for a in b["actions"]:
-        a["critical"] = critical_of(store, b, a["title"] + " " + a.get("detail", ""))
+    i = b["input"]
+    b["incident"] = str(i["value"]) if i.get("type") in ("defenderIncidentId", None) and str(i.get("value") or "").isdigit() else None
+    for n, a in enumerate(b["actions"], 1):
+        a.update(n=n, critical=critical_of(b, a["title"] + " " + a.get("detail", "")))
     b["actions"].sort(key=lambda a: not a["critical"])  # critical steps first
     _CACHE[key] = b
     if s.get("finalized"):
@@ -106,9 +104,13 @@ def brief(store, sid):
     return b
 
 
+def todo_id(sid, title):
+    return hashlib.sha1((sid + title).encode()).hexdigest()[:12]
+
+
 def _sync_todo(store, b):
     for a in b["actions"]:
-        tid = hashlib.sha1((b["id"] + a["title"]).encode()).hexdigest()[:12]
+        tid = todo_id(b["id"], a["title"])
         if not store.q("SELECT 1 FROM todo WHERE id=?", (tid,)):
             store.x("INSERT INTO todo(id, session_id, title, detail, owner, status, created_at, updated_at) VALUES(?,?,?,?,?,?,?,?)",
                     (tid, b["id"], a["title"], a["detail"], a["owner"], "open", b.get("finished") or _now(), _now()))
@@ -137,7 +139,7 @@ def results(store, category=None, q=None, limit=60):
 
 
 def todo(store, status="open", owner=None):
-    """The to-do list as a SOC lead reads it: three priority buckets, duplicates folded, filter by owner."""
+    """The to-do list as a SOC lead reads it: three priority buckets, filter by owner. A step several reports give for one incident is shown once."""
     for r in store.q("SELECT id FROM sessions WHERE finalized=1"):
         brief(store, r["id"])
     rows = [dict(r) for r in (store.q("SELECT * FROM todo WHERE status=? ORDER BY created_at DESC", (status,)) if status != "all"
@@ -147,14 +149,16 @@ def todo(store, status="open", owner=None):
         owners[r["owner"]] = owners.get(r["owner"], 0) + 1
     if owner:
         rows = [r for r in rows if r["owner"] == owner]
-    seen, items = {}, []
+    seen, items, covers, near = {}, [], _covers(store), {}
     for r in rows:
-        k = _norm(r["title"])
+        b = brief(store, r["session_id"])
+        inc = _incident(b, covers)
+        k = inc, _norm(r["title"])
         if k in seen:
             seen[k]["also"] += 1
             continue
-        b = brief(store, r["session_id"])
-        r.update(source=b["title"] if b else "", bucket=_bucket(b), also=0, critical=critical_of(store, b, r["title"] + " " + (r["detail"] or "")))
+        r.pop("go_ahead", None)
+        r.update(source=b["title"] if b else "", bucket=_bucket(b), also=0, critical=critical_of(b, r["title"] + " " + (r["detail"] or "")), asset=_top(store, r, inc, near))
         seen[k] = r
         items.append(r)
     buckets = [{"key": k, "label": lbl, "hint": hint, "items": sorted([i for i in items if i["bucket"] == k], key=lambda i: not i["critical"])} for k, lbl, hint in BUCKETS]
@@ -166,16 +170,205 @@ def todo(store, status="open", owner=None):
 def set_todo(store, tid, status, note=None):
     if status not in ("open", "done", "dismissed"):
         raise ValueError("status must be open, done or dismissed")
+    page = step(store, tid, fresh=12 * 3600) if status == "done" else None      # what was measured when the page was opened still counts
+    if page and page["locked"]:
+        raise Held(f"{risk.TITLES['stop']}: {page['warning']['text']}")
     by = access.who() if status != "open" else None
-    store.x("UPDATE todo SET status=?, note=COALESCE(?, note), updated_at=?, who=? WHERE id=?", (status, note, _now(), by, tid))
-    # the same recommendation often comes from several reports: settle all of its copies together
-    me = store.q("SELECT title, status FROM todo WHERE id=?", (tid,))
+    fields = "status=?, updated_at=?, who=?" + (", go_ahead=NULL" if status == "open" else "")
+    store.x(f"UPDATE todo SET {fields}, note=COALESCE(?, note) WHERE id=?", (status, _now(), by, note, tid))
+    # several reports on one incident often recommend the same step: settle its copies together. The same words about another
+    # incident are about other assets, so that step stays.
+    me, copies = store.q("SELECT title, session_id FROM todo WHERE id=?", (tid,)), 0
     if me:
-        k = _norm(me[0]["title"])
-        for r in store.q("SELECT id, title FROM todo WHERE status!=? AND id!=?", (status, tid)):
-            if _norm(r["title"]) == k:
-                store.x("UPDATE todo SET status=?, updated_at=?, who=? WHERE id=?", (status, _now(), by, r["id"]))
-    return {"ok": True}
+        k, covers = _norm(me[0]["title"]), _covers(store)
+        inc = _incident(brief(store, me[0]["session_id"]), covers)
+        for r in store.q("SELECT id, title, session_id FROM todo WHERE status!=? AND id!=?", (status, tid)):
+            if _norm(r["title"]) == k and _incident(brief(store, r["session_id"]), covers) == inc:
+                store.x(f"UPDATE todo SET {fields} WHERE id=?", (status, _now(), by, r["id"]))
+                copies += 1
+    return {"ok": True, "copies": copies}
+
+
+# ---------------------------------------------------------------- one step: what to decide, the assets it touches, how careful to be
+MEASURED, SHOWN, NEARBY = 20, 6, 9      # assets of a step that are measured, that are drawn, and others from its incident
+
+
+class Held(ValueError):
+    """A step that can't be finished yet: it is risky, and this person hasn't gone through the check on its page."""
+
+
+def _covers(store):
+    """The incident each report is about, as the watchdog matched them: also reports that started from an alert."""
+    return {sid: r["id"] for r in store.q("SELECT id, covered_by FROM incidents") for sid in json.loads(r["covered_by"] or "[]")}
+
+
+def _incident(b, covers):
+    return b["incident"] or covers.get(b["id"]) if b else None
+
+
+def _likely(own, fits, title):
+    """The assets of an incident that a step probably means when it names none: of the kind its words point to, and of those the
+    ones that Defender says were hit."""
+    means = risk.points(title)
+    group = "machine" if means == "machine" else "identity" if means else None
+    xs = next((xs for g in ([group] if group in fits else fits) if (xs := [a for a in own.all if assets.group(a) == g])), [])
+    xs = [a for a in xs if assets.group(a) != "identity" or (assets.what(a) == "Account") != (means == "app")] or xs
+    return next((hit for r in ("compromised", "attacked") if (hit := [a for a in xs if r in a["roles"]])), xs)
+
+
+def _look(store, t, inc, near):
+    """What a step asks for, and which assets it is about: the ones it tells the reader to act on, else the ones it names. For an
+    action that fits none of them, the ones in its incident that do fit, as a guess. near: the assets of incidents already read.
+
+    on, rest and others hold (asset, how the step writes it, whether the step names it). clear: the step says itself what to act on.
+    lost: the actions no asset is known for. left: how many more assets the incident has than the cockpit keeps."""
+    if inc not in near:
+        near[inc] = assets.of_incident(store, inc)
+    own, left = near[inc]
+    find = lambda text: assets.named(store, text, own)
+    there = lambda a, xs: any(a is x[0] for x in xs)
+    kinds, acts = risk.read(t["title"], t["detail"] or "", lambda text: {assets.group(a) for a, _ in find(text)})
+    said, fits, lost = find(f"{t['title']} . {t['detail'] or ''}"), {k: risk.KINDS[k].get("fits", ()) for k in kinds}, []
+    # an address or a storage account can be what any single action is about; otherwise a machine is isolated and an account is reset
+    suits = lambda a, groups: not groups or assets.group(a) in groups or (assets.group(a) == "other" and len(kinds) == 1)
+    wanted = {g for f in fits.values() for g in f}
+    on = [(a, w, True) for a, w in find(acts) if suits(a, wanted)]
+    clear = bool(on)
+    on = on or [(a, w, True) for a, w in said if not wanted or assets.group(a) in wanted]
+    for k, f in fits.items():
+        if not f or any(suits(a, f) for a, *_ in on):
+            continue
+        likely = _likely(own, f, t["title"])
+        on += [(a, "", False) for a in likely if not there(a, on)]
+        if not likely:
+            lost.append(k)
+    rest = [(a, w, True) for a, w in said if not there(a, on)]
+    others = [(a, "", False) for a in own.all if not there(a, on) and not there(a, rest)]
+    return {"kinds": kinds, "on": on, "clear": clear, "rest": rest, "others": others, "left": left, "lost": lost}
+
+
+def _seen(store, found):
+    """Assets with what the page needs to know, the most critical first. label: the name, as the step writes it. it: the same in a sentence."""
+    out = []
+    for a, w, named in found:
+        label, kind = w if w and (" " in w or "." not in w.split("@")[0]) else assets.short(a), assets.what(a)
+        out.append({**a, **assets.rate(store, a), "label": label, "it": f"{label}'s account" if kind == "Account" and " " in label else label, "named": named, "group": assets.group(a), "type": kind})
+    return sorted(out, key=lambda a: -(3.5 if a["level"] is None else a["level"]))
+
+
+def _top(store, t, inc, near):
+    """The asset that makes a step worth a second look, for the list: level 4 or 5."""
+    a = next(iter(_seen(store, _look(store, t, inc, near)["on"])), None)
+    return {k: a[k] for k in ("label", "level", "type", "named", "why")} if a and (a["level"] or 0) >= 4 else None
+
+
+def _join(names):
+    return names[0] if len(names) == 1 else f"{', '.join(names[:-1])} and {names[-1]}" if len(names) < 4 else f"{names[0]} and {len(names) - 1} others"
+
+
+def _stops(a, clear):
+    """The check that makes someone find out what stops working."""
+    if not a or not clear or not a["named"]:
+        return "I know which asset this is about, and what stops working."
+    n, use = risk.crowd(a), a.get("use") or {}
+    if n and a["group"] == "identity":
+        return f"I know what stops working: it is used on {n}."
+    if n:
+        return f"I know what stops working: {n} {'use' if use['people'] + use['machines'] > 1 else 'uses'} it."
+    return "I know what stops working, even though nobody used it in the last 24 hours." if use.get("state") == "quiet" else f"I found out {'where it is used' if a['group'] == 'identity' else 'who uses it'}, because the cockpit can't tell."
+
+
+def step(store, tid, ask=False, fresh=900):
+    """Everything the page of one step shows. ask: have Defender count who uses its assets, which takes a few seconds; without it,
+    only what was measured in the last `fresh` seconds counts."""
+    t = store.q("SELECT * FROM todo WHERE id=?", (tid,))
+    if not t:
+        return None
+    t, covers, near = t[0], _covers(store), {}
+    b = brief(store, t["session_id"])
+    inc = _incident(b, covers)
+    look = _look(store, t, inc, near)
+    kinds, clear = look["kinds"], look["clear"]
+    on, rest, others = (_seen(store, look[x]) for x in ("on", "rest", "others"))
+    assets.measure([*on[:MEASURED], *rest, *others[:NEARBY]], ask, fresh)
+    for a in on[MEASURED:]:
+        a["use"] = {"state": "unknown", "why": "this step is about more assets than the cockpit measures at once"}
+    w, changes = risk.warn(kinds, on, rest, bool(others), look["lost"]), kinds[0] in risk.CHANGES
+    at = w.pop("at")
+    g = risk.guide(kinds, at)
+
+    def fill(text, guide=g):
+        mine = [a["it"] for a in on if a["named"] and (len(kinds) == 1 or a["group"] in guide.get("fits", ()) or not guide.get("fits"))]
+        return text.replace("{it}", _join(mine) if mine else guide.get("noun", "it")).replace("{step}", t["detail"] if risk.asks(t["detail"]) else t["title"]).replace("{stops}", _stops(at, clear))
+
+    gone, risky = json.loads(t["go_ahead"] or "[]"), w["worst"] == "stop" and t["status"] == "open"
+    locked = risky and not any(x["who"] == access.who() for x in gone)
+    typed = [a for a in on if not clear or not a["named"] or risk.careful(a["level"], (a.get("use") or {}).get("state")) == "stop"]
+    show = lambda a: {**{k: a.get(k) for k in ("label", "name", "type", "named", "level", "rating", "why", "use", "roles")}, "arrow": risk.guide(kinds, a).get("arrow")}
+    v = (b or {}).get("verdict") or {}
+    real = "true" in v.get("label", "").lower()
+    steps, place = _steps(store, t, b, inc, covers, near)
+    before = [s for s in steps if place and s["n"] and s["n"] < place["n"] and s["status"] == "open" and s["asks"]]
+    where = next((r["url"] for r in store.q("SELECT url FROM incidents WHERE id=?", (inc,))), None)
+    return {
+        **{k: t[k] for k in ("id", "title", "detail", "owner", "status", "who", "created_at", "updated_at")}, "critical": critical_of(b, t["title"] + " " + (t["detail"] or "")),
+        "report": {"id": t["session_id"], "title": b["title"] if b else ""}, "incident": inc, "incident_url": where, "url": (b or {}).get("url"), "place": place,
+        "warning": w, "changes": changes, "does": [risk.KINDS[k]["does"] for k in kinds], "head": g.get("head", "What you have to decide"), "ask": fill(g["ask"]),
+        "go": [fill(x) for x in g.get("go", [])], "leave": [fill(x) for x in g.get("leave", [])], "left": g.get("left"), "right": g.get("right"),
+        "hurry": f"the agents confirmed this as a real threat{', with ' + v['confidence'].lower() + ' confidence' if v.get('confidence') else ''}" if real and changes else None,
+        "first": [{k: s[k] for k in ("id", "title")} for s in before[:3]] if changes else [],
+        "assets": [show(a) for a in on[:SHOWN]], "more_assets": len(on[SHOWN:]), "mentioned": [show(a) for a in rest],
+        "others": [show(a) for a in others[:NEARBY]], "more_others": len(others[NEARBY:]) + look["left"],
+        "measuring": any(a.get("use") is None for a in [*on, *rest, *others[:NEARBY]]),
+        "locked": locked, "gone": gone,
+        "gate": {"names": {f: a["label"] for a in typed for f in (a["label"].lower(), *assets.forms(a))}, "name": at["label"] if clear and at["named"] else None,
+                 "checks": [fill(x) for x in (*risk.GUIDES["checks"], g["check"])]} if locked else None,
+        "how": [] if locked or "head" in g else [{"does": x["does"], "how": [fill(s, x) for s in x["how"]], "undo": fill(x["undo"], x)} for x in (risk.KINDS[k] for k in kinds) if "how" in x],
+        "steps": [{k: s[k] for k in ("id", "title", "status", "who", "asset")} for s in steps]}
+
+
+def _steps(store, t, b, inc, covers, near):
+    """The other steps of this report, then those of other reports on the same incident; and where this step comes in its report."""
+    rows = {r["id"]: r for r in store.q("SELECT id, session_id, title, detail, status, who FROM todo ORDER BY created_at DESC")}
+    mine = sorted((b or {}).get("actions") or [], key=lambda a: a["n"])
+    out, had, place = [], {_norm(t["title"])}, None
+    line = lambda r, n: {**r, "n": n, "asks": risk.read(r["title"], r["detail"] or "")[0][0] in ("confirm", "find"), "asset": _top(store, r, inc, near)}
+    for a in mine:
+        r = rows.get(todo_id(b["id"], a["title"]))
+        if r and r["id"] == t["id"]:
+            place = {"n": a["n"], "of": len(mine)}
+        elif r:
+            had.add(_norm(r["title"]))
+            out.append(line(r, a["n"]))
+    for r in rows.values() if inc else ():
+        if r["session_id"] != t["session_id"] and _norm(r["title"]) not in had and _incident(brief(store, r["session_id"]), covers) == inc:
+            had.add(_norm(r["title"]))
+            out.append(line(r, None))
+    return out[:30], place
+
+
+def go_ahead(store, tid, said):
+    """Someone went through the check of a risky step: note who, why, and what the asset looked like. It opens the step for them only."""
+    page = step(store, tid, fresh=12 * 3600)
+    if not page:
+        raise ValueError("This step no longer exists.")
+    g, name, why = page["gate"], str(said.get("name") or "").strip(), re.sub(r"\s+", " ", str(said.get("why") or "")).strip()[:300]
+    if not g:
+        return {"ok": True}                                       # it isn't risky any more, or this person did it already
+    if said.get("checks") != len(g["checks"]):
+        raise ValueError("Go through every check first.")
+    if name.lower() not in g["names"]:
+        raise ValueError(f"That isn't the name of the asset. Type {g['name']}." if g["name"] else "That isn't one of the assets listed here.")
+    if len(why) < 5:
+        raise ValueError("Say why in a few words. The next person needs to understand it.")
+    asset = g["names"][name.lower()]
+    a = next((a for a in page["assets"] if a["label"] == asset), {})
+    level, use = a.get("level"), a.get("use") or {}
+    note = {"who": access.who(), "t": _now(), "asset": asset, "why": why, "level": level, "use": {k: use.get(k) for k in ("state", "people", "machines")}}
+    with store.lock:
+        old = json.loads(store.q("SELECT go_ahead FROM todo WHERE id=?", (tid,))[0]["go_ahead"] or "[]")
+        store.x("UPDATE todo SET go_ahead=? WHERE id=?", (json.dumps([x for x in old if x["who"] != note["who"]] + [note]), tid))
+    return {"ok": True, "logged": f"{page['title']} · {asset}" + (f", level {level}" if level else "") + f": {why}"}
 
 
 # ---------------------------------------------------------------- today

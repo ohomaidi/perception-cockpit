@@ -30,22 +30,38 @@ def _times(inc):
     if inc.get("status") == "resolved":
         rs = [a.get("resolvedDateTime") for a in al if a.get("resolvedDateTime")]
         resolved = max(rs) if rs else inc.get("lastUpdateDateTime")
-    return {"first_activity": first, "resolved_at": resolved, "assets": _assets(al)}
+    found = _assets(al)
+    more = {"assets_left_out": len(found) - MOST_ASSETS} if len(found) > MOST_ASSETS else {}
+    return {"first_activity": first, "resolved_at": resolved, "assets": found[:MOST_ASSETS], **more}
+
+
+MOST_ASSETS = 100        # kept per incident; devices and accounts first, IP addresses last
+_FIRST = ("device", "identity", "workload", "ip")
 
 
 def _assets(alerts):
-    """Names of the endpoints, identities and workloads in an incident's alert evidence (for highlighting in reports)."""
+    """The endpoints, identities and workloads in an incident's alert evidence: their names (for highlighting in reports), and
+    what a step about them needs: what people call them, Defender's IDs, tags, and the part each one played in the attack."""
     out = {}
     for a in alerts:
         for e in a.get("evidence") or []:
             t = (e.get("@odata.type") or "").rsplit(".", 1)[-1]
-            ua = e.get("userAccount") or {}
-            for name, kind in ((e.get("deviceDnsName") or e.get("hostName"), "device"), (ua.get("userPrincipalName"), "identity"),
-                               (ua.get("accountName") if t == "userEvidence" else None, "identity"), (e.get("resourceName"), "workload"),
-                               (e.get("mailboxPrimaryAddress"), "identity"), (e.get("ipAddress"), "ip"), (e.get("displayName") if t in ("cloudApplicationEvidence", "servicePrincipalEvidence") else None, "workload")):
-                if name and len(str(name)) >= 3:
-                    out[str(name)] = kind
-    return [{"n": k, "t": v} for k, v in list(out.items())[:40]]
+            ua, app = e.get("userAccount") or {}, t in ("cloudApplicationEvidence", "servicePrincipalEvidence")
+            machine, account = [e.get("mdeDeviceId"), e.get("azureAdDeviceId"), (e.get("vmMetadata") or {}).get("resourceId")], [ua.get("azureAdUserId"), ua.get("userSid")]
+            for name, kind, ids in ((e.get("deviceDnsName") or e.get("hostName"), "device", machine), (ua.get("userPrincipalName"), "identity", account),
+                                    (ua.get("accountName") if t == "userEvidence" else None, "identity", account), (e.get("resourceName"), "workload", [e.get("resourceId")]),
+                                    (e.get("mailboxPrimaryAddress"), "identity", account), (e.get("ipAddress"), "ip", []), (e.get("displayName") if app else None, "workload", [e.get("servicePrincipalObjectId")])):
+                if not name or len(str(name)) < 3:
+                    continue
+                x = out.setdefault(str(name), {"n": str(name), "t": kind})
+                x["t"] = min(x["t"], kind, key=_FIRST.index)            # a virtual machine can be both a cloud resource and a device
+                own = kind != "identity" or t in ("userEvidence", "mailboxEvidence")     # a process also names an account: its tags and role are not the account's
+                for k, new in (("ids", ids), ("tags", e.get("tags") if own else None), ("roles", e.get("roles") if own else None), ("what", ["app"] if app else None),
+                               ("called", [ua.get("displayName")] if kind == "identity" else None)):
+                    new = [str(v) for v in new or [] if v and str(v) not in x.get(k, [])]
+                    if new:
+                        x[k] = (x.get(k, []) + new)[:12]
+    return sorted(out.values(), key=lambda x: _FIRST.index(x["t"]))
 
 
 def _parse(ts):

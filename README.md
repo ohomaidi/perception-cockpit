@@ -26,7 +26,9 @@ Each report opens with the answer and what to do about it. Critical steps carry 
 
 ### One to-do list for every team
 
-Steps from all the reports, most urgent first, without duplicates. Filter by the team that owns them.
+Steps from all the reports, most urgent first. A step that several reports give for the same incident is shown once. Filter by the team that owns them.
+
+Open a step to see what you have to decide, which assets it touches, how critical and how busy each one is, and how to do it and undo it. Before a step that could stop something important, such as isolating a busy domain controller, the page asks you to stop and check: three checks, the name of the asset and a reason, which is kept in the activity log.
 
 ![To do](docs/images/todo.jpg)
 
@@ -116,6 +118,7 @@ python3 run.py --once                   # one poll, print agent states, exit
 | Part | File | What it does |
 |---|---|---|
 | App | web/app.html, cockpit/app_api.py | Today (what needs you, what's running, what's next), Results, To do, Schedule, and Run an agent. The home page |
+| To-do steps | cockpit/risk.py, cockpit/step_guides.json, cockpit/assets.py | The page of one step: what kind of action its title asks for, what to say about it, which assets it is about, how critical (Defender's ratings) and how busy they are (counts from Defender's hunting data), and the warning that follows. The texts are in step_guides.json. Checked by tests/test_todo.py |
 | Briefings | cockpit/briefing.py | Turns Perception's markdown reports into a briefing: verdict, what to do (with owner), findings, risks, drafted detections with a Detection Wizard link, and the full reports formatted |
 | Live view | web/show.html at /live | The 3D show for wall screens and demos |
 | Setup wizard | web/setup.html, cockpit/setup_api.py | Connection checks, admin consent, Perception sign-in, agent-permission fix, the questionnaire, plan review, apply |

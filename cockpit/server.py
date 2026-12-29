@@ -538,9 +538,8 @@ def make_handler(store, collector, watchdog, actions=None):
                         b = app_api.brief(store, p.rsplit("/", 1)[1])
                         if not b:
                             return self._json({"error": "not found"}, 404)
-                        import hashlib
                         st = {r["id"]: r["status"] for r in store.q("SELECT id, status FROM todo WHERE session_id=?", (b["id"],))}
-                        b = {**b, "actions": [{**a, "todo": (tid := hashlib.sha1((b["id"] + a["title"]).encode()).hexdigest()[:12]), "todo_status": st.get(tid, "open")} for a in b["actions"]]}
+                        b = {**b, "actions": [{**a, "todo": (tid := app_api.todo_id(b["id"], a["title"])), "todo_status": st.get(tid, "open")} for a in b["actions"]]}
                         return self._json(b)
                     if p == "/api/app/summary":
                         from . import summary
@@ -552,6 +551,9 @@ def make_handler(store, collector, watchdog, actions=None):
                         return self._json(assets.catalog(store))
                     if p == "/api/app/todo":
                         return self._json(app_api.todo(store, qs.get("status", "open"), qs.get("owner") or None))
+                    if p.startswith("/api/app/todo/"):       # one step; /activity also has Defender count who uses its assets
+                        s = app_api.step(store, p.split("/")[4], ask=p.endswith("/activity"))
+                        return self._json(s) if s else self._json({"error": "not found"}, 404)
                     if p == "/api/app/tasks":
                         return self._json(app_api.tasks(collector.mcp))
                     if p == "/api/app/articles":
@@ -710,7 +712,15 @@ def make_handler(store, collector, watchdog, actions=None):
                         return self._json(app_api.ack(store, keys))
                     if u.path.startswith("/api/app/todo/"):
                         tid = u.path.rsplit("/", 1)[1]
-                        r = app_api.set_todo(store, tid, body.get("status"), body.get("note"))
+                        if body.get("go_ahead"):
+                            r = app_api.go_ahead(store, tid, body["go_ahead"])
+                            if r.get("logged"):
+                                access.record(store, "Went ahead with a risky step", r["logged"])
+                            return self._json({"ok": True})
+                        try:
+                            r = app_api.set_todo(store, tid, body.get("status"), body.get("note"))
+                        except app_api.Held as e:
+                            return self._json({"error": "go_ahead", "detail": str(e)}, 409)
                         t_ = store.q("SELECT title FROM todo WHERE id=?", (tid,))
                         access.record(store, {"done": "Finished a step", "dismissed": "Marked a step as not needed"}.get(body.get("status"), "Reopened a step"), t_[0]["title"] if t_ else tid)
                         return self._json(r)

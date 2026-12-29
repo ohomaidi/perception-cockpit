@@ -100,6 +100,25 @@ details.rep summary::-webkit-details-marker{display:none}details.rep summary .s{
 .tbl{width:100%;border-collapse:collapse;background:var(--panel);border:1px solid var(--line);border-radius:12px;overflow:hidden;font-size:13.5px}.tbl th{text-align:left;font-size:12px;color:var(--ink3);font-weight:600;padding:9px 12px;border-bottom:1px solid var(--line)}
 .tbl td{padding:9px 12px;border-bottom:1px solid var(--line)}.tbl tr:last-child td{border-bottom:0}.tbl .n{text-align:right;width:110px}.tbl tr[data-go]{cursor:pointer}.tbl tr[data-go]:hover td{background:var(--panel2)}
 .qry{margin-top:10px;white-space:pre-wrap;font-family:var(--mono);font-size:12px;background:var(--side);border:1px solid var(--line);border-radius:10px;padding:10px}
+/* one step: what to decide, the assets it touches, how careful to be */
+.todo .tt a{color:inherit;text-decoration:underline;text-decoration-color:rgba(var(--w),.35);text-underline-offset:3px}.todo .tt a:hover{text-decoration-color:currentColor}.st h2{font-size:24px;margin:6px 0 6px;line-height:1.25;overflow-wrap:anywhere}
+.st-warn{display:flex;gap:16px;align-items:flex-start;border:1px solid;border-radius:14px;padding:16px 18px;margin:18px 0 0}.st-warn .ic{font-size:26px;line-height:1.1;flex:none}.st-warn b.big{display:block;font-size:19px;margin-bottom:2px}.st-warn p{margin:0;overflow-wrap:anywhere}
+.st-warn.stop{background:rgba(var(--r),.12);border-color:rgba(var(--r),.5)}.st-warn.stop .big{color:var(--red-ink)}.st-warn.check{background:rgba(var(--am),.12);border-color:rgba(var(--am),.5)}.st-warn.check .big{color:var(--amber-ink)}
+.st-warn.low{background:rgba(var(--g),.09);border-color:rgba(var(--g),.35)}.st-warn.low .big{color:var(--green-ink)}.st-warn.none{background:rgba(var(--b),.08);border-color:rgba(var(--b),.3)}.st-warn.none .big{color:var(--blue-ink)}
+.st-q{font-size:19px;font-weight:600;margin:0 0 12px;line-height:1.35;overflow-wrap:anywhere}.st-two{display:grid;grid-template-columns:1fr 1fr;gap:18px}.st-two h3{font-size:13px;margin:0 0 4px}.st-two ul{margin:0;padding-left:18px;color:var(--ink2)}.st-two li{margin:4px 0}
+.st-said{border-left:3px solid var(--accent);padding:2px 0 2px 12px;margin:16px 0 0;color:var(--ink2);font-size:13px}.st-said b{color:var(--ink)}.st-said div{margin:3px 0}
+.st-map{display:flex;align-items:stretch}.st-lines{flex:1;min-width:0;display:flex;flex-direction:column;gap:10px}.st-line{display:flex;align-items:stretch}
+.st-node{border:1px solid var(--line);border-radius:14px;background:var(--panel);padding:14px 16px;min-width:0;overflow-wrap:anywhere}.st .meta{overflow-wrap:anywhere}.st .asset{white-space:normal;overflow-wrap:anywhere}.st .meta>*{min-width:0}.achip{max-width:100%;overflow:hidden;text-overflow:ellipsis}.st-node small{color:var(--ink3);font-size:12px;display:block}.st-step{display:flex;flex-direction:column;justify-content:center;width:150px;flex:none;background:rgba(var(--a),.1);border-color:rgba(var(--a),.4)}
+.st-arr{display:flex;flex-direction:column;align-items:center;justify-content:center;width:84px;flex:none;color:var(--ink3);font-size:12px;text-align:center}.st-arr i{font-style:normal;font-size:22px;line-height:1;color:var(--accent)}
+.st-asset{flex:1}.st-asset .nm{font-size:17px;font-weight:700;overflow-wrap:anywhere}.st-asset.l5{border:2px solid var(--red)}.st-asset.l4{border:2px solid var(--amber)}.st-asset.maybe{border-width:2px;border-style:dashed}
+.st-lv{display:flex;align-items:center;gap:8px;margin-top:8px;font-weight:600;font-size:13px}.st-lv .bars{display:inline-flex;gap:3px}.st-lv .bars i{width:16px;height:9px;border-radius:3px;background:var(--off)}.st-lv .bars .on{background:var(--blue)}.l5 .bars .on{background:var(--red)}.l4 .bars .on{background:var(--amber)}
+.st-fact{font-size:12.5px;color:var(--ink2);margin-top:4px;overflow-wrap:anywhere}.st-who{width:160px;flex:none;display:flex;flex-direction:column;justify-content:center}.st-who b{font-size:22px;line-height:1.2}
+.st-cap{font-size:12.5px;color:var(--ink3);margin:12px 0 0}.st-also{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin-top:10px}.st-also .st-node{padding:10px 12px}.st-also .nm{font-size:14px;font-weight:600}
+.st-gate{border:2px solid rgba(var(--r),.5)}.st-gate .ck{display:flex;gap:10px;align-items:flex-start;padding:6px 0;cursor:pointer}.st-gate .ck input{width:18px;height:18px;margin:2px 0 0;flex:none;accent-color:var(--accent)}
+.st-fields{display:grid;grid-template-columns:240px 1fr;gap:12px;align-items:end;margin:12px 0 14px}.st-fields label{font-size:12.5px;color:var(--ink2)}.st-fields input{margin-top:4px;color:var(--ink)}
+.st-how ol{margin:0;padding-left:20px}.st-how li{margin:5px 0}.st-how .undo{margin:12px 0 0;padding-top:12px;border-top:1px solid var(--line);color:var(--ink2);font-size:13px}.st-how:focus{outline:none}.st-lock{color:var(--ink2);text-align:center;padding:22px 16px}
+.st-acts{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-top:16px}.st-sib{display:flex;gap:10px;align-items:center;padding:9px 4px;border-bottom:1px solid var(--line)}.st-sib:last-child{border:0}.st-sib .g{flex:1;min-width:0}
+.st-sib .o{width:18px;height:18px;border-radius:50%;border:2px solid rgba(var(--a),.55);flex:none}.st-sib .o.d{background:var(--green);border-color:var(--green)}
 #printhead{display:none}
 .asset{color:var(--blue-ink);background:rgba(var(--b),.13);border-radius:4px;padding:0 4px;white-space:nowrap}
 .asset.crown{color:var(--blue-ink);background:rgba(var(--b),.18);box-shadow:inset 0 -2px 0 #F5C542;font-weight:700}
@@ -140,12 +159,14 @@ details.rep summary::-webkit-details-marker{display:none}details.rep summary .s{
  input,select{border-color:#bbb!important;background:#fff!important;color:#111!important}
  .status{border-left-width:4px!important}.need .bar{display:none}
  .asset{color:#0B4F8A!important;background:#E2F1FF!important;-webkit-print-color-adjust:exact;print-color-adjust:exact}.asset.crown{box-shadow:inset 0 -2px 0 #C99A00}
+ .st-warn,.st-node{background:#fff!important;border-color:#bbb!important;color:#111!important;break-inside:avoid}.st-fact,.st-cap,.st-two ul,.st-said,.st-arr,.st-node small,.st-how .undo{color:#444!important}.st-warn .big,.st .nm,.st-said b{color:#111!important}.st-lv .bars i{-webkit-print-color-adjust:exact;print-color-adjust:exact}
  .bang{background:#E0102A!important;color:#fff!important;-webkit-print-color-adjust:exact;print-color-adjust:exact}.todo.crit{border-left:3px solid #E0102A!important}.whyc{color:#B00018!important}}
 @media (max-width:900px){.shell{grid-template-columns:minmax(0,1fr);grid-template-rows:auto 1fr}
  nav{position:static;height:auto;flex-direction:row;align-items:center;gap:2px;padding:8px 10px;overflow-x:auto;border-right:0;border-bottom:1px solid var(--line)}.brand,.navsep,.navfoot #foot{display:none}.nav{flex:none;margin:0;padding:8px 10px;white-space:nowrap}.nav svg{display:none}.nav .n{margin-left:2px}.navfoot{margin:0 0 0 auto;flex:none}.ver{margin:0}
  .kgrid{grid-template-columns:1fr 1fr}.tbl{display:block;overflow-x:auto}
  .top{flex-wrap:wrap;gap:8px}.sheet{width:auto;max-width:calc(100vw - 20px)}
  .grid2,.grid3,.tasks{grid-template-columns:1fr}.page,.top{padding-left:16px;padding-right:16px}}
+@media (max-width:760px){.st-map,.st-line{flex-direction:column}.st-step,.st-who,.st-arr{width:auto}.st-arr{flex-direction:row;gap:8px;padding:8px 0}.st-arr i{transform:rotate(90deg)}.st-two,.st-also,.st-fields{grid-template-columns:minmax(0,1fr)}.st-sib{flex-wrap:wrap}}
 @media (max-width:560px){.need,.row,.irow{flex-wrap:wrap}.need .grow,.row .grow{flex:1 1 200px}.need .acts{width:100%;justify-content:flex-start;padding-left:18px}.row .t,.row .x{white-space:normal}.se-top{flex-wrap:wrap}.se-title{flex:1 1 180px}.se-body{padding-left:16px}.brand,.navfoot{display:none}#pmail{flex:1 1 100%}
  .top .btn{padding:7px 10px;font-size:12.5px}.top h1{font-size:18px}}
 </style>
@@ -262,20 +283,76 @@ async function pageBrief(id) { setTitle('Result'); const b = await get('/api/app
 function todoItem(a, extra) { const done = a.status !== 'open';
   return `<div class="todo ${done ? 'done' : ''} ${a.critical && !done ? 'crit' : ''} ${extra && extra.hid ? 'hid' : ''}" ${extra && extra.bucket ? `data-b="${esc(extra.bucket)}"` : ''}>
     ${done ? `<button class="chk on" data-todo="${esc(a.id)}" data-st="open" title="Reopen">✓</button>` : `<button class="chk" data-todo="${esc(a.id)}" data-st="done" title="Mark done">✓</button>`}
-    <div class="grow"><div class="tt">${a.critical && !done ? `<span class="bang" title="Critical: ${esc(a.critical)}">!</span>` : ''}${esc(a.title)}</div>${a.detail ? `<div class="dd">${esc(a.detail)}</div>` : ''}${a.critical && !done ? `<div class="whyc">Critical: ${esc(a.critical)}</div>` : ''}
-    <div class="tmeta"><span class="owner">${esc(a.owner)}</span>${a.source ? `<span>from <a href="#/results/${esc(a.session_id)}">${esc(a.source)}</a></span>` : ''}${a.created_at ? `<span>${when(a.created_at)}</span>` : ''}${a.also ? `<span>also in ${a.also} other report${a.also > 1 ? 's' : ''}</span>` : ''}${done ? `<span>${a.status === 'done' ? 'done' : 'not needed'}${a.who ? ' · ' + esc(a.who) : ''}</span>` : ''}</div></div>
+    <div class="grow"><div class="tt">${a.critical && !done ? `<span class="bang" title="Critical: ${esc(a.critical)}">!</span>` : ''}<a href="#/todo/${esc(a.id)}">${esc(a.title)}</a></div>${a.detail ? `<div class="dd">${esc(a.detail)}</div>` : ''}${a.critical && !done ? `<div class="whyc">Critical: ${esc(a.critical)}</div>` : ''}
+    <div class="tmeta"><span class="owner">${esc(a.owner)}</span>${done ? '' : aChip(a.asset)}${a.source ? `<span>from <a href="#/results/${esc(a.session_id)}">${esc(a.source)}</a></span>` : ''}${a.created_at ? `<span>${when(a.created_at)}</span>` : ''}${a.also ? `<span>also in ${a.also} other report${a.also > 1 ? 's' : ''}</span>` : ''}${done ? `<span>${a.status === 'done' ? 'done' : 'not needed'}${a.who ? ' · ' + esc(a.who) : ''}</span>` : ''}</div></div>
     ${done ? '' : `<button class="btn sm ghost" data-todo="${esc(a.id)}" data-st="dismissed">Not needed</button>`}</div>`; }
 
 let todoOwner = '';
 async function pageTodo() { setTitle('To do', 'To-do list' + (todoOwner ? ' · ' + todoOwner : '')); const d = await get(`/api/app/todo?status=${todoStatus}&owner=${encodeURIComponent(todoOwner)}`);
   const tabs = [['open', 'Open'], ['done', 'Done'], ['dismissed', 'Not needed']], total = d.owners.reduce((a, o) => a + o.n, 0);
-  $('#page').innerHTML = `<p class="muted" style="margin-top:0">The steps the agents recommended, most urgent first. The same step from several reports is shown once; ticking it settles every copy.</p><div class="legend noprint-not"><span><span class="asset a-device">asset name</span></span><span><span class="asset crown">👑 crown jewel</span></span><span><span class="bang">!</span>critical step, do first</span></div>
+  $('#page').innerHTML = `<p class="muted" style="margin-top:0">The steps the agents recommended, most urgent first. Open one to see what to decide and which assets it touches. When several reports on one incident recommend the same step, it is shown once, and ticking it settles every copy.</p><div class="legend noprint-not"><span><span class="asset a-device">asset name</span></span><span><span class="asset crown">👑 crown jewel</span></span><span><span class="bang">!</span>critical step, do first</span><span><span class="pill p-fail">level 5</span>most critical asset, think twice</span></div>
     <div class="chips">${tabs.map(([k, t]) => `<button class="chip ${todoStatus === k ? 'on' : ''}" data-tst="${k}">${t} · ${d.counts[k] || 0}</button>`).join('')}</div>
     <div class="chips owners"><span class="small muted" style="align-self:center;margin-right:4px">Team</span><button class="chip ${!todoOwner ? 'on' : ''}" data-own="">Everyone · ${total}</button>${d.owners.map(o => `<button class="chip ${todoOwner === o.owner ? 'on' : ''}" data-own="${esc(o.owner)}">${esc(o.owner)} · ${o.n}</button>`).join('')}</div>
     ${d.buckets.map(b => `<div class="bucket"><div class="bh"><b>${esc(b.label)}</b><span class="pill ${b.key === 'now' ? 'p-fail' : b.key === 'week' ? 'p-act' : 'p-done'}">${b.items.length}</span><span class="hint">${esc(b.hint)}</span></div>
       ${b.items.map((a, i) => todoItem(a, { hid: todoStatus === 'open' && i >= 6, bucket: b.key })).join('')}
       ${todoStatus === 'open' && b.items.length > 6 ? `<button class="btn sm ghost more" data-more="${esc(b.key)}">Show ${b.items.length - 6} more</button>` : ''}</div>`).join('') || `<div class="empty">${todoStatus === 'open' ? 'Nothing open. Well done.' : 'Nothing here.'}</div>`}`;  MD.decorate($('#page')); }
 
+/* ---------- one step: what to decide, the assets it touches, how careful to be (cockpit/risk.py) ---------- */
+let STEP = null, stepTurn = 0;
+const bold = s => esc(s).replace(/\*\*([^*]+)\*\*/g, '<b>$1</b>');      // only bold: an asset's name comes from an alert, so nothing in it may turn into a link
+const WARN = { stop: ['✋', 'stop'], check: ['⚠️', 'check'], low: ['✅', 'low'], none: ['🔎', 'none'], wait: ['⏳', 'none'] };
+const ATYPE = { Device: '🖥️', 'Virtual machine': '🖥️', Account: '👤', Group: '👥', 'Managed identity': '🪪', App: '🧩', 'IP address': '🌐', 'Storage account': '🗄️', 'Key vault': '🔑' };
+const aIcon = a => ATYPE[a.type] || '☁️', isId = a => ['Account', 'Group', 'Managed identity', 'App'].includes(a.type);
+const aChip = a => a ? `<span class="pill achip no-mark ${a.level === 5 ? 'p-fail' : 'p-act'}" title="${esc(a.why)}">${aIcon(a)} ${a.named ? '' : 'probably '}${esc(a.label)} · level ${a.level}</span>` : '';
+const aLevel = a => a.level == null ? '<div class="st-lv">Can\'t tell how critical</div>' : !a.level ? '<div class="st-lv">Not rated</div>'
+  : `<div class="st-lv"><span class="bars" aria-hidden="true">${[1, 2, 3, 4, 5].map(i => `<i${i <= a.level ? ' class="on"' : ''}></i>`).join('')}</span>Level ${a.level} · ${esc(a.rating)}</div>`;
+function aUse(a) { const u = a.use; if (!u) return '<div class="st-fact"><span class="pill p-done">Checking how busy it is…</span></div>';
+  const [c, l] = { busy: ['p-fail', 'Busy'], in_use: ['p-act', 'In use'], quiet: ['p-done', 'Quiet'] }[u.state] || ['p-done', 'Can\'t tell how busy'];
+  const more = u.state === 'quiet' ? `nobody ${isId(a) ? 'signed in with' : 'used'} it in the last 24 hours` : u.state === 'unknown' ? u.why : u.seen ? 'last seen ' + when(u.seen) : '';
+  return `<div class="st-fact"><span class="pill ${c}">${l}</span> ${esc(more)}</div>${u.isolated ? '<div class="st-fact"><span class="pill p-run">Isolated already</span> according to Defender</div>' : ''}`; }
+function aCard(a, note, maybe, small) { const role = ['compromised', 'attacked', 'attacker'].find(r => (a.roles || []).includes(r)), facts = small ? [note] : [a.type, note, a.name.toLowerCase() !== a.label.toLowerCase() ? a.name : ''];
+  return `<div class="st-node st-asset no-mark l${a.level || 0} ${maybe ? 'maybe' : ''}" title="${esc(a.type)}: ${esc(a.name)}"><div class="nm">${aIcon(a)} ${esc(a.label)}</div>${facts.some(Boolean) ? `<div class="st-fact">${facts.filter(Boolean).map(esc).join(' · ')}</div>` : ''}
+    ${aLevel(a)}${small && a.level != null ? '' : `<div class="st-fact">${esc(a.why)}</div>`}${role ? `<div class="st-fact">Defender marks it as ${role === 'attacker' ? 'used by the attacker' : role}</div>` : ''}${aUse(a)}</div>`; }
+function aWho(a) { const u = a.use, n = u ? [[u.machines, 'machine'], [u.people, 'person', 'people']].filter(x => x[0]) : [];
+  return `<div class="st-node st-who">${!u ? '<b>…</b><small>checking</small>' : n.length ? n.map(([k, one, many]) => `<div><b>${Number(k).toLocaleString()}</b> ${k === 1 ? one : many || one + 's'}</div>`).join('') + '<small>on its busiest day this week</small>'
+    : u.state === 'quiet' ? `<b>${isId(a) ? 'No machine' : 'Nobody'}</b><small>in the last 24 hours</small>` : `<b>?</b><small>${isId(a) ? 'Find out where it is used' : 'Ask who uses ' + esc(a.label)}</small>`}</div>`; }
+function stepAssets(d) { const where = d.incident ? 'incident #' + esc(d.incident) : 'the incident', cards = xs => `<div class="st-also">${xs.join('')}</div>`, arr = t => `<div class="st-arr"><i aria-hidden="true">→</i>${esc(t)}</div>`;
+  const also = [...d.mentioned.map(a => aCard(a, 'only mentioned in this step', false, true)), ...d.others.map(a => aCard(a, '', false, true))], more = (n, t) => n ? `<p class="st-cap">and ${n} more ${t}</p>` : '';
+  const main = !d.assets.length ? `<p class="st-cap" style="margin-top:0">This step doesn't name an asset the cockpit knows.${also.length ? ` These are the ones in ${where}.` : ''}</p>`
+    : !d.changes ? cards(d.assets.map(a => aCard(a, 'named in this step')))
+    : `<div class="st-map"><div class="st-node st-step"><small>This step</small>${d.does.map(x => `<b>${esc(x)}</b>`).join('')}</div><div class="st-lines">${d.assets.map(a => `<div class="st-line">${arr(a.named ? a.arrow : 'probably')}${aCard(a, a.named ? 'named in this step' : 'from the incident', !a.named)}${arr(isId(a) ? 'used on' : 'used by')}${aWho(a)}</div>`).join('')}</div></div>`;
+  return `<div class="h2">Assets involved</div>${main}${more(d.more_assets, 'in this step')}${also.length ? `${d.assets.length ? `<p class="st-cap">${d.mentioned.length && !d.others.length ? 'Also mentioned' : 'Also in ' + where}</p>` : ''}${cards(also)}` : ''}${more(d.more_others, 'in ' + where + ', see Defender')}`; }
+function stepGate(d) { const g = d.gate; if (!g || (d.warning.level === 'wait' && !d.failed)) return '';
+  return `<div class="h2 noprint" data-min="analyst">Before you go ahead</div><div class="card st-gate noprint no-mark" id="gate" data-min="analyst">${g.checks.map(c => `<label class="ck"><input type="checkbox"><span>${bold(c)}</span></label>`).join('')}
+    <div class="st-fields"><label>${g.name ? 'Type the name of the asset' : 'Type the name of the asset you are about to change'}<input type="text" id="gName" placeholder="${esc(g.name || '')}" autocomplete="off" spellcheck="false"></label>
+      <label>Why now? This is kept in the activity log<input type="text" id="gWhy" maxlength="300" placeholder="For example: its owner agreed, and another server has taken over" autocomplete="off"></label></div>
+    <button class="btn primary" id="gGo" data-ahead disabled>Go ahead</button> <span class="muted small" id="gLeft" role="status"></span></div>`; }
+function drawStep(d) { const old = STEP && STEP.id === d.id && $('#gate') ? { ticks: [...document.querySelectorAll('#gate .ck input')].map(x => x.checked), name: $('#gName').value, why: $('#gWhy').value, at: document.activeElement.id } : null;
+  STEP = d; setTitle('To do', d.title, true); const open = d.status === 'open', w = d.warning, waiting = w.level === 'wait' && !d.failed, [icon, cls] = WARN[waiting ? 'wait' : w.level === 'wait' ? w.worst : w.level], who = g => [Me.email, Me.name].includes(g.who) ? 'You' : esc(g.who || 'Someone');
+  const cols = d.left ? [d.left, d.right].map(([h, ...xs]) => [h, xs]) : [['Go ahead if', d.go], ['Leave it if', d.leave]];
+  const said = [d.detail && d.detail !== d.ask ? `<div><b>The agent's words:</b> ${esc(d.detail)}</div>` : '', d.hurry ? `<div><b>Reason not to wait:</b> ${esc(d.hurry)}.</div>` : '', d.first.length ? `<div><b>First finish:</b> ${d.first.map(s => `<a href="#/todo/${esc(s.id)}">${esc(s.title)}</a>`).join(', ')}. ${d.first.length > 1 ? 'They come' : 'It comes'} earlier in this report and ${d.first.length > 1 ? 'are' : 'is'} still open.</div>` : ''].join('');
+  $('#page').innerHTML = `<div class="st"><a class="back noprint" href="#/todo">← To do</a><h2>${esc(d.title)}</h2>
+    <div class="meta">${d.critical && open ? `<span class="pill p-fail" title="${esc(d.critical)}">Urgent</span>` : ''}<span class="owner">${esc(d.owner)}</span>${d.report.title ? `<span>from <a href="#/results/${esc(d.report.id)}">${esc(d.report.title)}</a></span>` : ''}<span>${when(d.created_at)}</span>${d.place ? `<span>step ${d.place.n} of ${d.place.of}</span>` : ''}
+      ${d.incident_url ? `<a class="noprint" href="${esc(d.incident_url)}" target="_blank" rel="noopener">Open the incident in Defender</a>` : d.url ? `<a class="noprint" href="${esc(d.url)}" target="_blank" rel="noopener">Open in Defender</a>` : ''}</div>
+    ${open ? '' : `<div class="verdict other"><b>${d.status === 'done' ? 'Done' : 'Not needed'}</b><span>${d.who ? esc(d.who) + ' · ' : ''}${when(d.updated_at)}</span></div>`}
+    <div class="st-warn ${cls}" role="status"><div class="ic" aria-hidden="true">${icon}</div><div><b class="big">${esc(d.failed && w.level === 'wait' ? 'The cockpit couldn\'t check how busy it is' : w.title)}</b><p>${esc(w.text)}</p>${d.failed ? '<button class="btn sm noprint" style="margin-top:10px" data-again>Try again</button>' : ''}</div></div>
+    <div class="h2">${esc(d.head)}</div><div class="card"><p class="st-q">${esc(d.ask)}</p><div class="st-two">${cols.map(([h, xs]) => `<div><h3>${esc(h)}</h3><ul>${xs.map(x => `<li>${bold(x)}</li>`).join('')}</ul></div>`).join('')}</div>${said ? `<div class="st-said">${said}</div>` : ''}</div>
+    ${stepAssets(d)}${d.gone.length ? `<div class="h2">Went ahead</div><div class="card">${d.gone.map(g => `<div><b>${who(g)}, ${when(g.t)}:</b> ${esc(g.why)} <span class="muted small">${esc(g.asset)}${g.level ? ', level ' + g.level : ''}</span></div>`).join('')}</div>` : ''}${stepGate(d)}
+    ${d.locked ? `<div class="h2 noprint">How to do it</div><div class="card st-lock noprint">🔒 ${waiting ? 'Shown once it is clear how busy it is' : Me.can('analyst') ? 'Shown after you go ahead' : 'Shown to the analyst who goes ahead'}</div>`
+      : d.how.map((h, i) => `<div class="h2">How to do it${d.how.length > 1 ? ' · ' + esc(h.does) : ''}</div><div class="card st-how" ${i ? '' : 'id="how" tabindex="-1"'}><ol>${h.how.map(x => `<li>${bold(x)}</li>`).join('')}</ol><p class="undo"><b>To undo it:</b> ${bold(h.undo)}</p></div>`).join('')}
+    <div class="st-acts noprint">${open ? `<button class="btn primary" data-todo="${esc(d.id)}" data-st="done" ${d.locked ? 'disabled' : ''}>Mark done</button><button class="btn ghost" data-todo="${esc(d.id)}" data-st="dismissed">Not needed</button>${d.locked && !waiting ? '<span class="muted small" data-min="analyst">Not needed is always open: leaving things as they are needs no check.</span>' : ''}`
+      : `<button class="btn" data-todo="${esc(d.id)}" data-st="open">Reopen</button>`}</div>
+    ${d.steps.length ? `<div class="h2">Other steps in this ${d.incident ? 'incident' : 'report'}</div><div class="card">${d.steps.map(s => `<div class="st-sib"><span class="o ${s.status === 'done' ? 'd' : ''}" aria-hidden="true"></span><a class="g" href="#/todo/${esc(s.id)}">${esc(s.title)}</a>${s.status === 'open' ? aChip(s.asset) : `<span class="muted small">${s.status === 'done' ? 'done' : 'not needed'}${s.who ? ' · ' + esc(s.who) : ''}</span>`}</div>`).join('')}</div>` : ''}</div>`;
+  if (old && $('#gate')) { document.querySelectorAll('#gate .ck input').forEach((x, i) => { x.checked = !!old.ticks[i]; }); $('#gName').value = old.name; $('#gWhy').value = old.why; if (['gName', 'gWhy'].includes(old.at)) $('#' + old.at).focus(); }
+  gateCheck(); MD.decorate($('#page')); }
+function gateCheck() { const g = $('#gate'); if (!g) return; const n = g.querySelectorAll('.ck input:not(:checked)').length, name = $('#gName').value.trim().toLowerCase();
+  const miss = [n && `${n} check${n > 1 ? 's' : ''}`, !Object.hasOwn(STEP.gate.names, name) && (name ? 'the right name' : 'the name'), $('#gWhy').value.trim().length < 5 && 'a reason in a few words'].filter(Boolean);
+  $('#gGo').disabled = !!miss.length; $('#gLeft').textContent = miss.length ? 'Still missing: ' + miss.join(', ') + '.' : ''; }
+async function goAhead(b) { b.disabled = true; const id = STEP.id, r = await post('/api/app/todo/' + id, { go_ahead: { checks: document.querySelectorAll('#gate .ck input:checked').length, name: $('#gName').value.trim(), why: $('#gWhy').value.trim() } });
+  if (r.error) { gateCheck(); return toast(r.detail || r.error); } toast('Noted in the activity log. Here is how to do it.'); await route(); const h = $('#how'); if (h) { h.scrollIntoView({ block: 'center' }); h.focus({ preventScroll: true }); } }
+async function pageStep(id) { const turn = ++stepTurn, path = '/api/app/todo/' + encodeURIComponent(id); if (!STEP || STEP.id !== id || !$('.st')) { STEP = null; setTitle('To do'); $('#page').textContent = 'Loading…'; scrollTo(0, 0); }
+  let d = await get(path); if (turn !== stepTurn) return; if (d.error) { $('#page').innerHTML = '<a class="back" href="#/todo">← To do</a><div class="empty">This step no longer exists.</div>'; return; } drawStep(d);
+  if (d.measuring) { const m = await get(path + '/activity').catch(() => null); if (turn === stepTurn) drawStep(m && !m.error ? m : { ...d, measuring: false, failed: true }); } }
 /* ---------- weekly summary ---------- */
 let sumWeek = 0;
 async function pageSummary() { const w = await get('/api/app/summary?weeks_ago=' + sumWeek), k = w.kpis; setTitle('Weekly summary', 'Weekly security summary · ' + w.period.label, true);
@@ -448,7 +525,7 @@ async function route() { try { await open_(); } catch (e) {
   $('#page').innerHTML = `<div class="card"><b>This page could not be loaded.</b><div class="small muted" style="margin:6px 0 12px">${esc(e.message)}</div><button class="btn sm" id="again">Try again</button></div>`; $('#again').onclick = route; } }
 async function open_() { const h = location.hash || '#/today', [, page, id] = h.split('/');
   document.querySelectorAll('[data-nav]').forEach(a => a.classList.toggle('on', a.dataset.nav === page));
-  if (page === 'results' && id) return pageBrief(id); if (page === 'results') return pageResults(); if (page === 'todo') return pageTodo(); if (page === 'schedule') return pageSchedule(); if (page === 'people') { if (Me.can('admin')) return pagePeople(); setTitle('People', 'People and access'); get('/api/app/today').then(header).catch(() => {});
+  if (page === 'results' && id) return pageBrief(id); if (page === 'results') return pageResults(); if (page === 'todo' && id) return pageStep(id); if (page === 'todo') return pageTodo(); if (page === 'schedule') return pageSchedule(); if (page === 'people') { if (Me.can('admin')) return pagePeople(); setTitle('People', 'People and access'); get('/api/app/today').then(header).catch(() => {});
     $('#page').innerHTML = `<div class="card"><b>Only admins open People.</b><div class="small muted" style="margin-top:6px">You are signed in as ${esc(Me.label || 'Viewer')}. To change what you or someone else may do, ask an admin of this cockpit.</div></div>`; return; } if (page === 'summary') return pageSummary(); if (page === 'updates') { updErr = null; return pageUpdates(); } return pageToday(); }
 window.addEventListener('hashchange', route); $('#foot').innerHTML = Me.chip(); verFoot(); get('/api/updates').then(verFoot).catch(() => {});
 let BRIEF = null;
@@ -458,7 +535,7 @@ document.addEventListener('click', async e => { const md_ = e.target.closest('bu
   const wkb = e.target.closest('[data-week]'); if (wkb) { sumWeek = +wkb.dataset.week; return pageSummary(); }
   const q = e.target.closest('[data-q],[data-copy]'); if (q) { const i = q.dataset.q ?? q.dataset.copy, pre = document.getElementById('q' + i);
     if (q.dataset.q !== undefined) { const on = pre.style.display === 'none'; pre.style.display = on ? 'block' : 'none'; q.textContent = on ? 'Hide query' : 'Show query'; } else { navigator.clipboard.writeText(pre.textContent).then(() => toast('Query copied.'), () => toast('Copy failed: select the text instead.')); } return; }
-  const t = e.target.closest('[data-go],[data-cat],[data-todo],[data-tst],[data-task],[data-sel],[data-art],[data-close],[data-backtask],[data-go-run],[data-search],[data-runtask],[data-ack],[data-inv],[data-own],[data-more],#runBtn,#pdfBtn'); if (!t) return; const d = t.dataset;
+  const t = e.target.closest('[data-go],[data-cat],[data-todo],[data-tst],[data-task],[data-sel],[data-art],[data-close],[data-backtask],[data-go-run],[data-search],[data-runtask],[data-ack],[data-inv],[data-own],[data-more],[data-ahead],[data-again],#runBtn,#pdfBtn'); if (!t) return; const d = t.dataset;
   if (t.id === 'pdfBtn') return exportPdf(); if (t.id === 'runBtn') return openRun();
   if (d.ack) { const r = await post('/api/app/ack', { key: d.ack }); if (r.error) return toast(r.detail || r.error); toast('Hidden from Today.'); return pageToday(); }
   if (d.own !== undefined) { todoOwner = d.own; return pageTodo(); }
@@ -468,7 +545,10 @@ document.addEventListener('click', async e => { const md_ = e.target.closest('bu
   if (d.go) { if (e.target.closest('a,button') && e.target.closest('a,button') !== t) return; if (d.go.startsWith('#')) location.hash = d.go; else location.href = d.go; return; }
   if (d.cat) { resCat = d.cat; return pageResults(); }
   if (d.tst) { todoStatus = d.tst; return pageTodo(); }
-  if (d.todo) { const r = await post('/api/app/todo/' + d.todo, { status: d.st }); if (r.error) return toast(r.detail || r.error); toast(d.st === 'done' ? 'Done. Any copies from other reports are settled too.' : d.st === 'dismissed' ? 'Marked as not needed.' : 'Reopened.'); return route(); }
+  if ('ahead' in d) return goAhead(t); if ('again' in d) return route();
+  if (d.todo) { const r = await post('/api/app/todo/' + d.todo, { status: d.st }), page = '#/todo/' + d.todo;
+    if (r.error === 'go_ahead') { toast('Check this one first.'); if (location.hash === page) return route(); location.hash = page; return; } if (r.error) return toast(r.detail || r.error);
+    toast((d.st === 'done' ? 'Done.' : d.st === 'dismissed' ? 'Marked as not needed.' : 'Reopened.') + (r.copies ? ` So is the same step from ${r.copies > 1 ? r.copies + ' other reports' : 'another report'}.` : '')); return route(); }
   if ('close' in d) return $('#modal').classList.remove('on');
   if ('backtask' in d) { RUN.task = null; return renderRun(); }
   if (d.task) return chooseTask(d.task);
@@ -482,11 +562,11 @@ document.addEventListener('click', async e => { const md_ = e.target.closest('bu
     else RUN.list = r.articles || []; RUN.note = RUN.list.length ? '' : r.error ? 'Threat intelligence did not answer. Try again in a minute, or paste an article link.' : `Nothing found for "${q}". Try the name Microsoft uses, or paste an article link.`; } catch (e) { RUN.note = 'The search did not work. Try again in a minute.'; }
     RUN.busy = false; return renderRun(); }
   if ('goRun' in d) return startRun(); });
-document.addEventListener('input', e => { if (e.target.id === 'resQ') { resQ = e.target.value; clearTimeout(window._rq); window._rq = setTimeout(pageResults, 300); }
+document.addEventListener('input', e => { if (e.target.closest('#gate')) gateCheck(); if (e.target.id === 'resQ') { resQ = e.target.value; clearTimeout(window._rq); window._rq = setTimeout(pageResults, 300); }
   if (e.target.id === 'tv') { RUN.sel = { value: e.target.value.trim(), label: e.target.value.trim() }; const b = document.querySelector('[data-go-run]'); if (b) b.disabled = !e.target.value.trim(); } });
 // rows are links: reachable with Tab, opened with Enter
 new MutationObserver(() => document.querySelectorAll('.row[data-go]:not([tabindex]),tr[data-go]:not([tabindex])').forEach(r => { r.tabIndex = 0; r.setAttribute('role', 'link'); })).observe(document.body, { childList: true, subtree: true });
-document.addEventListener('keydown', e => { if (e.key === 'Enter' && e.target.matches('.row[data-go],tr[data-go]')) return e.target.click(); if (e.key === 'Escape') $('#modal').classList.remove('on'); if (e.key === 'Enter' && e.target.id === 'tq') document.querySelector('[data-search]').click(); });
+document.addEventListener('keydown', e => { if (e.key === 'Enter' && e.target.matches('.row[data-go],tr[data-go]')) return e.target.click(); if (e.key === 'Escape') $('#modal').classList.remove('on'); if (e.key === 'Enter' && e.target.id === 'tq') document.querySelector('[data-search]').click(); if (e.key === 'Enter' && e.target.matches('#gName,#gWhy')) $('#gGo').click(); });
 $('#modal').addEventListener('click', e => { if (e.target.id === 'modal') $('#modal').classList.remove('on'); });
 if (location.pathname !== '/' && !location.hash) location.hash = '#/' + location.pathname.slice(1);
 { const rq = new URLSearchParams(location.search).get('run'); if (rq) { history.replaceState(null, '', '/' + (location.hash || '#/today')); if (Me.can('analyst')) setTimeout(() => openRun(rq), 300); } }

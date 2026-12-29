@@ -23,7 +23,7 @@ GETS = {  # every GET route server.py answers, and the lowest role that may use 
     "/": "viewer", "/today": "viewer", "/results": "viewer", "/todo": "viewer", "/run": "viewer", "/schedule": "viewer", "/summary": "viewer",
     "/people": "viewer", "/app": "viewer", "/live": "viewer", "/setup": "admin",
     "/api/app/today": "viewer", "/api/app/results": "viewer", "/api/app/results/x": "viewer", "/api/app/summary": "viewer", "/api/app/assets": "viewer",
-    "/api/app/todo": "viewer", "/api/app/tasks": "viewer", "/api/app/incidents": "viewer", "/api/app/articles": "analyst",
+    "/api/app/todo": "viewer", "/api/app/todo/x": "viewer", "/api/app/todo/x/activity": "viewer", "/api/app/tasks": "viewer", "/api/app/incidents": "viewer", "/api/app/articles": "analyst",
     "/api/schedule": "viewer", "/api/schedule/preview": "viewer", "/api/schedule/pick?kind=none": "analyst",
     "/api/state": "viewer", "/api/events": "viewer", "/api/actions": "viewer", "/api/onboarding": "viewer",
     "/api/sessions/x": "viewer", "/api/sessions/x/output?path=y": "viewer", "/replay/x": "viewer", "/stream": "viewer",

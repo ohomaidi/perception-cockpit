@@ -74,7 +74,7 @@ Yes, possibly. Everyone in the cockpit sees what the connected account can see. 
 ### Data
 
 **What does it store?**
-Copies of incidents, agent reports, to-do steps, the schedule, people's names and roles, and the activity log. All of it stays in your subscription. Reports can hold names, addresses and device names.
+Copies of incidents, agent reports, to-do steps (with who went ahead with a risky one, and why), the schedule, people's names and roles, and the activity log. All of it stays in your subscription. Reports can hold names, addresses and device names.
 
 **Where does data go?**
 Only to the Microsoft services in the table below. GitHub is asked for the latest version number, without saying who asks. There is no telemetry.
@@ -100,6 +100,9 @@ Incident and report text is always shown as text, never run. We tested this by a
 **Can it take action on our systems?**
 The cockpit itself has no button to isolate a device, disable a user or delete mail. It starts Perception playbooks and shows the results. What an agent may do is decided by that agent's rights in Defender.
 
+**Can it stop someone from isolating the wrong machine?**
+No. A to-do step warns, and before a risky one it asks for a check and a reason. But people act in Defender, and Defender doesn't know about that check. To rule an action out on a device, use Defender's own [selective response actions](https://learn.microsoft.com/en-us/defender-endpoint/restrict-response-actions-high-value-assets).
+
 **Can it run up a bill?**
 Automatic runs stop at the daily limit and at the monthly budget. The budget counts Microsoft's typical price for each agent, and a run only starts when its own price still fits. That is an estimate, not your invoice: a large incident or estate can cost several times more. Set a budget alert in Azure as well. People can still start runs after the budget is used, and runs started in Defender can't be stopped from here.
 
@@ -118,7 +121,8 @@ Delete the resource group and the app registration. [Removing the cockpit](PERMI
 
 | It can | It cannot |
 |---|---|
-| Read incidents, agent roles, group members, basic user names and threat intelligence | Change or close incidents |
+| Read incidents, agent roles, group members, basic user names, threat intelligence and how critical assets are | Change or close incidents |
+| Count sign-ins and connections for the assets of a to-do step, when someone opens it | Show who was behind them. It asks Defender for the numbers only |
 | Start Perception runs as the connected person | Do more than that person and the agent are both allowed to do |
 | Add missing permissions to agents' Defender roles, only when an admin signs in to do it | Remove roles, permissions or group members |
 | Change its own container app: sign-in, settings, version | Change its network, storage or any other Azure resource. It lists your subscriptions only if you give it Reader |
@@ -168,6 +172,7 @@ Better that you hear these from us.
 |---|---|
 | What gets deployed, and every Azure role | [`deploy/build_template.py`](../deploy/build_template.py) |
 | Which role each page and API needs | [`cockpit/access.py`](../cockpit/access.py), tested by [`tests/test_access.py`](../tests/test_access.py) |
+| What it asks Defender about your assets | [`cockpit/assets.py`](../cockpit/assets.py), tested by [`tests/test_todo.py`](../tests/test_todo.py) |
 | Which permissions it asks for, and what happens to the admin sign-in | [`cockpit/bootstrap.py`](../cockpit/bootstrap.py) |
 | Where the Perception sign-in is kept | [`cockpit/secret_store.py`](../cockpit/secret_store.py) |
 | Limits on automatic runs | [`cockpit/actions.py`](../cockpit/actions.py), tested by [`tests/test_clock.py`](../tests/test_clock.py) |

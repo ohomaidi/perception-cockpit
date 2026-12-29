@@ -54,7 +54,7 @@ function mark(root, cat) { if (!root || !cat) return; const { re, by } = matcher
   nodes.forEach(n => { const t = n.nodeValue; re.lastIndex = 0; if (!re.test(t)) return; re.lastIndex = 0; const frag = document.createDocumentFragment(); let last = 0, m;
     while ((m = re.exec(t))) { const txt = m[0], a = by[txt.toLowerCase()], kind = a ? a.t : m[1] ? 'identity' : m[2] ? 'ip' : 'workload', crown = a && a.crown;
       frag.appendChild(document.createTextNode(t.slice(last, m.index)));
-      const sp = document.createElement('span'); sp.className = 'asset a-' + kind + (crown ? ' crown' : ''); sp.title = (crown ? 'Crown jewel · ' : '') + (KINDS[kind] || 'Asset') + (a && a.level != null ? ' · criticality level ' + a.level : '');
+      const sp = document.createElement('span'); sp.className = 'asset a-' + kind + (crown ? ' crown' : ''); sp.title = (crown ? 'Crown jewel · ' : '') + (KINDS[kind] || 'Asset') + (a && a.level ? ' · level ' + a.level + ', ' + a.rating : '');
       sp.textContent = (crown ? '👑 ' : '') + txt; frag.appendChild(sp); last = m.index + txt.length; }
     frag.appendChild(document.createTextNode(t.slice(last))); n.parentNode.replaceChild(frag, n); }); }
 // in an agent's full report, list items, paragraphs and table rows that the agent marks urgent get a red !
