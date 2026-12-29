@@ -313,28 +313,28 @@ class Budget(Simulated):
     DAILY = {"when": {"days": list(range(7)), "time": "09:00", "every_weeks": 1}}
 
     def test_the_cap_holds_all_month_and_opens_again_on_the_first(self):
-        self.plan({"run-reconnaissance": self.DAILY}, budget=60)
+        self.plan({"run-reconnaissance": self.DAILY}, budget=950)
         self.run_until("2027-01-03 12:00", step=5)
         days = [f"{t + timedelta(hours=4):%m-%d}" for _, t, _ in self.started]
-        self.assertEqual(days, [f"12-{d:02d}" for d in range(1, 11)] + ["01-01", "01-02", "01-03"])       # 10 x $6 = $60
+        self.assertEqual(days, [f"12-{d:02d}" for d in range(1, 11)] + ["01-01", "01-02", "01-03"])       # 10 x $94.76
         items = "".join(i[0]["values"][0][0] for _, _, i in self.started)
         self.assertEqual(items, "1231231231231")                             # refused days did not skip a subscription
 
     def test_no_next_run_is_promised_while_the_budget_is_used_up(self):
-        self.plan({"run-reconnaissance": self.DAILY}, budget=60)
+        self.plan({"run-reconnaissance": self.DAILY}, budget=950)
         self.at("2026-12-20 12:00")
-        first = lambda used_up: app_api._next_runs(schedule.finish(json.loads(json.dumps(self.profile["plan"])), schedule.STANDARD), used_up=used_up)[0]["at"]
-        self.assertEqual(first(False), "2026-12-21 09:00")
-        self.assertEqual(first(True), "2027-01-01 09:00")                     # the budget starts again on the 1st
+        first = lambda left: app_api._next_runs(schedule.finish(json.loads(json.dumps(self.profile["plan"])), schedule.STANDARD), left=left)[0]["at"]
+        self.assertEqual({first(None), first(94.76)}, {"2026-12-21 09:00"})
+        self.assertEqual(first(94.75), "2027-01-01 09:00")                     # the budget starts again on the 1st
 
     def test_never_over_whatever_the_budget(self):
-        for budget in (0, 1, 5, 6, 11, 12, 100, 599):
+        for budget in (0, 6, 94, 95, 189, 190, 1000, 2999):
             with self.subTest(budget):
                 self.doCleanups()
                 self.setUp()
                 self.plan({"run-reconnaissance": self.DAILY}, budget=budget)
                 self.run_until("2026-12-31 12:00", step=30)
-                self.assertEqual(len(self.started), min(31, budget // 6))
+                self.assertEqual(len(self.started), min(31, int(budget // 94.76)))
                 self.assertLessEqual(self.actions.month()["used_usd"], budget)
 
     def test_every_automatic_way_stops_and_people_can_still_start(self):
@@ -358,14 +358,14 @@ class Budget(Simulated):
         self.assertEqual(len(self.started), 1)
 
     def test_runs_from_perception_itself_and_from_people_use_the_same_budget(self):
-        self.plan({"run-reconnaissance": self.DAILY}, budget=60)
+        self.plan({"run-reconnaissance": self.DAILY}, budget=700)          # nine posture reports leave room for one $94.76 run
         for i in range(9):
             self.session("prioritize-posture", [], collected=True)
         self.run_until("2026-12-10 12:00", step=5)
         self.assertEqual(len(self.started), 1)
 
     def test_a_run_is_counted_once_before_and_after_it_is_collected(self):
-        self.plan({"run-reconnaissance": self.DAILY}, budget=60)
+        self.plan({"run-reconnaissance": self.DAILY}, budget=100)
         self.run_until("2026-12-01 09:01")
         self.assertEqual(self.actions.month()["runs"], 1)
         s = self.sessions[0]

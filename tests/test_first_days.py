@@ -11,7 +11,7 @@ import urllib.error
 from datetime import datetime, timedelta
 from unittest import mock
 
-from cockpit import actions, app_api, auth, bootstrap, config, presets, schedule, schedule_api, secret_store, server, setup_api, ti_lookup, watchdog
+from cockpit import actions, app_api, auth, bootstrap, config, presets, prices, schedule, schedule_api, secret_store, server, setup_api, ti_lookup, watchdog
 from cockpit.mcp_client import MCPError
 from tests.test_clock import Clock, Simulated, UTC
 from tests.test_schedule import FIND, SUBS, entry, plan, site
@@ -66,10 +66,10 @@ class Limits(unittest.TestCase):
             p = plan(platform__scu_budget=budget, exposure__subscriptions=SUBS)
             r = entry(p, "investigate-incident")["rules"]
             high = p["incidents_per_day"] * presets.SEV_SHARE["high"]
-            runs = (r["max_per_day"] + high) * 7 + sum(schedule.runs_per_week(e) for e in p["playbooks"] if e["mode"] == "schedule")
+            usd = (r["max_per_day"] + high) * 7 * prices.AGENT["investigation"] + sum(schedule.runs_per_week(e) * prices.of_playbook(e["unique"]) for e in p["playbooks"] if e["mode"] == "schedule")
             if not any("does not cover every high" in n for n in p["notes"]):
-                self.assertLessEqual(runs * schedule.WEEKS_PER_MONTH * schedule.COST_PER_SESSION, budget + 1, budget)
-            self.assertAlmostEqual(p["estimate"]["cost_per_month_usd"], runs * schedule.WEEKS_PER_MONTH * schedule.COST_PER_SESSION, delta=30)
+                self.assertLessEqual(usd * schedule.WEEKS_PER_MONTH, budget + 1, budget)
+            self.assertAlmostEqual(p["estimate"]["cost_per_month_usd"], usd * schedule.WEEKS_PER_MONTH, delta=30)
 
     def test_what_waits_for_opening_time_fits_the_daily_limit(self):
         same, wait = plan(platform__scu_budget=None), plan(platform__scu_budget=None, reactive__after_hours=presets.AFTER_WAIT)

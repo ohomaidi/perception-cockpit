@@ -5,7 +5,7 @@ import re
 import time
 from datetime import datetime, timedelta, timezone
 
-from . import access, briefing, config, schedule, schedule_api, sources
+from . import access, briefing, config, prices, schedule, schedule_api, sources
 from .actions import Actions
 
 TODO_SCHEMA = """CREATE TABLE IF NOT EXISTS todo(
@@ -179,17 +179,16 @@ def set_todo(store, tid, status, note=None):
 
 
 # ---------------------------------------------------------------- today
-def _next_runs(plan, n=4, used_up=False):
-    """The next scheduled runs. With the budget used up nothing starts before the 1st, so neither does this list."""
+def _next_runs(plan, n=4, left=None):
+    """The next scheduled runs. One that costs more than what is left of the budget (USD, None = no limit) waits for the 1st."""
     if not plan or plan.get("version") != 2:
         return []
     from .actions import local_now
-    now = start = local_now()
-    if used_up:
-        start = (now.replace(day=1, hour=0, minute=0, second=0, microsecond=0) + timedelta(days=32)).replace(day=1) - timedelta(minutes=1)
+    now = local_now()
+    first = (now.replace(day=1, hour=0, minute=0, second=0, microsecond=0) + timedelta(days=32)).replace(day=1) - timedelta(minutes=1)
     out = []
     for e in schedule._scheduled(plan):
-        t = schedule.next_time(plan, e, start)
+        t = schedule.next_time(plan, e, now if left is None or prices.of_playbook(e["unique"]) <= left else first)
         if t:
             out.append({"playbook": e["playbook"], "unique": e["unique"], "at": t.strftime("%Y-%m-%d %H:%M"), "label": schedule.day_label(t, now)})
     return sorted(out, key=lambda x: x["at"])[:n]
@@ -236,14 +235,15 @@ def today(store, mcp, extra=()):
                       "text": rule + " Start an investigation on the ones that matter.", "incidents": [dict(i) for i in unc[:6]], "more": max(0, len(unc) - 6)})
     # the month's budget
     m = Actions(store, mcp).month() if (prof.get("plan") or {}).get("budget_usd") is not None else None
-    if m and (m["used_up"] or m["used_usd"] >= .8 * m["budget_usd"]):
-        k = f"budget:{now:%Y-%m}:{'out' if m['used_up'] else 'low'}"
+    if m and (m["used_up"] or m["held"] or m["used_usd"] >= .8 * m["budget_usd"]):
+        k = f"budget:{now:%Y-%m}:{'out' if m['used_up'] else 'held' + str(len(m['held'])) if m['held'] else 'low'}"
         if not _acked(store, k):
             needs.append({"kind": "budget", "level": 1 if m["used_up"] else 2, "ack": k,
-                          "title": "This month's budget is used up" if m["used_up"] else "This month's budget is almost used up",
-                          "text": f"{m['runs']} runs, about ${m['used_usd']:,} of ${m['budget_usd']:,}. " + (
+                          "title": "This month's budget is used up" if m["used_up"] else "Some work no longer fits this month's budget" if m["held"] else "This month's budget is almost used up",
+                          "text": f"{m['runs']} runs, about {prices.money(m['used_usd'])} of ${m['budget_usd']:,}. " + (
                               f"Agents no longer start by themselves, not even on new incidents, until {m['resets']}. You can still start one yourself, or raise the budget."
-                              if m["used_up"] else f"When it is used up, agents stop starting by themselves until {m['resets']}."),
+                              if m["used_up"] else f"{prices.money(m['left_usd'])} is left, less than one run of {' or '.join(filter(None, [', '.join(m['held'][:-1]), m['held'][-1]]))} costs, so {'it waits' if len(m['held']) == 1 else 'they wait'} until {m['resets']}. The rest carries on."
+                              if m["held"] else f"When it is used up, agents stop starting by themselves until {m['resets']}."),
                           "primary": {"label": "Change the budget", "href": "#/schedule"}})
     # 4. playbooks that keep failing (last 48 h), once per playbook until dismissed
     by = {}
@@ -298,7 +298,7 @@ def today(store, mcp, extra=()):
                         "state": state, "started": b["started"] if b else "", "agents": (b or {}).get("agents", [])})
     done = [r for r in results(store, limit=30)["results"] if not r["running"]]
     since = [r for r in done if (r.get("finished") or "") >= _iso_ago(now, 24)] or done[:3]
-    nxt = _next_runs(plan, 3, used_up=bool(m and m["used_up"]))
+    nxt = _next_runs(plan, 3, left=m["left_usd"] if m else None)
     counts = {"todo_open": store.q("SELECT COUNT(*) n FROM todo WHERE status='open'")[0]["n"],
               "runs_7d": store.q("SELECT COUNT(*) n FROM sessions WHERE created_at>=?", (since7,))[0]["n"],
               "incidents_active": store.q("SELECT COUNT(*) n FROM incidents WHERE status IN ('active','inProgress')")[0]["n"]}

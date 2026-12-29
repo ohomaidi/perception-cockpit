@@ -25,7 +25,7 @@ Generated from `cockpit/onboarding/questionnaire.json` by `python3 -m cockpit.pr
 
 *Microsoft bills Perception for each agent outcome.*
 
-10. ★ **Monthly budget for Perception.** Leave empty for no limit. Counted at a planning figure of $6 a run. → The size of the whole schedule. It is a hard limit: when the month's budget is used, automatic runs stop until next month. People can still start runs by hand.
+10. ★ **Monthly budget for Perception.** Leave empty for no limit. Counted at Microsoft's typical prices: about $6 for an investigation, $64 to $95 for a posture, detection or attack-path report, and about $237 for Protect against a threat, which uses four agents. → The size of the whole schedule. It is a hard limit: when the month's budget is used, automatic runs stop until next month. People can still start runs by hand.
 
 ## Incidents
 

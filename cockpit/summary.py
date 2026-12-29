@@ -2,14 +2,13 @@
 import re
 from datetime import datetime, timedelta, timezone
 
-from . import config
+from . import config, prices
 
 # Analyst time a person would spend on the same work, for the "effort saved" estimate (shown with these assumptions).
 MANUAL_MIN = {"Investigate attack": 60, "Triage alert": 15, "Extract threat intelligence": 90, "Protect against a threat": 240,
               "Plan for posture remediation": 120, "Identify attack paths": 180, "Assess identity risks": 90,
               "Reduce credential phishing risk": 120, "Close identity attack paths used in your environment": 120,
               "Run web pen test": 480, "Protect web app": 600, "Detect emerging threats": 120}
-COST_PER_RUN = 6.0
 
 
 def _iso(d):
@@ -79,6 +78,7 @@ def weekly(store, end=None, days=7):
         from . import schedule
         next_week = round(sum(e["runs_per_week"] for e in schedule.finish(__import__("json").loads(__import__("json").dumps(plan)))["playbooks"]
                               if e.get("status") == "ready" and e.get("mode") == "schedule"))
+    costs = prices.of_sessions(store, s0, s1, plan)
     budget = plan["budget_usd"] if "budget_usd" in plan else (p.get("answers") or {}).get("platform.scu_budget")
 
     headline = (f"The agents completed {len(ok)} pieces of work this week"
@@ -94,7 +94,7 @@ def weekly(store, end=None, days=7):
                  "real_threats": len(tp), "cleared": len(fp), "detections": len(dets),
                  "actions_total": len(acts), "actions_done": len(act_done), "actions_open": len(act_open),
                  "hours_saved": round(saved_min / 60, 1), "agent_hours": round(agent_min / 60, 1),
-                 "cost_usd": round(len(done) * COST_PER_RUN), "budget_usd": budget, "next_week_runs": next_week},
+                 "cost_usd": round(sum(costs.get(b["id"], 0) for b in done)), "budget_usd": budget, "next_week_runs": next_week},
         "real_threats": [{"id": b["id"], "title": b["title"], "headline": b["headline"], "actions": len(b["actions"])} for b in tp],
         "threats_checked": [{"id": b["id"], "title": b["title"], "headline": b["headline"], "actions": len(b["actions"]),
                              "detections": len(b.get("detections") or [])} for b in threats],
@@ -109,5 +109,5 @@ def weekly(store, end=None, days=7):
         "investigations": [{"id": b["id"], "title": b["title"], "verdict": b["verdict"], "headline": b["headline"]} for b in investigated],
         "assumptions": "Effort saved counts the analyst time the same work usually takes by hand (investigation 1 h, triage 15 min, "
                        "threat protection check 4 h, posture plan 2 h, attack-path mapping 3 h, article analysis 1.5 h). "
-                       f"Cost uses a planning figure of ${COST_PER_RUN:.0f} a run; Perception bills per agent outcome.",
+                       f"Cost: {prices.ASSUMPTION}. Your invoice can be higher.",
     }

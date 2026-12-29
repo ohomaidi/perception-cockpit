@@ -1,5 +1,15 @@
 [
  {
+  "version": "1.0.4",
+  "date": "2026-12-29",
+  "notes": [
+   "Budget: each run now counts at Microsoft's typical price for the agents in it. Before, every run counted as $6, so posture, detection and attack-path reports, which cost $64 to $95 each, could take you well over your budget without a warning. After this update, the amount used this month can jump, and automatic runs can stop until you raise the budget or a new month starts.",
+   "Budget: a run only starts by itself when its own price still fits. Work that costs more than what is left waits, cheaper work carries on, and Today and the Schedule page name what is waiting.",
+   "Schedule: every playbook shows its price for one run and for a month. Your saved schedule does not change: check the expected cost at the top of the page.",
+   "Schedule: a new suggestion fits your budget at real prices, so it can run the expensive reports less often than before."
+  ]
+ },
+ {
   "version": "1.0.3",
   "date": "2026-12-28",
   "notes": [

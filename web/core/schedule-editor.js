@@ -54,19 +54,25 @@
     }
     async function loadPreview() { if (mode !== 'page') return; try { preview = await get('/api/schedule/preview'); render(); } catch (e) { } }
 
+    /* what is left of the budget, also while a new amount is being typed */
+    const usd = v => '$' + (v > 0 && v < 10 && v % 1 ? v.toFixed(2) : Math.round(v).toLocaleString());
+    const left = () => plan.budget_usd == null || !plan.month ? Infinity : Math.max(0, plan.budget_usd - plan.month.used_usd);
+    const waits = e => e.enabled && e.mode !== 'manual' && e.price_usd > left() + 1e-6;
+
     function head() {
       const c = plan.counts || {}, est = plan.estimate || {}, by = byU();
       const goalsOn = GROUPS.filter(g => g[1].some(u => by[u] && by[u].enabled)).length, goalsAll = GROUPS.filter(g => g[1].some(u => by[u])).length;
       const waiting = (c.needs_input || 0) + (c.needs_setup || 0), over = plan.budget_usd != null && est.cost_per_month_usd > plan.budget_usd;
+      const auto = plan.playbooks.filter(e => e.enabled && e.mode !== 'manual'), held = auto.filter(waits), out = auto.length > 0 && held.length === auto.length;
       return `<div class="se-head">
         <div class="se-kpi"><b>${goalsOn} of ${goalsAll}</b><span>goals on</span></div>
         ${waiting ? `<div class="se-kpi warn"><b>${waiting}</b><span>waiting for you</span></div>` : ''}
         <div class="se-kpi"><b>~${Math.round(est.sessions_per_week ?? 0)}</b><span>agent runs a week</span></div>
         <div class="se-kpi ${over ? 'warn' : ''}"><b>~$${Number(est.cost_per_month_usd || 0).toLocaleString()}</b><span>expected a month${over ? ' · over budget: automatic runs would stop before the month ends' : ''}</span></div>
-        ${plan.month ? `<div class="se-kpi ${plan.month.budget_usd != null && plan.month.used_usd + 6 > plan.month.budget_usd ? 'warn' : ''}"><b>~$${Number(plan.month.used_usd).toLocaleString()}</b><span>used so far this month</span></div>` : ''}
+        ${plan.month ? `<div class="se-kpi ${held.length ? 'warn' : ''}"><b>~${usd(plan.month.used_usd)}</b><span>used so far this month</span></div>` : ''}
         <label class="se-kpi se-cap"><span>Monthly budget ($)</span><input type="number" min="0" step="100" placeholder="no limit" value="${plan.budget_usd ?? ''}" data-budget></label>
         <label class="se-kpi se-cap"><span>Daily limit (runs)</span><input type="number" min="1" max="200" value="${plan.daily_cap || 6}" data-cap></label>
-      </div><div class="se-assume">When the monthly budget is used up, automatic runs stop until next month; people can still start runs. Runs that Perception starts by itself count too, but the cockpit cannot stop those. The daily limit counts every run started here, by people too. Costs are a planning estimate (${esc(est.assumption || '')}). Times are ${esc(plan.tz_name || '')}.</div>${plan.month && plan.budget_usd != null && plan.month.used_usd + 6 > plan.budget_usd ? `<div class="se-need se-limit">This month's budget is used up: nothing here starts by itself until ${esc(plan.month.resets || 'next month')}, unless you raise it.</div>` : ''}${plan.limit_note ? `<div class="se-need se-limit">${esc(plan.limit_note)}</div>` : ''}`;
+      </div><div class="se-assume">When the monthly budget is used up, automatic runs stop until next month; people can still start runs. Runs that Perception starts by itself count too, but the cockpit cannot stop those. The daily limit counts every run started here, by people too. Costs are estimates, and your invoice can be higher. ${esc(est.assumption || '')}. Times are ${esc(plan.tz_name || '')}.</div>${out ? `<div class="se-need se-limit">This month's budget is used up: nothing here starts by itself until ${esc(plan.month.resets || 'next month')}, unless you raise it.</div>` : held.length ? `<div class="se-need se-limit">${usd(left())} of this month's budget is left. That is less than one run of ${esc(held.map(e => e.playbook).join(', ').replace(/, ([^,]*)$/, ' or $1'))} costs, so ${held.length === 1 ? 'it waits' : 'they wait'} until ${esc(plan.month.resets || 'next month')}, unless you raise it. The rest carries on.</div>` : ''}${plan.limit_note ? `<div class="se-need se-limit">${esc(plan.limit_note)}</div>` : ''}`;
     }
 
     function whenEditor(e) {
@@ -126,10 +132,10 @@
         <div class="se-top">
           <button class="se-sw ${e.enabled ? 'on' : ''}" data-toggle="${esc(e.unique)}" aria-pressed="${!!e.enabled}" aria-label="${esc(e.playbook)} on or off"></button>
           <div class="se-title"><b>${esc(e.playbook)}</b><span class="se-pill ${cls}">${st}</span>${e.suggested ? '<span class="se-pill sug">Suggested</span>' : ''}
-            <div class="se-when">${e.enabled ? esc(e.when_text) : 'Off'}${e.runs_per_week ? ` · ~${e.runs_per_week} a week` : ''}${items.length ? ` · runs on ${esc(items.slice(0, 3).map(itemLabel).join(', '))}${items.length > 3 ? ' +' + (items.length - 3) : ''}` : ''}</div>
+            <div class="se-when">${e.enabled ? esc(e.when_text) : 'Off'}${e.runs_per_week ? ` · ~${e.runs_per_week} a week` : ''}${e.price_usd ? ` · about ${usd(e.price_usd)} a run${e.price_listed ? '' : ' (Microsoft gives no price)'}${e.cost_per_month_usd ? `, ${usd(e.cost_per_month_usd)} a month` : ''}` : ''}${items.length ? ` · runs on ${esc(items.slice(0, 3).map(itemLabel).join(', '))}${items.length > 3 ? ' +' + (items.length - 3) : ''}` : ''}</div>
             ${e.status === 'needs_input' || e.status === 'needs_setup' ? `<div class="se-need">${esc(e.status_text)}</div>` : ''}
             ${e.warning ? `<div class="se-need">${esc(e.warning)}</div>` : ''}
-            ${pv && e.enabled ? `<div class="se-next">${dirty ? 'Next run: shown again once you save' : plan.month && plan.month.budget_usd != null && plan.month.used_usd + 6 > plan.month.budget_usd ? 'Next run: paused until the budget is raised or a new month starts' : `Next run: <b>${esc(pv.at || '')}</b> · ${esc(pv.uses || 'nothing to run on: ' + (pv.problem || ''))}`}</div>` : ''}
+            ${pv && e.enabled ? `<div class="se-next">${dirty ? 'Next run: shown again once you save' : waits(e) ? 'Next run: paused until the budget is raised or a new month starts' : `Next run: <b>${esc(pv.at || '')}</b> · ${esc(pv.uses || 'nothing to run on: ' + (pv.problem || ''))}`}</div>` : ''}
           </div>
           <div class="se-acts">${mode === 'page' && e.mode !== 'reactive' ? `<button class="se-btn" data-run="${esc(e.unique)}">Run now</button>` : ''}<button class="se-btn" data-open="${esc(e.unique)}">${isOpen ? RO ? 'Close' : 'Done' : RO ? 'Details' : 'Change'}</button></div>
         </div>

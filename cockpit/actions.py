@@ -18,7 +18,7 @@ import threading
 import time
 from datetime import datetime, timedelta, timezone
 
-from . import access, config
+from . import access, config, prices
 from .mcp_client import MCPError
 
 log = logging.getLogger("actions")
@@ -103,19 +103,24 @@ class Actions:
         return self.store.q(q, tuple(args))[0]["n"]
 
     def month(self):
-        """This calendar month's runs and their planning cost, against the budget. Every Perception session counts,
-        including ones people start and ones Perception starts itself: they are paid from the same budget."""
-        from .schedule import COST_PER_SESSION
+        """This calendar month's runs and what they cost at Microsoft's typical prices, against the budget. Every Perception
+        session counts, including ones people start and ones Perception starts itself: they are paid from the same budget."""
+        plan = profile().get("plan") or {}
         now = local_now()
         first = (now.replace(day=1, hour=0, minute=0, second=0, microsecond=0) - timedelta(hours=profile().get("tz_offset_h", 0))).strftime("%Y-%m-%dT%H:%M:%S")
-        n = self.store.q("SELECT COUNT(*) AS n FROM sessions WHERE created_at>=?", (first,))[0]["n"]
+        cost = list(prices.of_sessions(self.store, first, plan=plan).values())
         # started a moment ago and not collected yet, or only pretended in a dry run
-        n += self.store.q("SELECT COUNT(*) AS n FROM actions WHERE t>=? AND status IN (?,?) AND (session_id IS NULL OR session_id NOT IN (SELECT id FROM sessions))",
-                          (first, *self._counted()))[0]["n"]
-        budget, used = (profile().get("plan") or {}).get("budget_usd"), round(n * COST_PER_SESSION)
+        cost += [prices.of_name(r["playbook"], plan) for r in self.store.q(
+            "SELECT playbook FROM actions WHERE t>=? AND status IN (?,?) AND (session_id IS NULL OR session_id NOT IN (SELECT id FROM sessions))",
+            (first, *self._counted()))]
+        budget, used = plan.get("budget_usd"), round(sum(cost), 2)
+        left = None if budget is None else round(max(0, budget - used), 2)
+        # what starts by itself: some of it may no longer fit while cheaper work still does
+        auto = [(e["playbook"], prices.of_playbook(e["unique"])) for e in plan.get("playbooks") or [] if e.get("enabled") and e.get("mode") != "manual"]
+        held = [] if left is None else [n for n, usd in auto if usd > left]
         nxt = (now.replace(day=1) + timedelta(days=32)).replace(day=1)
-        return {"runs": n, "used_usd": used, "budget_usd": budget, "used_up": budget is not None and used + COST_PER_SESSION > budget,
-                "resets": f"1 {nxt:%B}"}
+        used_up = left is not None and (len(held) == len(auto) if auto else left < prices.of_playbook("investigate-incident"))
+        return {"runs": len(cost), "used_usd": used, "budget_usd": budget, "left_usd": left, "held": held, "used_up": used_up, "resets": f"1 {nxt:%B}"}
 
     def history(self, limit=50):
         return self.store.q("SELECT * FROM actions ORDER BY id DESC LIMIT ?", (limit,))
@@ -206,10 +211,11 @@ class Actions:
             why = self.not_ready(playbook)
             if why:
                 return self._refuse(source, key, playbook, inputs, reason, why)
-            m = self.month()
-            if m["used_up"]:
+            m, usd = self.month(), prices.of_name(playbook, profile().get("plan"))
+            if m["left_usd"] is not None and usd > m["left_usd"]:
                 return self._refuse(source, key, playbook, inputs, reason,
-                                    f"monthly budget of ${m['budget_usd']:,} used up: automatic runs start again on {m['resets']}")
+                                    f"monthly budget of ${m['budget_usd']:,} used up: automatic runs start again on {m['resets']}" if m["used_up"] else
+                                    f"not enough left of the monthly budget of ${m['budget_usd']:,}: this run costs about {prices.money(usd)}. It starts again on {m['resets']}")
         cap = int(a.get("daily_cap", 6))
         unsure = self.store.q("""SELECT COUNT(DISTINCT key) AS n FROM actions WHERE local_day=? AND status='failed' AND key!=? AND detail LIKE ?
                                  AND key NOT IN (SELECT key FROM actions WHERE status='started')""",

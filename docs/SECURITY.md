@@ -101,7 +101,7 @@ Incident and report text is always shown as text, never run. We tested this by a
 The cockpit itself has no button to isolate a device, disable a user or delete mail. It starts Perception playbooks and shows the results. What an agent may do is decided by that agent's rights in Defender.
 
 **Can it run up a bill?**
-Automatic runs stop at the daily limit and at the monthly budget. The budget counts $6 a run, which is an estimate, not your invoice. People can still start runs after the budget is used, and runs started in Defender can't be stopped from here.
+Automatic runs stop at the daily limit and at the monthly budget. The budget counts Microsoft's typical price for each agent, and a run only starts when its own price still fits. That is an estimate, not your invoice: a large incident or estate can cost several times more. Set a budget alert in Azure as well. People can still start runs after the budget is used, and runs started in Defender can't be stopped from here.
 
 ### Updates and code
 

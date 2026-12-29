@@ -17,7 +17,7 @@ One cockpit per customer tenant, deployed into the customer's own subscription. 
 | User-assigned managed identity | Turns on sign-in and restarts the app on first run, and installs updates when an admin asks (Container Apps Contributor on this one app), and keeps the secrets (Key Vault Secrets Officer on this vault) |
 | VNet, private DNS, Log Analytics | Private networking and container logs |
 
-Rough cost: a few dollars a day for the infrastructure. Microsoft bills Perception separately, for each agent outcome. The monthly budget you give the wizard stops automatic runs when it is used up, counted at a planning figure of $6 a run. It is an estimate, not your bill; people can still start runs after that. Track real spending in Defender under **Cost & usage**.
+Rough cost: a few dollars a day for the infrastructure. Microsoft bills Perception separately, for each agent outcome. The monthly budget you give the wizard stops automatic runs when it is used up, counted at Microsoft's typical price for each agent: from about $0.50 for an alert verdict and $6 for an investigation to $64 to $95 for a posture, detection or attack-path report. It is an estimate, not your bill; people can still start runs after that. Track real spending in Defender under **Cost & usage**.
 
 For a guided first run with checks at every step, see [TEST_RUNBOOK.md](TEST_RUNBOOK.md).
 

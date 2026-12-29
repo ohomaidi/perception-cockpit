@@ -18,11 +18,10 @@ import re
 import time
 from datetime import timedelta
 
-from . import config, presets, sources
+from . import config, presets, prices, sources
 
 DAYN = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"]
 DAYFULL = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"]
-COST_PER_SESSION = 6.0         # USD, a planning figure for one agent run
 WEEKS_PER_MONTH = 4.345
 SEVS = ["high", "medium", "low", "informational"]
 
@@ -292,43 +291,47 @@ def busiest_day(plan, entries):
 
 
 def fit_budget(plan):
-    """Shape the suggestion to the monthly budget: scheduled runs give way first (least valuable first, always keeping
-    up to a quarter of the budget), then the number of investigations a day."""
+    """Shape the suggestion to the monthly budget, in dollars a week: scheduled runs give way first (the ones that cost most
+    for what they bring, always keeping up to a quarter of the budget), then the number of investigations a day."""
     if plan.get("budget_usd") is None:
         return
-    afford = plan["budget_usd"] / WEEKS_PER_MONTH / COST_PER_SESSION          # runs a week
+    afford, each = plan["budget_usd"] / WEEKS_PER_MONTH, prices.of_playbook("investigate-incident")
     inv = next((e for e in plan["playbooks"] if e["unique"] == "investigate-incident" and e["enabled"]), None)
-    rows = sorted((e for e in plan["playbooks"] if e["enabled"] and e["mode"] == "schedule"), key=lambda e: -GIVE_WAY.get(e["unique"], 2))
-    vol = investigations_per_day(plan, inv) * 7
-    sched = lambda: sum(runs_per_week(e) for e in rows)
+    rows = [e for e in plan["playbooks"] if e["enabled"] and e["mode"] == "schedule"]
+    vol = investigations_per_day(plan, inv) * 7 * each
+    sched = lambda: sum(map(cost_per_week, rows))
+    gives_way = lambda e: cost_per_week(e) * GIVE_WAY.get(e["unique"], 2)
     if vol + sched() <= afford:
         return
-    high = plan["incidents_per_day"] * presets.SEV_SHARE["high"] * 7 if inv else 0
+    high = plan["incidents_per_day"] * presets.SEV_SHARE["high"] * 7 * each if inv else 0
     target = max(0, min(max(.25 * afford, afford - vol), afford - min(vol, high)))
     before = {e["unique"]: runs_per_week(e) for e in rows}
-    while sched() > target + 1e-9:
-        live = [e for e in rows if e["enabled"]]
-        e = next((e for e in live if runs_per_week(e) == max(map(runs_per_week, live)) and runs_per_week(e) > .25), None) \
-            if max(map(runs_per_week, live)) > 1 else next((e for e in live if runs_per_week(e) > .25), None)
-        if e:
-            d = e["when"]["days"]
-            e["when"] = {**e["when"], **({"days": presets.spread(d, len(d) // 2)} if len(d) > 1 else {"every_weeks": 2 * int(e["when"]["every_weeks"])})}
-        else:
-            live[0]["enabled"] = False
-            live[0]["why"] = "Off: it does not fit the monthly budget. " + live[0]["why"]
+    def fit(some, limit):
+        while sum(map(cost_per_week, some)) > limit + 1e-9:
+            live = [e for e in some if e["enabled"]]
+            e = max((e for e in live if runs_per_week(e) > .25), key=gives_way, default=None)
+            if e:
+                d = e["when"]["days"]
+                e["when"] = {**e["when"], **({"days": presets.spread(d, len(d) // 2)} if len(d) > 1 else {"every_weeks": 2 * int(e["when"]["every_weeks"])})}
+            else:
+                e = max(live, key=gives_way)
+                e["enabled"], e["why"] = False, "Off: it does not fit the monthly budget. " + e["why"]
+    cheap = [e for e in rows if prices.of_playbook(e["unique"]) < 10]      # cutting a $5 report saves next to nothing
+    fit(cheap, min(.1 * afford, target))
+    fit([e for e in rows if e not in cheap], target - sum(map(cost_per_week, cheap)))
     cut = [e for e in rows if runs_per_week(e) < before[e["unique"]]]
     for e in cut:
         if e["enabled"]:
             e["why"] += f" Reduced to {_often(e)} to fit the budget."
     if cut:
         plan["notes"].append(f"To fit ${plan['budget_usd']:,} a month, these run less often or are off: {', '.join(e['playbook'] for e in cut)}.")
-    left = (afford - sched()) / 7
+    left = (afford - sched()) / 7 / each
     if inv and investigations_per_day(plan, inv) > left + 1e-9:
-        always = high / 7 if "high" in set(inv["rules"]["severities"]) | set(inv["rules"]["after_hours_severities"] or []) else 0
+        always = high / 7 / each if "high" in set(inv["rules"]["severities"]) | set(inv["rules"]["after_hours_severities"] or []) else 0
         n = inv["rules"]["max_per_day"] = max(1, int(left - always))
         inv["why"] += f" Limited to {n} a day to fit the budget; high severity and crown jewels are not held back by that."
         plan["notes"].append(f"To fit the budget, investigations stop at {n} a day. High severity incidents and crown jewels still get an agent after that.")
-    if inv and investigations_per_day(plan, inv) * 7 + sched() > afford + 1e-6:
+    if inv and investigations_per_day(plan, inv) * 7 * each + sched() > afford + 1e-6:
         plan["notes"].append(f"${plan['budget_usd']:,} a month does not cover every high severity incident you expect. "
                              "Automatic runs stop when it is used up, so consider a higher budget.")
 
@@ -343,6 +346,10 @@ def runs_per_week(e):
         return 0
     w = e.get("when") or {}
     return len(w.get("days") or []) / max(1, int(w.get("every_weeks") or 1))
+
+
+def cost_per_week(e):
+    return runs_per_week(e) * prices.of_playbook(e.get("unique"))
 
 
 def status(e):
@@ -486,15 +493,16 @@ def finish(plan, contracts=None):
         e["when_text"] = describe_when(e)
         e["warning"] = outside_windows(plan, e)
         e["runs_per_week"] = round(runs_per_week(e), 1)
+        e["price_usd"], e["price_listed"] = prices.of_playbook(e.get("unique")), prices.listed(e.get("unique"))
+        e["cost_per_month_usd"] = round(cost_per_week(e) * WEEKS_PER_MONTH, 2)
         n = len(e.get("items") or [])
         rate = runs_per_week(e)
         cyc = math.ceil(n / rate) if rate else 0
         e["coverage"] = ("" if e["mode"] != "schedule" or n < 2 or not rate else "the most overdue site is tested first" if e["kind"] == "targets"
                          else f"each of the {n} is covered every {'week' if cyc == 1 else str(cyc) + ' weeks'}")
-    wk = sum(runs_per_week(e) for e in plan["playbooks"] if e["status"] == "ready")
-    plan["estimate"] = {"sessions_per_week": round(wk, 1), "cost_per_month_usd": round(wk * WEEKS_PER_MONTH * COST_PER_SESSION),
-                        "budget_usd": plan.get("budget_usd"),
-        "assumption": f"planning figure of ${COST_PER_SESSION:.0f} a session; Perception bills per agent outcome (see aka.ms/perceptioncostestimator)"}
+    ready = [e for e in plan["playbooks"] if e["status"] == "ready"]
+    plan["estimate"] = {"sessions_per_week": round(sum(map(runs_per_week, ready)), 1), "cost_per_month_usd": round(sum(map(cost_per_week, ready)) * WEEKS_PER_MONTH),
+                        "budget_usd": plan.get("budget_usd"), "assumption": prices.ASSUMPTION}
     plan["counts"] = {s: sum(1 for e in plan["playbooks"] if e["status"] == s) for s in ("ready", "needs_input", "needs_setup", "off")}
     plan["limit_note"] = over_daily_limit(plan)
     return plan
@@ -739,7 +747,7 @@ def strip(plan):
     """Drop computed and private fields before saving."""
     keep = json.loads(json.dumps(plan))
     for e in keep.get("playbooks", []):
-        for k in ("_inputs", "help", "notes", "status", "status_text", "when_text", "runs_per_week", "coverage", "kind", "warning", "source_names"):
+        for k in ("_inputs", "help", "notes", "status", "status_text", "when_text", "runs_per_week", "price_usd", "price_listed", "cost_per_month_usd", "coverage", "kind", "warning", "source_names"):
             e.pop(k, None)
     for k in ("estimate", "counts", "month", "limit_note"):
         keep.pop(k, None)

@@ -110,7 +110,7 @@ class Frequencies(unittest.TestCase):
         self.assertEqual((e["enabled"], e["when"]["every_weeks"], len(e["when"]["days"])), (True, 4, 1))
 
     def test_critical_site_is_tested_weekly(self):
-        e = entry(plan(webapp__sites=[site("a.example.com", critical=True)]), "find-fix-web-app-security-risks")
+        e = entry(plan(webapp__sites=[site("a.example.com", critical=True)], platform__scu_budget=None), "find-fix-web-app-security-risks")
         self.assertEqual((e["when"]["every_weeks"], len(e["when"]["days"])), (1, 1))
 
     def test_no_testers_is_off_with_a_reason(self):
@@ -311,7 +311,7 @@ class Running(unittest.TestCase):
         self.hours(True)
         for n in range(5):
             self.incident(n, "high")
-        self.assertEqual(len(self.calls), 2)                  # 2 runs x $6
+        self.assertEqual(len(self.calls), 2)                  # 2 investigations x $5.76
         self.assertTrue(self.actions.month()["used_up"])
         self.incident(3, "high")
         refused = self.st.q("SELECT key FROM actions WHERE status='refused'")
