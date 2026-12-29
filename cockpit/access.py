@@ -47,7 +47,7 @@ GET_RULES = [
     (r"/core/(palette\.css|mode\.js)", OPEN),      # colours and the dark/light switch: the "no access" page uses them too
     (r"/api/me", SIGNED_IN),
     (r"/api/app/articles", "analyst"),
-    (r"/api/app/(today|results(/[^/]+)?|summary|assets|todo|tasks|incidents)", "viewer"),
+    (r"/api/app/(today|results(/[^/]+)?|summary|assets|todo(/[^/]+(/activity)?)?|tasks|incidents)", "viewer"),
     (r"/api/schedule/pick", "analyst"),
     (r"/api/schedule(/preview)?", "viewer"),
     (r"/api/(state|events|onboarding|actions)", "viewer"),

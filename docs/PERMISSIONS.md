@@ -79,7 +79,7 @@ All are read-only.
 | `GroupMember.Read.All` | Checks that agents are in the device-access group | The device-access check fails |
 | `User.ReadBasic.All` | Finds names for agents and for people you add | The agent check fails, and **People** can't search the directory |
 | `ThreatIntelligence.Read.All` | Finds articles on the actors, tools and CVEs you track | Threat runs have nothing to run on |
-| `ThreatHunting.Read.All` | Reads which assets Defender rates as critical | Crown jewels come only from your own answers |
+| `ThreatHunting.Read.All` | Reads which assets Defender rates as critical. When someone opens a to-do step, it also counts how many people and machines used that step's assets in the last seven days: sign-ins, and connections to devices. Only the counts leave Defender, not who they were | Crown jewels come only from your own answers. A step can't say how critical or busy its assets are, so it asks people to check first |
 
 ### Delegated permissions (the app acts as the person signed in)
 
